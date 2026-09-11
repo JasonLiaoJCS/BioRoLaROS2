@@ -110,3 +110,64 @@ class DemoRuntime:
 
     def close(self):
         return True
+
+
+class DemoPanelRuntime(DemoRuntime):
+    """Exercise the shared-owner menu without constructing a socket or Runtime."""
+    shared_panel = True
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.relay = False
+        self.emergency = False
+        self.motion = None
+        self.last_response = None
+
+    def set_target(self, *args):
+        pass
+
+    def panel_status(self):
+        value = self.status()
+        value.update(shared_panel=True, controller_version='DEMO（純介面演練）',
+                     native_features_ready=True, relay_on=self.relay if self.connected else None,
+                     emergency_latched=self.emergency, stop_blocked=self.emergency)
+        return value
+
+    def run_action(self, action, **kwargs):
+        status = 'completed'
+        if action == 'EmergencyStop':
+            self.emergency = True
+            self.safe_off()
+        elif action == 'ResetEmergency':
+            self.safe_off(); self.connected = True; self.emergency = False
+        elif action == 'StopMotion':
+            self.motion = None
+        elif self.emergency:
+            raise RuntimeError('演練急停尚未復歸；選 22。')
+        elif not self.connected:
+            raise RuntimeError('演練尚未連線；選 1。')
+        elif action == 'PowerOn':
+            status = 'already_satisfied' if self.relay else 'completed'
+            self.relay = self.sensors = True
+        elif action in ('Calibration','Standing','Tripod'):
+            if not self.relay:
+                raise RuntimeError('演練尚未開啟動力；選 16。')
+            self.motion = action
+            status = 'running' if action == 'Tripod' else 'holding' if action == 'Standing' else 'completed'
+        self.progress('【介面演練】'+action+'：'+status+'；沒有連線設備。')
+        self.last_response = dict(status=status, exit_code=0, data={})
+        return self.last_response
+
+    def safe_off(self):
+        super().safe_off()
+        self.relay = False
+        self.connected = False
+        self.motion = None
+        return True
+
+    def reconnect(self, *args):
+        if self.emergency:
+            raise RuntimeError('演練急停尚未復歸；選 22。')
+        self.relay = self.sensors = False
+        self.motion = None
+        return super().reconnect(*args)

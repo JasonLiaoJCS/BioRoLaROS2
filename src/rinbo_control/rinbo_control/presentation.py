@@ -111,11 +111,26 @@ def dashboard(site, plan, snapshot, last_result, repeat=False, demo=False, targe
         count = snapshot['bridge_count']
         connected = count == 1 and snapshot['motor_fresh'] and snapshot['power_fresh']
         link = '正常' if connected else ('未連線' if count == 0 else '需要檢查回讀／重複連線')
+        if snapshot.get('status_read_deferred'):
+            link = '原生操作處理中，狀態稍後更新'
         relay = {None:'未知', True:'開啟', False:'關閉'}[snapshot['relay_on']]
         voltage = '未知' if snapshot['voltage'] is None else f'{snapshot["voltage"]:.1f} V'
         lines.append(f'連線：{link}　｜馬達電源：{relay}　｜電壓：{voltage}')
         if snapshot.get('writers'):
             lines.append('控制程式正在發布命令：'+', '.join(snapshot['writers']))
+        if snapshot.get('shared_panel'):
+            lines.append('原生控制者：'+snapshot.get('controller_version', '未知')+'｜本地／Windows 共用')
+            if snapshot.get('controller_version') != '未啟動' and not snapshot.get('native_features_ready'):
+                lines.append('常駐控制者尚未載入本地介面新版；逐腳執行需在現場停止後切換新版。')
+            control = snapshot.get('control') or {}
+            if snapshot.get('active_operation'):
+                lines.append('處理中操作：'+snapshot['active_operation']+'；停止與急停可直接使用。')
+            if snapshot.get('emergency_latched'):
+                lines.append('急停尚未復歸：選 22 復歸並保持關電，之後才可開啟動力。')
+            elif snapshot.get('stop_blocked'):
+                lines.append('上次停止待確認：選 1，由原生控制者一次整理及確認關電。')
+            for step in control.get('recovery_steps', []):
+                lines.append(step)
     blocked = []
     if site is None:
         lines.append('腳的設定：讀取失敗，狀態未知')
@@ -142,11 +157,15 @@ def dashboard(site, plan, snapshot, last_result, repeat=False, demo=False, targe
     elif snapshot and snapshot.get('writers'):
         next_step = '已有控制程式正在執行；選 5 查看，需停止供電選 4。'
     elif snapshot and snapshot['bridge_count'] > 1:
-        next_step = '偵測到重複 Bridge；選 5 查看，先關閉多開的通訊程式。'
+        next_step = '偵測到重複 Bridge；選 1 交由原生控制者辨識與整理。'
     elif snapshot is None or not (snapshot['motor_fresh'] and snapshot['power_fresh']):
         next_step = '選 1 檢查連線；也可先用 2 或 9 設定動作。'
     else:
         next_step = '選 3 '+('重做同一動作；選 2 修改。' if repeat else '執行；想簡單試動可選 9 常用範例。')
+    if snapshot and snapshot.get('emergency_latched'):
+        next_step = '選 22 急停復歸；保持關電，不自動繼續動作。'
+    elif snapshot and snapshot.get('stop_blocked'):
+        next_step = '選 1，自動恢復連線與確認停止；無需反覆關電／重連。'
     lines.extend(['下一步：'+next_step,
                   '\n【操作】1 連線檢查　2 選腳與動作　3 '+('再做一次' if repeat else '執行動作'),
                   '【管理】4 全部關電　5 角度／零點／狀態　8 屏蔽／解除腳',
@@ -155,4 +174,9 @@ def dashboard(site, plan, snapshot, last_result, repeat=False, demo=False, targe
                   '【常用】10 我的動作　11 快速調整　12 復原上次設定',
                   '【調機】13 出力快調　14 現場模式（按 3 直接開始）　15 到位／追蹤限制',
                   'Enter 更新畫面；設定中 q 取消；校正／動作中 Q 直接停止（不用 Enter）。'])
+    if snapshot and snapshot.get('shared_panel'):
+        lines.extend(['【原生流程】16 開啟動力　17 Calibration　18 Standing　19 Tripod',
+                      '【停止】20 停止動作（保留電源）　21 急停　22 急停復歸',
+                      '4 結束實驗／關電並整理服務　0 關電並離開　b 只離開監看',
+                      '一般流程：1 → 16 → 17 → 18 → 19；20 停動作，4 結束。'])
     return '\n'.join(lines)

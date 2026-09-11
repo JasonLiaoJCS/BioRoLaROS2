@@ -1,0 +1,32 @@
+[
+  {
+    "path": "/home/jetson/.local/state/rinbo_control/logs/20260911-163015-274294/01-rinbo_ros_bridge.log",
+    "sha256": "1dd21bc8e3e3205504c6beca53b9a666a572400b5e986e34c21fae347846dc27",
+    "lines": [
+      "[INFO] [1789117353.154653233] [rinbo_ros2_bridge]: Motor arbiter: timeout=100ms max_age=100ms rearm=5 disabled packets disable_resend=20ms heartbeat=50ms status=20ms max_pwm=3300.0 servo=[0,65535] CORE_IP=192.168.30.254",
+      "[ERROR] [1789117469.446748495] [rinbo_ros2_bridge]: MOTOR SAFETY LATCHED: active motor command stream exceeded 100ms",
+      "[ERROR] [1789117472.684483331] [rinbo_ros2_bridge]: MOTOR SAFETY LATCHED: active motor command stream exceeded 100ms",
+      "[ERROR] [1789117506.619540708] [rinbo_ros2_bridge]: MOTOR SAFETY LATCHED: active motor command stream exceeded 100ms"
+    ]
+  },
+  {
+    "path": "/home/jetson/.local/state/rinbo_control/logs/20260911-163015-274294/06-rinbo_tripod.log",
+    "sha256": "2530ce298fef4abb2d281127202ddf7933496284245ca36345fc0629e3c68447",
+    "lines": [
+      "[INFO] [1789117469.884103584] [rinbo_tripod_rslip]: Motion effort: kp=0.3800 kd=0.0030 k_ff=0.0050 friction_pwm=0.0 fade_counts_s=153.6",
+      "[WARN] [1789117470.751301659] [rinbo_tripod_rslip]: Motor output remains disabled: waiting for a trusted arbiter heartbeat",
+      "TRIPOD SAFETY STOP: motor arbiter heartbeat became stale after arming",
+      "TRIPOD_FAULT_FRAME reason=motor arbiter heartbeat became stale after arming observation_s=1789117473.093125582 frame_s=1789117472.58 phase=STARTUP startup_s=1.704127887 tau=0 ratio=8 group_b_active=1 phase_A=-0.0551277042978 phase_B=-0.25688613209 source_seq=101175 source_s=1789117472.58 arrival_s=1789117472.58 source_age_s=0.0002760887146 position_policy=warn_only soft=9000 samples_required=10 seconds_required=0.5 hard=18000 | L1 group=B masked=0 raw_counts=-23949 origin_counts=-27607 home_counts=0 target_raw_counts=-23845.7734375 target_counts=-23845.7734375 actual_counts=-23949 signed_error=103.22744751 target_v=5794.69238281 actual_v=10251.3486328 filtered_v=4647.37841797 ff_pwm=28.9734619141 pwm_raw=71.6418304443 pwm_capped=71.6418304443 pwm_slew_candidate=71.6418304443 pwm_output=0 command_dir=1 saturation_s=0 slew_limited_s=0 guard_count=0 guard_s=0 | L2 group=A masked=0 raw_counts=-23897 origin_counts=-27564 home_counts=0 target_raw_counts=-23802.7734375 target_counts=-23802.7734375 actual_counts=-23897 signed_error=94.2274475098 target_v=5794.69238281 actual_v=29289.5664062 filtered_v=9767.04199219 ff_pwm=28.9734619141 pwm_raw=52.8628425598 pwm_capped=52.8628425598 pwm_slew_candidate=52.8628425598 pwm_output=0 command_dir=1 saturation_s=0 slew_limited_s=0 guard_count=0 guard_s=0 | L3 group=B masked=1 raw_counts=1 origin_counts=1 home_counts=0 target_raw_counts=1 target_counts=1 actual_counts=1 signed_error=0 target_v=0 actual_v=0 filtered_v=0 ff_pwm=0 pwm_raw=0 pwm_capped=0 pwm_slew_candidate=0 pwm_output=0 command_dir=1 saturation_s=0 slew_limited_s=0 guard_count=0 guard_s=0 | R1 group=A masked=0 raw_counts=23983 origin_counts=-27653 home_counts=0 target_raw_counts=23891.7734375 target_counts=-23891.7734375 actual_counts=-23983 signed_error=91.2274475098 target_v=5794.69238281 actual_v=21967.1757812 filtered_v=7225.89306641 ff_pwm=28.9734619141 pwm_raw=59.3462867737 pwm_capped=59.3462867737 pwm_slew_candidate=59.3462867737 pwm_output=0 command_dir=0 saturation_s=0 slew_limited_s=0 guard_count=0 guard_s=0 | R2 group=B masked=0 raw_counts=23917 origin_counts=-27620 home_counts=0 target_raw_counts=23858.7734375 target_counts=-23858.7734375 actual_counts=-23917 signed_error=58.2274475098 target_v=5794.69238281 actual_v=19038.21875 filtered_v=7827.51904297 ff_pwm=28.9734619141 pwm_raw=45.001411438 pwm_capped=45.001411438 pwm_slew_candidate=45.001411438 pwm_output=0 command_dir=0 saturation_s=0 slew_limited_s=0 guard_count=0 guard_s=0 | R3 group=A masked=0 raw_counts=23915 origin_counts=-27575 home_counts=0 target_raw_counts=23813.7734375 target_counts=-23813.7734375 actual_counts=-23915 signed_error=101.22744751 target_v=5794.69238281 actual_v=7322.39160156 filtered_v=3731.54443359 ff_pwm=28.9734619141 pwm_raw=73.6293334961 pwm_capped=73.6293334961 pwm_slew_candidate=73.6293334961 pwm_output=0 command_dir=0 saturation_s=0 slew_limited_s=0 guard_count=0 guard_s=0",
+      "  safety.motor_arbiter_heartbeat_stale_s: 0.25"
+    ]
+  },
+  {
+    "path": "/home/jetson/.local/state/rinbo_control/logs/20260911-163015-274294/08-rinbo_standing.log",
+    "sha256": "8a442093754d0a47e3920ee07bc7b067126dddff42112d1366bdfc646bfa05bd",
+    "lines": [
+      "[INFO] [1789117496.548234440] [rinbo_standing]: Motion effort: kp=0.3500 kd=0.0020 k_ff=0.0200 friction_pwm=0.0 fade_counts_s=153.6",
+      "STANDING SAFETY STOP: /power/state publisher graph query failed: Failed to get information by topic for publishers:rcl node's context is invalid, at ./src/rcl/node.c:428: error not set",
+      "  safety.motor_arbiter_heartbeat_stale_s: 0.25"
+    ]
+  }
+]

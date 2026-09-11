@@ -7,12 +7,14 @@ import json
 import os
 import signal
 import subprocess
+import sys
 import threading
 import time
 import uuid
 from pathlib import Path
 
-from .runtime import Runtime
+from .runtime import Runtime, Cancelled
+from .panel_protocol import target as request_target
 from .connection_recovery import MOTION_NAMES, find_motion, stop_motion
 
 
@@ -34,6 +36,7 @@ class Native:
         self.off_is_emergency = False
         self.off_results = {}
         self.stop_generation = 0
+        self.stop_action = None
         self.emergency_required = False
         self.last_completed_stop = None
         self.motion = None
@@ -47,7 +50,7 @@ class Native:
         self.finish = lambda *args: None
 
     def bind(self, req):
-        target = (req['sbrio_ip'], req['orin_ip'], req['ros_domain_id'])
+        target = request_target(req)
         if self.target and target != self.target:
             raise NativeFailure('target_changed: complete Stop at the original address before switching')
         if target[2] != int(os.environ.get('ROS_DOMAIN_ID', '99')):
@@ -80,7 +83,7 @@ class Native:
                 request_id]
         if assert_estop:
             args.append('--assert-estop')
-        if mode == 'ensure-on':
+        if mode in ('ensure-on', 'relay'):
             args.append('--confirm-relay')
         with self.launch_lock:
             if not urgent:
@@ -141,6 +144,7 @@ class Native:
         # only our current child group; external motions use native pidfd checks.
         with self.launch_lock:
             self.cancel.set()
+            self.stop_action = action
             self.stop_generation += 1
             children = [self.power_child]
             if action == 'EmergencyStop' and not self.off_is_emergency:
@@ -244,7 +248,8 @@ class Native:
 
     def execute(self, req):
         action = req['action']
-        self.bind(req)
+        if action not in ('TuneLimits','SetLegMask') or self.target is not None:
+            self.bind(req)
         r = self.runtime
         if action in ('Stop', 'EmergencyStop'):
             stop_generation = self.stop_generation
@@ -268,7 +273,7 @@ class Native:
             if r.remote is None and (self.root/'sbrio-session.json').exists():
                 from .sbrio import RemoteServices
                 r.remote = RemoteServices(self.root, r.progress, r.log_dir, noninteractive=True)
-                r.remote._load(req['sbrio_ip'], 50051)
+                r.remote._load(req['sbrio_ip'], req.get('sbrio_port', 50051))
                 r.remote.owned = True  # stop script revalidates saved native token
             # The separately verified Off must precede closing the last Bridge.
             r.power_touched = False
@@ -297,6 +302,24 @@ class Native:
             return self.connect_for_operation(req, verify_off=True)
         if action == 'ResetEmergency':
             return self.reset_emergency(req)
+        if action == 'Manual':
+            return self.execute_manual(req)
+        if action == 'TuneLimits':
+            return r.tune_limits(**req['data'])
+        if action == 'SetLegMask':
+            off = r.safe_off
+            def verified_off():
+                rid = uuid.uuid4().hex
+                try:
+                    self.urgent_off(rid, emergency=self.emergency_required)
+                    return True
+                finally:
+                    self.off_results.pop(rid, None)
+            r.safe_off = verified_off
+            try:
+                return r.change_legs(**req['data'])
+            finally:
+                r.safe_off = off
         if action == 'PowerOn':
             return self.power('ensure-on', req['request_id'])
         if action in ('Calibration', 'Standing', 'Tripod'):
@@ -313,6 +336,65 @@ class Native:
                 self.motion_ready = False
             return {'motion': 'started', 'completion': 'not_yet_confirmed'}
         raise NativeFailure('unsupported_action', 21)
+
+    def execute_manual(self, req):
+        """Use the existing selected-leg procedure under the persistent owner.
+
+        Client previews never authorize calibration reuse. Recompute it here;
+        power CLIs use the correlated native protocol and starts share the stop
+        admission fence. No parameter or trajectory is altered.
+        """
+        r, data = self.runtime, req['data']
+        site = r.site()
+        if site['hash'] != data['site_hash']:
+            raise NativeFailure('現場設定已變更，請重新查看本次動作後再執行', 20)
+        path = r.save_plan(data['plan'], site)
+        self.stop_motion(allow_no_motion=True)
+        self.check_cancel()
+        calibrate = r.needs_calibration(path)
+        start, power, safe_off = r._start, r.power, r.safe_off
+        def guarded_start(*args, **kwargs):
+            with self.launch_lock:
+                if args and args[0] == 'rinbo_fsm':
+                    self.check_cancel()
+                return start(*args, **kwargs)
+        def native_power(mode, cancellable=True):
+            if mode == 'off':
+                rid = uuid.uuid4().hex
+                try:
+                    return self.urgent_off(rid, emergency=self.emergency_required)
+                finally:
+                    self.off_results.pop(rid, None)
+            return self.power(mode)
+        def native_off():
+            if (self.stop_action == 'StopMotion' and self.cancel.is_set()
+                    and isinstance(sys.exc_info()[1], Cancelled)):
+                # Runtime._run has already stopped its child. The queued native
+                # StopMotion verifies fresh disabled output before completing.
+                # Only this explicit cancellation keeps supply; faults still Off.
+                return False
+            r.calibration_epoch = None
+            rid = uuid.uuid4().hex
+            try:
+                self.urgent_off(rid, emergency=self.emergency_required)
+                return True
+            except Exception as exc:
+                self.emit('GUI', '逐腳動作收尾未確認關電：'+str(exc))
+                return False
+            finally:
+                self.off_results.pop(rid, None)
+        r._start, r.power, r.safe_off = guarded_start, native_power, native_off
+        try:
+            r.execute(path, data['site_hash'], calibrate)
+            return dict(motion='completed', calibrated=calibrate, completion_scope='manual_motion',
+                        relay_off=True, sensors_retained=True)
+        except Exception as exc:
+            detail = dict(getattr(exc, 'data', None) or {})
+            if r.power_touched:
+                detail.update(command_sent=True, power_state='unknown', recovery_action='Communications')
+            raise NativeFailure(str(exc), getattr(exc, 'code', 20), detail) from exc
+        finally:
+            r._start, r.power, r.safe_off = start, power, safe_off
 
     def session_quiescent(self):
         """Only checks local ownership; this does NOT assert physical power off."""
@@ -340,7 +422,8 @@ class Native:
         # Stop/reap our old motion first, without requiring feedback from a
         # backend that this very operation may have to reconstruct.
         motion = self.stop_motion(tolerate_exit_failure=True, verify_output=False)
-        snapshot = self.runtime.reconnect(req['sbrio_ip'], local_ip=req['orin_ip'],
+        port_args = {} if req.get('sbrio_port', 50051) == 50051 else {'port': req['sbrio_port']}
+        snapshot = self.runtime.reconnect(req['sbrio_ip'], local_ip=req['orin_ip'], **port_args,
                                           verify_stopped=False, verify_feedback=False, recover_owned_bridge=True)
         self.check_cancel()
         self.watch_power()

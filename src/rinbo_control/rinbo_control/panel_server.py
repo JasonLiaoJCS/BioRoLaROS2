@@ -17,10 +17,10 @@ import threading
 import time
 import uuid
 
-from .panel_protocol import ROOT, MAX_REQUEST, MOTION, READONLY, URGENT, result, validate
+from .panel_protocol import ROOT, MAX_REQUEST, MOTION, READONLY, URGENT, ACTIONS, result, validate, target
 from .panel_native import Native, NativeFailure
 
-VERSION = 'panel-flow-v4-20260911'
+VERSION = 'panel-local-v5-20260911'
 STOP_PRIORITY = {'StopMotion': 1, 'Stop': 2, 'EmergencyStop': 3}
 
 
@@ -50,7 +50,7 @@ class Controller:
                 if q['action'] == 'EmergencyStop' and v['status'] not in ('rejected', 'unsupported'):
                     self.emergency_context = dict(operation_id=q['request_id'], action='EmergencyStop',
                                                   reason=v.get('reason') or 'explicit_emergency_stop', source='legacy_operation')
-                elif (q['action'] == 'Stop' and not v.get('controller_version','').startswith('panel-flow-')
+                elif (q['action'] == 'Stop' and not v.get('controller_version','').startswith(('panel-flow-', 'panel-local-'))
                       and v['status'] == 'completed' and (v.get('data') or {}).get('verified_off') is True):
                     self.emergency_context = None
                 elif (q['action'] == 'ResetEmergency' and v['status'] == 'completed'
@@ -69,7 +69,7 @@ class Controller:
         self.native.finish = self.finish
         self.native.emergency_required = bool(self.emergency_context)
         target = self.db.execute("SELECT value FROM metadata WHERE key='target'").fetchone()
-        if target:
+        if target and json.loads(target[0]) is not None:
             self.native.target = tuple(json.loads(target[0]))
         log_path = self.root/'panel-events.log'
         if log_path.exists():
@@ -137,7 +137,7 @@ class Controller:
                     recoverable=bool(latched or emergency), recovery_action=recovery, recovery_steps=steps,
                     action_availability={**{action: ('blocked_emergency' if emergency else
                         'recovery_required' if latched else 'busy' if pending else 'subject_to_native_checks')
-                        for action in ('PowerOn','Calibration','Standing','Tripod')},
+                        for action in ('PowerOn','Calibration','Standing','Tripod','Manual')},
                         'Communications': 'busy' if pending else ('requires_emergency_reset' if emergency else 'available'),
                         'ResetEmergency': 'busy' if pending else 'available',
                         **{action:'available' for action in ('Stop','StopMotion','EmergencyStop','CheckConnection','ReadLogs')}},
@@ -244,13 +244,13 @@ class Controller:
                     self.db.execute("INSERT OR REPLACE INTO metadata VALUES ('closed_session', ?)",
                                     (json.dumps({'operation_id': rid, 'controller_epoch': self.epoch,
                                                  'scope': 'native_session_closed', 'hardware_confirmation': 'historical_only',
-                                                 'target': [req['sbrio_ip'], req['orin_ip'], req['ros_domain_id']]}),))
+                                                 'target': list(target(req))}),))
             self.latched, self.latch_context, self.emergency_context = next_latched, next_context, next_emergency
             self.native.emergency_required = bool(next_emergency)
             if success and verified_stop:
                 self.closed_session = {'operation_id': rid, 'controller_epoch': self.epoch,
                                        'scope': 'native_session_closed', 'hardware_confirmation': 'historical_only',
-                                       'target': [req['sbrio_ip'], req['orin_ip'], req['ros_domain_id']]}
+                                       'target': list(target(req))}
             kind = req['action'] if req['action'] in MOTION else 'GUI'
             self.emit(kind, 'RSLIP_ACTION_STATUS='+json.dumps(dict(kind=kind, **value), ensure_ascii=False))
             if status not in ('started', 'accepted', 'running', 'holding', 'native_done'):
@@ -269,7 +269,8 @@ class Controller:
                 snapshot = self.observed_status()
                 control = self.control_info(snapshot.get('readiness'))
                 return result(req, 'completed', controller_epoch=self.epoch,
-                              controller_version=VERSION,
+                              controller_version=VERSION, capabilities=sorted(ACTIONS-{'FpgaConsole','PhysicalCleanup'}),
+                              controller_target=self.native.target,
                               data=dict(snapshot, control=control), emergency_latched=bool(self.emergency_context), stop_blocked=self.latched, control=control,
                               active_operation=self.active, operations=self.operations())
             encoded = json.dumps(req, sort_keys=True)
@@ -280,7 +281,7 @@ class Controller:
                 return dict(json.loads(row[1]), replayed=True)
             action = req['action']
             if (action == 'Stop' and self.closed_session and
-                    self.closed_session.get('target') == [req['sbrio_ip'],req['orin_ip'],req['ros_domain_id']] and not self.latched and
+                    self.closed_session.get('target') == list(target(req)) and not self.latched and
                     not self.active and not self.urgent_pending and self.native.session_quiescent()):
                 # Complete an already-ended native session, not a new physical
                 # all-off assertion. No stale ACK is presented as current.
@@ -303,7 +304,7 @@ class Controller:
                            (pending['action'] == action or
                             (action == 'StopMotion' and pending['action'] in ('Stop','EmergencyStop')))), None)
             if leader is not None:
-                if any(req[k] != self.urgent_requests[leader][k] for k in ('sbrio_ip','orin_ip','ros_domain_id')):
+                if target(req) != target(self.urgent_requests[leader]):
                     return result(req, 'rejected', 20, 'target_changed: stop must use original target')
                 leader_result = json.loads(self.db.execute('SELECT response FROM requests WHERE id=?', (leader,)).fetchone()[0])
                 terminal = leader_result['status'] not in ('started','accepted','running','holding','native_done')
@@ -331,7 +332,7 @@ class Controller:
                                 emergency_latched=True, control=control,
                                 data={'control':control,'recovery_action':'ResetEmergency',
                                       'recovery_steps':control['recovery_steps']})
-            elif self.latched and action not in URGENT | {'Communications','ResetEmergency'}:
+            elif self.latched and action not in URGENT | {'Communications','ResetEmergency','TuneLimits','SetLegMask'}:
                 control = self.control_info(self.observed_status().get('readiness'))
                 answer = result(req, 'rejected', 20, ' '.join(control['recovery_steps']),
                                 emergency_latched=bool(self.emergency_context), control=control,
@@ -339,9 +340,11 @@ class Controller:
                                       'recovery_steps': control['recovery_steps']})
             else:
                 try:
-                    self.native.bind(req)
-                    self.db.execute("INSERT OR REPLACE INTO metadata VALUES ('target', ?)",
-                                    (json.dumps(self.native.target),))
+                    if action not in ('TuneLimits','SetLegMask') or self.native.target is not None:
+                        self.native.bind(req)
+                    if self.native.target is not None:
+                        self.db.execute("INSERT OR REPLACE INTO metadata VALUES ('target', ?)",
+                                        (json.dumps(self.native.target),))
                 except Exception as exc:
                     return result(req, 'rejected', 20, str(exc))
                 answer = result(req, 'started', controller_epoch=self.epoch,
@@ -350,7 +353,7 @@ class Controller:
             # Commit admission and its stop latch together, before side effects.
             with self.db:
                 self.db.execute('INSERT INTO requests VALUES (?,?,?)', (req['request_id'], encoded, json.dumps(answer)))
-                if answer['status'] == 'started' and action not in ('Stop','StopMotion'):
+                if answer['status'] == 'started' and action not in ('Stop','StopMotion','TuneLimits','SetLegMask'):
                     self.db.execute("DELETE FROM metadata WHERE key='closed_session'")
                 if answer['status'] == 'started' and action == 'EmergencyStop':
                     emergency = self.latch_record(req['request_id'], action, 'explicit_emergency_stop', 'in_progress')
@@ -360,7 +363,7 @@ class Controller:
                     context = self.latch_record(req['request_id'], action, 'stop_requested', 'in_progress')
                     self.db.execute("INSERT OR REPLACE INTO metadata VALUES ('latch', '1')")
                     self.db.execute("INSERT OR REPLACE INTO metadata VALUES ('latch_context', ?)", (json.dumps(context),))
-            if answer['status'] == 'started' and action not in ('Stop','StopMotion'):
+            if answer['status'] == 'started' and action not in ('Stop','StopMotion','TuneLimits','SetLegMask'):
                 self.closed_session = None
             if answer['status'] == 'started' and action == 'EmergencyStop':
                 self.emergency_context = emergency
@@ -401,6 +404,23 @@ class Controller:
         return [json.loads(row[0]) for row in self.db.execute(
             'SELECT response FROM requests ORDER BY rowid DESC LIMIT 40').fetchall()]
 
+    def retire_work(self, req):
+        """Release admission in the same lock section that publishes completion."""
+        rid, action = req['request_id'], req['action']
+        if action == 'EmergencyStop':
+            self.emergency_seen = True
+        if action == 'Stop':
+            self.emergency_seen = self.latched
+        self.active = None
+        if action in URGENT:
+            self.urgent_pending -= 1
+            self.urgent_requests.pop(rid, None)
+            self.superseded.pop(rid, None)
+        if hasattr(self.native, 'off_results'):
+            self.native.off_results.pop(rid, None)
+        if not self.urgent_pending:
+            self.native.cancel.clear()
+
     def work(self):
         while not self.shutdown.is_set():
             try:
@@ -433,6 +453,7 @@ class Controller:
                 self.active = rid
             execution_data = None
             initial = None
+            retired = False
             try:
                 if rid in self.superseded and off_failure is None:
                     raise NativeFailure('superseded_by_higher_priority_stop', 40,
@@ -482,6 +503,8 @@ class Controller:
                     if action not in URGENT and self.urgent_pending:
                         raise NativeFailure('已由停止要求接手；不繼續開電或復歸', 40, {'native_result': data})
                     self.finish(rid, status, 0, '', data)
+                    self.retire_work(req)
+                    retired = True
             except Exception as exc:
                 commit_failed = isinstance(exc, sqlite3.Error)
                 code = 31 if commit_failed else getattr(exc, 'code', 20)
@@ -498,25 +521,34 @@ class Controller:
                         self.emergency_context = emergency
                         self.native.emergency_required = True
                     if not self.urgent_pending and (action in ('Communications','ResetEmergency') or
-                            (action == 'PowerOn' and (code in (30,31) or (data or {}).get('command_sent') is True))):
+                            (action in ('PowerOn','Manual','SetLegMask') and (code in (30,31) or (data or {}).get('command_sent') is True))):
                         self.set_latch(True, rid, action, str(exc), status)
-                self.finish(rid, status, code, str(exc), data)
+                with self.lock:
+                    self.finish(rid, status, code, str(exc), data)
+                    self.retire_work(req)
+                    retired = True
                 self.emit('GUI', str(exc))
             finally:
-                with self.lock:
-                    if action == 'EmergencyStop':
-                        self.emergency_seen = True
-                    if action == 'Stop':
-                        self.emergency_seen = self.latched
-                    self.active = None
-                    if action in URGENT:
-                        self.urgent_pending -= 1
-                        self.urgent_requests.pop(rid, None)
-                        self.superseded.pop(rid, None)
-                    if hasattr(self.native, 'off_results'):
-                        self.native.off_results.pop(rid, None)
-                    if not self.urgent_pending:
-                        self.native.cancel.clear()
+                if not retired:
+                    with self.lock:
+                        self.retire_work(req)
+
+
+def monitor_line(row, replay_through):
+    """Retain history without presenting a replayed diagnostic as a new result."""
+    line = row['line']
+    if row['sequence'] > replay_through:
+        return line
+    prefix = 'RSLIP_ACTION_STATUS='
+    if line.startswith(prefix):
+        try:
+            status = json.loads(line[len(prefix):])
+            if isinstance(status, dict):
+                status.update(historical=True, event_time_ns=row.get('wall_time_ns'))
+                return prefix + json.dumps(status, ensure_ascii=False)
+        except (ValueError, TypeError):
+            pass
+    return '[歷史紀錄 time_ns={}] {}'.format(row.get('wall_time_ns', 'unavailable'), line)
 
 
 class Handler(socketserver.StreamRequestHandler):
@@ -535,11 +567,13 @@ class Handler(socketserver.StreamRequestHandler):
             controller = self.server.controller
             if req['action'] == 'ReadLogs' and req.get('stream'):
                 cursor = 0
+                with controller.lock:
+                    replay_through = controller.serial
                 while True:
                     with controller.lock:
                         events = [row for row in controller.events if row['sequence'] > cursor]
                     for row in events:
-                        self.wfile.write(('RSLIP_ACTION_CONTEXT='+row['kind']+'\n'+row['line']+'\n').encode())
+                        self.wfile.write(('RSLIP_ACTION_CONTEXT='+row['kind']+'\n'+monitor_line(row, replay_through)+'\n').encode())
                         cursor = row['sequence']
                     self.wfile.write(b'RSLIP_MONITOR_HEARTBEAT=1\n')
                     self.wfile.flush()

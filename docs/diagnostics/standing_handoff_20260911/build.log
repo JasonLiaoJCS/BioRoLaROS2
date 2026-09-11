@@ -1,0 +1,60 @@
+Consolidate compiler generated dependencies of target rinbo_sin_sweep
+Consolidate compiler generated dependencies of target robot_config
+[  5%] Built target rinbo_sin_sweep
+[ 10%] Built target robot_config
+Consolidate compiler generated dependencies of target gtest_main
+Consolidate compiler generated dependencies of target gtest
+[ 15%] Built target gtest_main
+[ 20%] Built target gtest
+Consolidate compiler generated dependencies of target rinbo_legs
+Consolidate compiler generated dependencies of target rinbo_manual
+[ 25%] Built target rinbo_legs
+[ 27%] Building CXX object CMakeFiles/rinbo_manual.dir/src/rinbo_manual.cpp.o
+Consolidate compiler generated dependencies of target rinbo_cali
+[ 30%] Building CXX object CMakeFiles/rinbo_cali.dir/src/rinbo_cali.cpp.o
+[ 32%] Linking CXX executable rinbo_manual
+[ 32%] Built target rinbo_manual
+Consolidate compiler generated dependencies of target rinbo_standing
+[ 35%] Building CXX object CMakeFiles/rinbo_standing.dir/src/rinbo_standing.cpp.o
+[ 37%] Linking CXX executable rinbo_cali
+[ 37%] Built target rinbo_cali
+Consolidate compiler generated dependencies of target rinbo_tripod
+[ 40%] Building CXX object CMakeFiles/rinbo_tripod.dir/src/rinbo_tripod.cpp.o
+[ 42%] Linking CXX executable rinbo_standing
+[ 42%] Built target rinbo_standing
+Consolidate compiler generated dependencies of target test_motor_recorder_compat
+[ 45%] Building CXX object CMakeFiles/test_motor_recorder_compat.dir/test/test_motor_recorder_compat.cpp.o
+[ 47%] Linking CXX executable rinbo_tripod
+[ 47%] Built target rinbo_tripod
+Consolidate compiler generated dependencies of target test_motor_arbiter_handshake
+[ 50%] Building CXX object CMakeFiles/test_motor_arbiter_handshake.dir/test/test_motor_arbiter_handshake.cpp.o
+[ 52%] Linking CXX executable test_motor_arbiter_handshake
+[ 52%] Built target test_motor_arbiter_handshake
+Consolidate compiler generated dependencies of target test_latest_state_safety
+[ 57%] Built target test_latest_state_safety
+Consolidate compiler generated dependencies of target test_robot_config
+[ 62%] Built target test_robot_config
+Consolidate compiler generated dependencies of target test_cali_multileg
+[ 65%] Building CXX object CMakeFiles/test_cali_multileg.dir/test/test_cali_multileg.cpp.o
+[ 67%] Linking CXX executable test_motor_recorder_compat
+[ 67%] Built target test_motor_recorder_compat
+Consolidate compiler generated dependencies of target test_standing_multileg
+[ 70%] Building CXX object CMakeFiles/test_standing_multileg.dir/test/test_standing_multileg.cpp.o
+[ 72%] Linking CXX executable test_cali_multileg
+[ 72%] Built target test_cali_multileg
+Consolidate compiler generated dependencies of target test_tripod_multileg
+[ 75%] Building CXX object CMakeFiles/test_tripod_multileg.dir/test/test_tripod_multileg.cpp.o
+[ 77%] Linking CXX executable test_standing_multileg
+[ 77%] Built target test_standing_multileg
+Consolidate compiler generated dependencies of target test_manual_motion
+[ 82%] Built target test_manual_motion
+Consolidate compiler generated dependencies of target test_manual_controller
+[ 85%] Building CXX object CMakeFiles/test_manual_controller.dir/test/test_manual_controller.cpp.o
+[ 87%] Linking CXX executable test_tripod_multileg
+[ 87%] Built target test_tripod_multileg
+Consolidate compiler generated dependencies of target test_control_velocity
+[ 92%] Built target test_control_velocity
+Consolidate compiler generated dependencies of target test_motion_effort
+[ 97%] Built target test_motion_effort
+[100%] Linking CXX executable test_manual_controller
+[100%] Built target test_manual_controller

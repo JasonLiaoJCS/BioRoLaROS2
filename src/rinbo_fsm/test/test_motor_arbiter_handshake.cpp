@@ -138,9 +138,11 @@ TEST(MotorArbiterHeartbeatStateTest, GraphQueryDelayCannotExtendCallbackEntryFre
     const auto graph_query_finished = callback_entry + 300ms;
 
     EXPECT_FALSE(heartbeat.fresh(callback_entry, 0.25));
+    EXPECT_EQ(heartbeat.age_seconds(callback_entry), -1.0);
     heartbeat.observe(callback_entry);
     EXPECT_TRUE(heartbeat.fresh(callback_entry + 250ms, 0.25));
     EXPECT_FALSE(heartbeat.fresh(graph_query_finished, 0.25));
+    EXPECT_DOUBLE_EQ(heartbeat.age_seconds(graph_query_finished), 0.3);
 }
 
 TEST(MotorArbiterEpochStateTest, SameEpochIsStable) {

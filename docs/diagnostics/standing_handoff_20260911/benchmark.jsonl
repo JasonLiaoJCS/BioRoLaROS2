@@ -1,0 +1,6 @@
+{"trial":0,"retained":false,"iterations":10000,"wall_ms":758.174,"cpu_ms":231.062}
+{"trial":0,"retained":true,"iterations":10000,"wall_ms":615.158,"cpu_ms":103.484}
+{"trial":1,"retained":false,"iterations":10000,"wall_ms":731.8,"cpu_ms":218.018}
+{"trial":1,"retained":true,"iterations":10000,"wall_ms":615.841,"cpu_ms":104.323}
+{"trial":2,"retained":false,"iterations":10000,"wall_ms":733.222,"cpu_ms":217.709}
+{"trial":2,"retained":true,"iterations":10000,"wall_ms":675.573,"cpu_ms":124.132}

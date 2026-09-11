@@ -1,0 +1,4034 @@
+{
+  "protocol": 1,
+  "request_id": "2bd441c64ab047178e6b091c03161d6c",
+  "action": "CheckConnection",
+  "operation_id": "2bd441c64ab047178e6b091c03161d6c",
+  "status": "completed",
+  "reason": "",
+  "exit_code": 0,
+  "controller_epoch": "0fca95f503b4416e87c897852d26bbf0",
+  "controller_version": "panel-local-v5-20260911",
+  "capabilities": [
+    "Calibration",
+    "CheckConnection",
+    "Communications",
+    "EmergencyStop",
+    "Manual",
+    "PowerOn",
+    "ReadLogs",
+    "ResetEmergency",
+    "SetLegMask",
+    "Standing",
+    "Stop",
+    "StopMotion",
+    "Tripod",
+    "TuneLimits"
+  ],
+  "controller_target": null,
+  "data": {
+    "readiness": "backend_unavailable",
+    "reason": "communications_not_established",
+    "power_state": "unknown",
+    "panel_backend": {
+      "connected_target": null,
+      "owned_bridge": null,
+      "feedback_initialized": false,
+      "remote_initialized": false,
+      "remote_owned": false,
+      "previous_completed_stop": null,
+      "power_protocol_age_s": null,
+      "power_protocol": null
+    },
+    "control": {
+      "control_state": "connection_required",
+      "emergency_latched": false,
+      "stop_blocked": false,
+      "stop_state": "clear",
+      "latch": null,
+      "emergency_source": null,
+      "recoverable": false,
+      "recovery_action": "Communications",
+      "recovery_steps": [
+        "請按「建立通訊」，完成後可直接按「開啟動力」。"
+      ],
+      "action_availability": {
+        "PowerOn": "subject_to_native_checks",
+        "Calibration": "subject_to_native_checks",
+        "Standing": "subject_to_native_checks",
+        "Tripod": "subject_to_native_checks",
+        "Manual": "subject_to_native_checks",
+        "Communications": "available",
+        "ResetEmergency": "available",
+        "Stop": "available",
+        "StopMotion": "available",
+        "EmergencyStop": "available",
+        "CheckConnection": "available",
+        "ReadLogs": "available"
+      },
+      "availability_scope": "controller_admission_only; native hardware checks still apply"
+    }
+  },
+  "emergency_latched": false,
+  "stop_blocked": false,
+  "control": {
+    "control_state": "connection_required",
+    "emergency_latched": false,
+    "stop_blocked": false,
+    "stop_state": "clear",
+    "latch": null,
+    "emergency_source": null,
+    "recoverable": false,
+    "recovery_action": "Communications",
+    "recovery_steps": [
+      "請按「建立通訊」，完成後可直接按「開啟動力」。"
+    ],
+    "action_availability": {
+      "PowerOn": "subject_to_native_checks",
+      "Calibration": "subject_to_native_checks",
+      "Standing": "subject_to_native_checks",
+      "Tripod": "subject_to_native_checks",
+      "Manual": "subject_to_native_checks",
+      "Communications": "available",
+      "ResetEmergency": "available",
+      "Stop": "available",
+      "StopMotion": "available",
+      "EmergencyStop": "available",
+      "CheckConnection": "available",
+      "ReadLogs": "available"
+    },
+    "availability_scope": "controller_admission_only; native hardware checks still apply"
+  },
+  "active_operation": null,
+  "operations": [
+    {
+      "protocol": 1,
+      "request_id": "74d1bd6b809f430a89b7fc7ce4435640",
+      "action": "Stop",
+      "operation_id": "74d1bd6b809f430a89b7fc7ce4435640",
+      "status": "completed",
+      "reason": "本次停止、關電確認與清理已完成，停止鎖已解除。請按 Communications 建立通訊；不要再按新的 Stop 來查詢已完成的停止。 先前 Stop 結果可用原 request_id 或 ReadLogs 查詢，不會重送硬體命令。",
+      "exit_code": 0,
+      "controller_epoch": "b8ea7d987db441c1a2be210b7fcb449f",
+      "native_exit_code": 0,
+      "data": {
+        "verified_off": true,
+        "native_owned_services_cleanup": "completed",
+        "motion": {
+          "motor_output_enabled": false,
+          "verified": true,
+          "state_source": "/rinbo/motor_output_enabled",
+          "observed_monotonic": 12051.552792456,
+          "command_publishers": [],
+          "processes_stopped": true,
+          "prior_motion_failure": null,
+          "power_action": "none"
+        },
+        "power": {
+          "schema_version": 1,
+          "request_id": "74d1bd6b809f430a89b7fc7ce4435640",
+          "operation": "off",
+          "status": "success",
+          "exit_code": 0,
+          "command_sent": true,
+          "readiness": "rejected",
+          "epoch": "rinbo_ros2_bridge/boot-18d4391ee60b3c74-ade3842302c-9c112c57-cf2f5b50-6e84f5e7-bea93738",
+          "generation": 4,
+          "state_source": "/rinbo_ros2_bridge",
+          "reason": "",
+          "recovery": null,
+          "acknowledgement": {
+            "topic": "/power/state",
+            "digital": false,
+            "signal": false,
+            "power": false,
+            "clean": false,
+            "trigger": false,
+            "channels": [
+              {
+                "index": 0,
+                "voltage_v": 23.1793,
+                "current_a": 0.9156000000000004
+              },
+              {
+                "index": 1,
+                "voltage_v": 0.5064,
+                "current_a": 0.1753
+              },
+              {
+                "index": 2,
+                "voltage_v": 0.5779,
+                "current_a": 0.012199999999999989
+              },
+              {
+                "index": 3,
+                "voltage_v": 0.5951,
+                "current_a": 0.1354000000000002
+              },
+              {
+                "index": 4,
+                "voltage_v": 0.5959,
+                "current_a": 0.12230000000000008
+              },
+              {
+                "index": 5,
+                "voltage_v": 0.669,
+                "current_a": 0.17749999999999977
+              },
+              {
+                "index": 6,
+                "voltage_v": 0.6904,
+                "current_a": 0.18730000000000002
+              },
+              {
+                "index": 7,
+                "voltage_v": 0.6116999999999999,
+                "current_a": 0.20730000000000004
+              }
+            ],
+            "bus_voltage_v": 0.6116999999999999,
+            "bus_current_a": 0.20730000000000004,
+            "leg_configuration": null,
+            "disabled_legs": null,
+            "healthy_leg_current_channels": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6
+            ],
+            "max_healthy_leg_current_a": 0.18730000000000002,
+            "ack_kind": "command_correlated",
+            "request_id": "74d1bd6b809f430a89b7fc7ce4435640",
+            "epoch": "rinbo_ros2_bridge/boot-18d4391ee60b3c74-ade3842302c-9c112c57-cf2f5b50-6e84f5e7-bea93738",
+            "generation": 4,
+            "command_sequence": 3,
+            "publisher_gid": "010fddf65a4d249000000000000013030000000000000000",
+            "feedback_sequence": 85532,
+            "feedback_stamp_ns": 1789117858208442918,
+            "healthy_samples": 1,
+            "estop_asserted": false
+          },
+          "last_verified_state": null,
+          "bridge_rejection": {
+            "request_id": "",
+            "publisher_gid": "010fddf6f3e2944800000000000013030000000000000000",
+            "sequence": 3,
+            "reason": ""
+          },
+          "leg_configuration": null
+        },
+        "control": {
+          "control_state": "connection_required",
+          "emergency_latched": false,
+          "latch": null,
+          "recovery_action": "Communications",
+          "recovery_steps": [
+            "請按 Communications 建立通訊；不要再按新的 Stop 來查詢已完成的停止。",
+            "先前 Stop 結果可用原 request_id 或 ReadLogs 查詢，不會重送硬體命令。"
+          ],
+          "action_availability": {
+            "PowerOn": "subject_to_native_checks",
+            "Calibration": "subject_to_native_checks",
+            "Standing": "subject_to_native_checks",
+            "Tripod": "subject_to_native_checks",
+            "Communications": "available",
+            "Stop": "available",
+            "StopMotion": "available",
+            "EmergencyStop": "available",
+            "CheckConnection": "available",
+            "ReadLogs": "available"
+          },
+          "availability_scope": "controller_admission_only; native hardware checks still apply"
+        }
+      },
+      "controller_version": "panel-latch-v3-20260911",
+      "updated_at_ns": 1789117866198606125,
+      "emergency_latched": false,
+      "control": {
+        "control_state": "connection_required",
+        "emergency_latched": false,
+        "latch": null,
+        "recovery_action": "Communications",
+        "recovery_steps": [
+          "請按 Communications 建立通訊；不要再按新的 Stop 來查詢已完成的停止。",
+          "先前 Stop 結果可用原 request_id 或 ReadLogs 查詢，不會重送硬體命令。"
+        ],
+        "action_availability": {
+          "PowerOn": "subject_to_native_checks",
+          "Calibration": "subject_to_native_checks",
+          "Standing": "subject_to_native_checks",
+          "Tripod": "subject_to_native_checks",
+          "Communications": "available",
+          "Stop": "available",
+          "StopMotion": "available",
+          "EmergencyStop": "available",
+          "CheckConnection": "available",
+          "ReadLogs": "available"
+        },
+        "availability_scope": "controller_admission_only; native hardware checks still apply"
+      }
+    },
+    {
+      "protocol": 1,
+      "request_id": "d48f0445574f42b7acdfc5e419e731c1",
+      "action": "EmergencyStop",
+      "operation_id": "d48f0445574f42b7acdfc5e419e731c1",
+      "status": "completed",
+      "reason": "",
+      "exit_code": 0,
+      "controller_epoch": "b8ea7d987db441c1a2be210b7fcb449f",
+      "native_exit_code": 0,
+      "data": {
+        "verified_off": true,
+        "estop_asserted": true,
+        "backend_retained": true,
+        "motion": {
+          "motor_output_enabled": false,
+          "verified": true,
+          "state_source": "/rinbo/motor_output_enabled",
+          "observed_monotonic": 12044.353588295,
+          "command_publishers": [],
+          "processes_stopped": true,
+          "prior_motion_failure": null,
+          "power_action": "none"
+        },
+        "power": {
+          "schema_version": 1,
+          "request_id": "d48f0445574f42b7acdfc5e419e731c1",
+          "operation": "off",
+          "status": "success",
+          "exit_code": 0,
+          "command_sent": true,
+          "readiness": "rejected",
+          "epoch": "rinbo_ros2_bridge/boot-18d4391ee60b3c74-ade3842302c-9c112c57-cf2f5b50-6e84f5e7-bea93738",
+          "generation": 3,
+          "state_source": "/rinbo_ros2_bridge",
+          "reason": "",
+          "recovery": null,
+          "acknowledgement": {
+            "topic": "/power/state",
+            "digital": false,
+            "signal": false,
+            "power": false,
+            "clean": false,
+            "trigger": false,
+            "channels": [
+              {
+                "index": 0,
+                "voltage_v": 23.1793,
+                "current_a": 0.8931000000000004
+              },
+              {
+                "index": 1,
+                "voltage_v": 4.2684,
+                "current_a": 0.1253000000000002
+              },
+              {
+                "index": 2,
+                "voltage_v": 4.359699999999999,
+                "current_a": 0.052200000000000024
+              },
+              {
+                "index": 3,
+                "voltage_v": 4.3241,
+                "current_a": 0.055400000000000116
+              },
+              {
+                "index": 4,
+                "voltage_v": 4.3843,
+                "current_a": 0.08230000000000004
+              },
+              {
+                "index": 5,
+                "voltage_v": 4.4244,
+                "current_a": 0.1625000000000001
+              },
+              {
+                "index": 6,
+                "voltage_v": 4.4524,
+                "current_a": 0.22230000000000016
+              },
+              {
+                "index": 7,
+                "voltage_v": 4.3341,
+                "current_a": 0.36729999999999974
+              }
+            ],
+            "bus_voltage_v": 4.3341,
+            "bus_current_a": 0.36729999999999974,
+            "leg_configuration": null,
+            "disabled_legs": null,
+            "healthy_leg_current_channels": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6
+            ],
+            "max_healthy_leg_current_a": 0.22230000000000016,
+            "ack_kind": "command_correlated",
+            "request_id": "d48f0445574f42b7acdfc5e419e731c1",
+            "epoch": "rinbo_ros2_bridge/boot-18d4391ee60b3c74-ade3842302c-9c112c57-cf2f5b50-6e84f5e7-bea93738",
+            "generation": 3,
+            "command_sequence": 3,
+            "publisher_gid": "010fddf64f43b0fa00000000000013030000000000000000",
+            "feedback_sequence": 79539,
+            "feedback_stamp_ns": 1789117851039909970,
+            "healthy_samples": 1,
+            "estop_asserted": true
+          },
+          "last_verified_state": null,
+          "bridge_rejection": {
+            "request_id": "",
+            "publisher_gid": "010fddf6f3e2944800000000000013030000000000000000",
+            "sequence": 3,
+            "reason": ""
+          },
+          "leg_configuration": null
+        },
+        "control": {
+          "control_state": "stop_latched",
+          "emergency_latched": true,
+          "latch": {
+            "source": "native_controller",
+            "operation_id": "d48f0445574f42b7acdfc5e419e731c1",
+            "action": "EmergencyStop",
+            "reason": "emergency_stop_requires_verified_Stop",
+            "phase": "completed",
+            "controller_epoch": "b8ea7d987db441c1a2be210b7fcb449f",
+            "updated_at_ns": 1789117851659282804
+          },
+          "recovery_action": "Communications",
+          "recovery_steps": [
+            "請明確按 Communications 恢復通訊；這一步不會解除停止鎖或上電。",
+            "通訊 ready 後按 Stop，取得新的關電確認並完成清理。",
+            "要繼續時再按 Communications；停止鎖解除後才自行按 PowerOn。"
+          ],
+          "action_availability": {
+            "PowerOn": "blocked_stop_latch",
+            "Calibration": "blocked_stop_latch",
+            "Standing": "blocked_stop_latch",
+            "Tripod": "blocked_stop_latch",
+            "Communications": "available",
+            "Stop": "available",
+            "StopMotion": "available",
+            "EmergencyStop": "available",
+            "CheckConnection": "available",
+            "ReadLogs": "available"
+          },
+          "availability_scope": "controller_admission_only; native hardware checks still apply"
+        }
+      },
+      "controller_version": "panel-latch-v3-20260911",
+      "updated_at_ns": 1789117851659243699,
+      "emergency_latched": true,
+      "control": {
+        "control_state": "stop_latched",
+        "emergency_latched": true,
+        "latch": {
+          "source": "native_controller",
+          "operation_id": "d48f0445574f42b7acdfc5e419e731c1",
+          "action": "EmergencyStop",
+          "reason": "emergency_stop_requires_verified_Stop",
+          "phase": "completed",
+          "controller_epoch": "b8ea7d987db441c1a2be210b7fcb449f",
+          "updated_at_ns": 1789117851659282804
+        },
+        "recovery_action": "Communications",
+        "recovery_steps": [
+          "請明確按 Communications 恢復通訊；這一步不會解除停止鎖或上電。",
+          "通訊 ready 後按 Stop，取得新的關電確認並完成清理。",
+          "要繼續時再按 Communications；停止鎖解除後才自行按 PowerOn。"
+        ],
+        "action_availability": {
+          "PowerOn": "blocked_stop_latch",
+          "Calibration": "blocked_stop_latch",
+          "Standing": "blocked_stop_latch",
+          "Tripod": "blocked_stop_latch",
+          "Communications": "available",
+          "Stop": "available",
+          "StopMotion": "available",
+          "EmergencyStop": "available",
+          "CheckConnection": "available",
+          "ReadLogs": "available"
+        },
+        "availability_scope": "controller_admission_only; native hardware checks still apply"
+      }
+    },
+    {
+      "protocol": 1,
+      "request_id": "d737563fd88e4a88bd4727e69119d2ce",
+      "action": "Calibration",
+      "operation_id": "d737563fd88e4a88bd4727e69119d2ce",
+      "status": "failed",
+      "reason": "[ERROR] [1789117822.496989233] [rinbo_cali]: CALIBRATION SAFETY STOP: motor arbiter heartbeat became stale after arming",
+      "exit_code": 20,
+      "controller_epoch": "b8ea7d987db441c1a2be210b7fcb449f",
+      "native_exit_code": 20,
+      "data": {
+        "control": {
+          "control_state": "connection_required",
+          "emergency_latched": false,
+          "latch": null,
+          "recovery_action": "Communications",
+          "recovery_steps": [
+            "請按 Communications 建立通訊；不要再按新的 Stop 來查詢已完成的停止。",
+            "先前 Stop 結果可用原 request_id 或 ReadLogs 查詢，不會重送硬體命令。"
+          ],
+          "action_availability": {
+            "PowerOn": "subject_to_native_checks",
+            "Calibration": "subject_to_native_checks",
+            "Standing": "subject_to_native_checks",
+            "Tripod": "subject_to_native_checks",
+            "Communications": "available",
+            "Stop": "available",
+            "StopMotion": "available",
+            "EmergencyStop": "available",
+            "CheckConnection": "available",
+            "ReadLogs": "available"
+          },
+          "availability_scope": "controller_admission_only; native hardware checks still apply"
+        }
+      },
+      "controller_version": "panel-latch-v3-20260911",
+      "updated_at_ns": 1789117823536710434,
+      "emergency_latched": false,
+      "control": {
+        "control_state": "connection_required",
+        "emergency_latched": false,
+        "latch": null,
+        "recovery_action": "Communications",
+        "recovery_steps": [
+          "請按 Communications 建立通訊；不要再按新的 Stop 來查詢已完成的停止。",
+          "先前 Stop 結果可用原 request_id 或 ReadLogs 查詢，不會重送硬體命令。"
+        ],
+        "action_availability": {
+          "PowerOn": "subject_to_native_checks",
+          "Calibration": "subject_to_native_checks",
+          "Standing": "subject_to_native_checks",
+          "Tripod": "subject_to_native_checks",
+          "Communications": "available",
+          "Stop": "available",
+          "StopMotion": "available",
+          "EmergencyStop": "available",
+          "CheckConnection": "available",
+          "ReadLogs": "available"
+        },
+        "availability_scope": "controller_admission_only; native hardware checks still apply"
+      }
+    },
+    {
+      "protocol": 1,
+      "request_id": "14ec685715bc47d3b1df578c595674fa",
+      "action": "PowerOn",
+      "operation_id": "14ec685715bc47d3b1df578c595674fa",
+      "status": "completed",
+      "reason": "",
+      "exit_code": 0,
+      "controller_epoch": "b8ea7d987db441c1a2be210b7fcb449f",
+      "native_exit_code": 0,
+      "data": {
+        "schema_version": 1,
+        "request_id": "14ec685715bc47d3b1df578c595674fa",
+        "operation": "ensure-on",
+        "status": "success",
+        "exit_code": 0,
+        "command_sent": true,
+        "readiness": "ready",
+        "epoch": "rinbo_ros2_bridge/boot-18d4391ee60b3c74-ade3842302c-9c112c57-cf2f5b50-6e84f5e7-bea93738",
+        "generation": 2,
+        "state_source": "/rinbo_ros2_bridge",
+        "reason": "",
+        "recovery": null,
+        "acknowledgement": {
+          "topic": "/power/state",
+          "digital": true,
+          "signal": true,
+          "power": true,
+          "clean": false,
+          "trigger": false,
+          "channels": [
+            {
+              "index": 0,
+              "voltage_v": 23.1391,
+              "current_a": 0.9905999999999997
+            },
+            {
+              "index": 1,
+              "voltage_v": 23.725199999999997,
+              "current_a": -0.06469999999999976
+            },
+            {
+              "index": 2,
+              "voltage_v": 23.8033,
+              "current_a": 0.10719999999999974
+            },
+            {
+              "index": 3,
+              "voltage_v": 23.728099999999998,
+              "current_a": 0.12539999999999996
+            },
+            {
+              "index": 4,
+              "voltage_v": 23.8741,
+              "current_a": 0.1473
+            },
+            {
+              "index": 5,
+              "voltage_v": 23.953799999999998,
+              "current_a": 0.24750000000000005
+            },
+            {
+              "index": 6,
+              "voltage_v": 24.034599999999998,
+              "current_a": 0.2673000000000001
+            },
+            {
+              "index": 7,
+              "voltage_v": 23.7315,
+              "current_a": 0.3472999999999997
+            }
+          ],
+          "bus_voltage_v": 23.7315,
+          "bus_current_a": 0.3472999999999997,
+          "leg_configuration": {
+            "path": "/home/jetson/redrhex_site/rinbo_fsm_disabled_leg.yaml",
+            "schema_version": 1,
+            "revision": 15,
+            "hash": "5866b8ee7bb6a7733c0757fb0d7dd35995a1f78e3a5ec4defe6507c130c13129",
+            "disabled_legs": [
+              "L3"
+            ],
+            "enabled_legs": [
+              "L1",
+              "L2",
+              "R1",
+              "R2",
+              "R3"
+            ]
+          },
+          "disabled_legs": [
+            "L3"
+          ],
+          "healthy_leg_current_channels": [
+            1,
+            2,
+            4,
+            5,
+            6
+          ],
+          "max_healthy_leg_current_a": 0.2673000000000001,
+          "ack_kind": "command_correlated",
+          "request_id": "14ec685715bc47d3b1df578c595674fa",
+          "epoch": "rinbo_ros2_bridge/boot-18d4391ee60b3c74-ade3842302c-9c112c57-cf2f5b50-6e84f5e7-bea93738",
+          "generation": 2,
+          "command_sequence": 9,
+          "publisher_gid": "010fddf60c04bc6600000000000013030000000000000000",
+          "feedback_sequence": 44603,
+          "feedback_stamp_ns": 1789117809258479697,
+          "healthy_samples": 3,
+          "estop_asserted": false
+        },
+        "last_verified_state": null,
+        "bridge_rejection": {
+          "request_id": "",
+          "publisher_gid": "010fddf6f3e2944800000000000013030000000000000000",
+          "sequence": 3,
+          "reason": ""
+        },
+        "leg_configuration": {
+          "path": "/home/jetson/redrhex_site/rinbo_fsm_disabled_leg.yaml",
+          "schema_version": 1,
+          "revision": 15,
+          "hash": "5866b8ee7bb6a7733c0757fb0d7dd35995a1f78e3a5ec4defe6507c130c13129",
+          "disabled_legs": [
+            "L3"
+          ],
+          "enabled_legs": [
+            "L1",
+            "L2",
+            "R1",
+            "R2",
+            "R3"
+          ]
+        },
+        "control": {
+          "control_state": "connection_required",
+          "emergency_latched": false,
+          "latch": null,
+          "recovery_action": "Communications",
+          "recovery_steps": [
+            "請按 Communications 建立通訊；不要再按新的 Stop 來查詢已完成的停止。",
+            "先前 Stop 結果可用原 request_id 或 ReadLogs 查詢，不會重送硬體命令。"
+          ],
+          "action_availability": {
+            "PowerOn": "subject_to_native_checks",
+            "Calibration": "subject_to_native_checks",
+            "Standing": "subject_to_native_checks",
+            "Tripod": "subject_to_native_checks",
+            "Communications": "available",
+            "Stop": "available",
+            "StopMotion": "available",
+            "EmergencyStop": "available",
+            "CheckConnection": "available",
+            "ReadLogs": "available"
+          },
+          "availability_scope": "controller_admission_only; native hardware checks still apply"
+        }
+      },
+      "controller_version": "panel-latch-v3-20260911",
+      "updated_at_ns": 1789117809543092244,
+      "emergency_latched": false,
+      "control": {
+        "control_state": "connection_required",
+        "emergency_latched": false,
+        "latch": null,
+        "recovery_action": "Communications",
+        "recovery_steps": [
+          "請按 Communications 建立通訊；不要再按新的 Stop 來查詢已完成的停止。",
+          "先前 Stop 結果可用原 request_id 或 ReadLogs 查詢，不會重送硬體命令。"
+        ],
+        "action_availability": {
+          "PowerOn": "subject_to_native_checks",
+          "Calibration": "subject_to_native_checks",
+          "Standing": "subject_to_native_checks",
+          "Tripod": "subject_to_native_checks",
+          "Communications": "available",
+          "Stop": "available",
+          "StopMotion": "available",
+          "EmergencyStop": "available",
+          "CheckConnection": "available",
+          "ReadLogs": "available"
+        },
+        "availability_scope": "controller_admission_only; native hardware checks still apply"
+      }
+    },
+    {
+      "protocol": 1,
+      "request_id": "ef8f6862debc481ba979f2b6ad2b5036",
+      "action": "Communications",
+      "operation_id": "ef8f6862debc481ba979f2b6ad2b5036",
+      "status": "completed",
+      "reason": "",
+      "exit_code": 0,
+      "controller_epoch": "b8ea7d987db441c1a2be210b7fcb449f",
+      "native_exit_code": 0,
+      "data": {
+        "connection": {
+          "bridge_count": 1,
+          "writers": [],
+          "motor_fresh": true,
+          "power_fresh": true,
+          "sensors_on": false,
+          "relay_on": false,
+          "voltage": 0.1563,
+          "legs": {
+            "L1": {
+              "angle_deg": -2.98828125,
+              "hall": false
+            },
+            "L2": {
+              "angle_deg": -5.481770833333333,
+              "hall": false
+            },
+            "L3": {
+              "angle_deg": -0.006510416666666667,
+              "hall": true
+            },
+            "R1": {
+              "angle_deg": 0.76171875,
+              "hall": false
+            },
+            "R2": {
+              "angle_deg": 0.11067708333333333,
+              "hall": false
+            },
+            "R3": {
+              "angle_deg": 0.5078125,
+              "hall": false
+            }
+          },
+          "problem": ""
+        },
+        "native": {
+          "schema_version": 1,
+          "request_id": "ef8f6862debc481ba979f2b6ad2b5036",
+          "operation": "ready",
+          "status": "ready",
+          "exit_code": 0,
+          "command_sent": false,
+          "readiness": "ready",
+          "epoch": "rinbo_ros2_bridge/boot-18d4391ee60b3c74-ade3842302c-9c112c57-cf2f5b50-6e84f5e7-bea93738",
+          "generation": 2,
+          "state_source": "/rinbo_ros2_bridge",
+          "reason": "",
+          "recovery": null,
+          "acknowledgement": {
+            "topic": "/power/state",
+            "digital": false,
+            "signal": false,
+            "power": false,
+            "clean": false,
+            "trigger": false,
+            "channels": [
+              {
+                "index": 0,
+                "voltage_v": 23.1592,
+                "current_a": 0.9405999999999999
+              },
+              {
+                "index": 1,
+                "voltage_v": 0.044399999999999995,
+                "current_a": 0.11529999999999996
+              },
+              {
+                "index": 2,
+                "voltage_v": 0.1291,
+                "current_a": 0.04219999999999979
+              },
+              {
+                "index": 3,
+                "voltage_v": 0.1331,
+                "current_a": 0.07040000000000024
+              },
+              {
+                "index": 4,
+                "voltage_v": 0.1669,
+                "current_a": 0.11729999999999974
+              },
+              {
+                "index": 5,
+                "voltage_v": 0.2004,
+                "current_a": 0.17749999999999977
+              },
+              {
+                "index": 6,
+                "voltage_v": 0.2218,
+                "current_a": 0.19229999999999992
+              },
+              {
+                "index": 7,
+                "voltage_v": 0.16949999999999998,
+                "current_a": 0.18730000000000002
+              }
+            ],
+            "bus_voltage_v": 0.16949999999999998,
+            "bus_current_a": 0.18730000000000002,
+            "leg_configuration": {
+              "path": "/home/jetson/redrhex_site/rinbo_fsm_disabled_leg.yaml",
+              "schema_version": 1,
+              "revision": 15,
+              "hash": "5866b8ee7bb6a7733c0757fb0d7dd35995a1f78e3a5ec4defe6507c130c13129",
+              "disabled_legs": [
+                "L3"
+              ],
+              "enabled_legs": [
+                "L1",
+                "L2",
+                "R1",
+                "R2",
+                "R3"
+              ]
+            },
+            "disabled_legs": [
+              "L3"
+            ],
+            "healthy_leg_current_channels": [
+              1,
+              2,
+              4,
+              5,
+              6
+            ],
+            "max_healthy_leg_current_a": 0.19229999999999992,
+            "feedback_sequence": 34917,
+            "feedback_stamp_ns": 1789117797652463507,
+            "request_id": "ef8f6862debc481ba979f2b6ad2b5036",
+            "epoch": "rinbo_ros2_bridge/boot-18d4391ee60b3c74-ade3842302c-9c112c57-cf2f5b50-6e84f5e7-bea93738",
+            "generation": 2
+          },
+          "last_verified_state": null,
+          "bridge_rejection": {
+            "request_id": "",
+            "publisher_gid": "010fddf6f3e2944800000000000013030000000000000000",
+            "sequence": 3,
+            "reason": ""
+          },
+          "leg_configuration": {
+            "path": "/home/jetson/redrhex_site/rinbo_fsm_disabled_leg.yaml",
+            "schema_version": 1,
+            "revision": 15,
+            "hash": "5866b8ee7bb6a7733c0757fb0d7dd35995a1f78e3a5ec4defe6507c130c13129",
+            "disabled_legs": [
+              "L3"
+            ],
+            "enabled_legs": [
+              "L1",
+              "L2",
+              "R1",
+              "R2",
+              "R3"
+            ]
+          }
+        },
+        "control": {
+          "control_state": "ready",
+          "emergency_latched": false,
+          "latch": null,
+          "recovery_action": null,
+          "recovery_steps": [],
+          "action_availability": {
+            "PowerOn": "subject_to_native_checks",
+            "Calibration": "subject_to_native_checks",
+            "Standing": "subject_to_native_checks",
+            "Tripod": "subject_to_native_checks",
+            "Communications": "available",
+            "Stop": "available",
+            "StopMotion": "available",
+            "EmergencyStop": "available",
+            "CheckConnection": "available",
+            "ReadLogs": "available"
+          },
+          "availability_scope": "controller_admission_only; native hardware checks still apply"
+        }
+      },
+      "controller_version": "panel-latch-v3-20260911",
+      "updated_at_ns": 1789117797898258127,
+      "emergency_latched": false,
+      "control": {
+        "control_state": "ready",
+        "emergency_latched": false,
+        "latch": null,
+        "recovery_action": null,
+        "recovery_steps": [],
+        "action_availability": {
+          "PowerOn": "subject_to_native_checks",
+          "Calibration": "subject_to_native_checks",
+          "Standing": "subject_to_native_checks",
+          "Tripod": "subject_to_native_checks",
+          "Communications": "available",
+          "Stop": "available",
+          "StopMotion": "available",
+          "EmergencyStop": "available",
+          "CheckConnection": "available",
+          "ReadLogs": "available"
+        },
+        "availability_scope": "controller_admission_only; native hardware checks still apply"
+      }
+    },
+    {
+      "protocol": 1,
+      "request_id": "ee81af6350744748b2f982c954c705d4",
+      "action": "PowerOn",
+      "operation_id": "ee81af6350744748b2f982c954c705d4",
+      "status": "failed",
+      "reason": "backend_unavailable: require fresh motor and power feedback; cleanup Off acknowledged",
+      "exit_code": 20,
+      "controller_epoch": "b8ea7d987db441c1a2be210b7fcb449f",
+      "native_exit_code": 20,
+      "data": {
+        "schema_version": 1,
+        "request_id": "ee81af6350744748b2f982c954c705d4",
+        "operation": "ensure-on",
+        "status": "rejected",
+        "exit_code": 20,
+        "command_sent": true,
+        "readiness": "ready",
+        "epoch": "rinbo_ros2_bridge/boot-18d4391ee60b3c74-ade3842302c-9c112c57-cf2f5b50-6e84f5e7-bea93738",
+        "generation": 2,
+        "state_source": "/rinbo_ros2_bridge",
+        "reason": "backend_unavailable: require fresh motor and power feedback; cleanup Off acknowledged",
+        "recovery": "verify connection/readiness; for ownership/fault require verified off; do not automatically retry power",
+        "acknowledgement": null,
+        "last_verified_state": {
+          "topic": "/power/state",
+          "digital": false,
+          "signal": false,
+          "power": false,
+          "clean": false,
+          "trigger": false,
+          "channels": [
+            {
+              "index": 0,
+              "voltage_v": 23.1726,
+              "current_a": 1.0080999999999998
+            },
+            {
+              "index": 1,
+              "voltage_v": 0.044399999999999995,
+              "current_a": 0.1753
+            },
+            {
+              "index": 2,
+              "voltage_v": 0.1357,
+              "current_a": 0.0671999999999997
+            },
+            {
+              "index": 3,
+              "voltage_v": 0.1331,
+              "current_a": 0.12539999999999996
+            },
+            {
+              "index": 4,
+              "voltage_v": 0.1669,
+              "current_a": 0.11229999999999984
+            },
+            {
+              "index": 5,
+              "voltage_v": 0.2004,
+              "current_a": 0.15749999999999975
+            },
+            {
+              "index": 6,
+              "voltage_v": 0.2218,
+              "current_a": 0.20230000000000015
+            },
+            {
+              "index": 7,
+              "voltage_v": 0.1629,
+              "current_a": 0.20730000000000004
+            }
+          ],
+          "bus_voltage_v": 0.1629,
+          "bus_current_a": 0.20730000000000004,
+          "leg_configuration": {
+            "path": "/home/jetson/redrhex_site/rinbo_fsm_disabled_leg.yaml",
+            "schema_version": 1,
+            "revision": 15,
+            "hash": "5866b8ee7bb6a7733c0757fb0d7dd35995a1f78e3a5ec4defe6507c130c13129",
+            "disabled_legs": [
+              "L3"
+            ],
+            "enabled_legs": [
+              "L1",
+              "L2",
+              "R1",
+              "R2",
+              "R3"
+            ]
+          },
+          "disabled_legs": [
+            "L3"
+          ],
+          "healthy_leg_current_channels": [
+            1,
+            2,
+            4,
+            5,
+            6
+          ],
+          "max_healthy_leg_current_a": 0.20230000000000015,
+          "ack_kind": "command_correlated",
+          "request_id": "ee81af6350744748b2f982c954c705d4",
+          "epoch": "rinbo_ros2_bridge/boot-18d4391ee60b3c74-ade3842302c-9c112c57-cf2f5b50-6e84f5e7-bea93738",
+          "generation": 2,
+          "command_sequence": 6,
+          "publisher_gid": "010fddf6f3e2944800000000000013030000000000000000",
+          "feedback_sequence": 23857,
+          "feedback_stamp_ns": 1789117784348030731,
+          "healthy_samples": 1,
+          "estop_asserted": false
+        },
+        "bridge_rejection": {
+          "request_id": "",
+          "publisher_gid": "010fddf6f3e2944800000000000013030000000000000000",
+          "sequence": 3,
+          "reason": ""
+        },
+        "leg_configuration": {
+          "path": "/home/jetson/redrhex_site/rinbo_fsm_disabled_leg.yaml",
+          "schema_version": 1,
+          "revision": 15,
+          "hash": "5866b8ee7bb6a7733c0757fb0d7dd35995a1f78e3a5ec4defe6507c130c13129",
+          "disabled_legs": [
+            "L3"
+          ],
+          "enabled_legs": [
+            "L1",
+            "L2",
+            "R1",
+            "R2",
+            "R3"
+          ]
+        },
+        "panel_backend": {
+          "connected_target": [
+            "192.168.30.254",
+            50051,
+            "192.168.30.8"
+          ],
+          "owned_bridge": {
+            "pid": 384687,
+            "exit_code": null
+          },
+          "feedback_initialized": true,
+          "remote_initialized": true,
+          "remote_owned": true,
+          "previous_completed_stop": {
+            "operation_id": "49af6d60838d4a47a6b91872c53db7c3",
+            "epoch": "rinbo_ros2_bridge/boot-18d438c0e83e2fe3-a803a7523bb-840a4604-ec5f2b03-6b4a0274-60d477e7",
+            "generation": 1,
+            "historical_only": true,
+            "native_owned_services_cleanup": "completed"
+          },
+          "power_protocol_age_s": 0.025876955000057933,
+          "power_protocol": {
+            "protocol": 2,
+            "epoch": "rinbo_ros2_bridge/boot-18d4391ee60b3c74-ade3842302c-9c112c57-cf2f5b50-6e84f5e7-bea93738",
+            "generation": 2,
+            "status_sequence": 450,
+            "stamp_ns": 1789117784701656151,
+            "readiness": "ready",
+            "reason": "",
+            "feedback_serial": 15960,
+            "feedback_mask": 0,
+            "power_age_ms": 1,
+            "motor_age_ms": 1,
+            "can_handoff": true,
+            "owner_present": false,
+            "accepted_request_id": "ee81af6350744748b2f982c954c705d4",
+            "accepted_sequence": 6,
+            "accepted_gid": "010fddf6f3e2944800000000000013030000000000000000",
+            "accepted_stamp_ns": 1789117784307765334,
+            "target_mask": 0,
+            "acknowledged": true,
+            "rejected_gid": "010fddf6f3e2944800000000000013030000000000000000",
+            "rejected_sequence": 3,
+            "rejected_request_id": "",
+            "rejection_reason": ""
+          }
+        },
+        "control": {
+          "control_state": "connection_required",
+          "emergency_latched": false,
+          "latch": null,
+          "recovery_action": "Communications",
+          "recovery_steps": [
+            "請按 Communications 建立通訊；不要再按新的 Stop 來查詢已完成的停止。",
+            "先前 Stop 結果可用原 request_id 或 ReadLogs 查詢，不會重送硬體命令。"
+          ],
+          "action_availability": {
+            "PowerOn": "subject_to_native_checks",
+            "Calibration": "subject_to_native_checks",
+            "Standing": "subject_to_native_checks",
+            "Tripod": "subject_to_native_checks",
+            "Communications": "available",
+            "Stop": "available",
+            "StopMotion": "available",
+            "EmergencyStop": "available",
+            "CheckConnection": "available",
+            "ReadLogs": "available"
+          },
+          "availability_scope": "controller_admission_only; native hardware checks still apply"
+        }
+      },
+      "controller_version": "panel-latch-v3-20260911",
+      "updated_at_ns": 1789117784732166720,
+      "emergency_latched": false,
+      "control": {
+        "control_state": "connection_required",
+        "emergency_latched": false,
+        "latch": null,
+        "recovery_action": "Communications",
+        "recovery_steps": [
+          "請按 Communications 建立通訊；不要再按新的 Stop 來查詢已完成的停止。",
+          "先前 Stop 結果可用原 request_id 或 ReadLogs 查詢，不會重送硬體命令。"
+        ],
+        "action_availability": {
+          "PowerOn": "subject_to_native_checks",
+          "Calibration": "subject_to_native_checks",
+          "Standing": "subject_to_native_checks",
+          "Tripod": "subject_to_native_checks",
+          "Communications": "available",
+          "Stop": "available",
+          "StopMotion": "available",
+          "EmergencyStop": "available",
+          "CheckConnection": "available",
+          "ReadLogs": "available"
+        },
+        "availability_scope": "controller_admission_only; native hardware checks still apply"
+      }
+    },
+    {
+      "protocol": 1,
+      "request_id": "fff7940619244f2e91cedc020abaefae",
+      "action": "Communications",
+      "operation_id": "fff7940619244f2e91cedc020abaefae",
+      "status": "completed",
+      "reason": "",
+      "exit_code": 0,
+      "controller_epoch": "b8ea7d987db441c1a2be210b7fcb449f",
+      "native_exit_code": 0,
+      "data": {
+        "connection": {
+          "bridge_count": 1,
+          "writers": [],
+          "motor_fresh": true,
+          "power_fresh": true,
+          "sensors_on": false,
+          "relay_on": false,
+          "voltage": 0.1629,
+          "legs": {
+            "L1": {
+              "angle_deg": -2.98828125,
+              "hall": false
+            },
+            "L2": {
+              "angle_deg": -5.481770833333333,
+              "hall": false
+            },
+            "L3": {
+              "angle_deg": -0.006510416666666667,
+              "hall": true
+            },
+            "R1": {
+              "angle_deg": 0.76171875,
+              "hall": false
+            },
+            "R2": {
+              "angle_deg": 0.11067708333333333,
+              "hall": false
+            },
+            "R3": {
+              "angle_deg": 0.5078125,
+              "hall": false
+            }
+          },
+          "problem": ""
+        },
+        "native": {
+          "schema_version": 1,
+          "request_id": "fff7940619244f2e91cedc020abaefae",
+          "operation": "ready",
+          "status": "ready",
+          "exit_code": 0,
+          "command_sent": false,
+          "readiness": "ready",
+          "epoch": "rinbo_ros2_bridge/boot-18d4391ee60b3c74-ade3842302c-9c112c57-cf2f5b50-6e84f5e7-bea93738",
+          "generation": 1,
+          "state_source": "/rinbo_ros2_bridge",
+          "reason": "",
+          "recovery": null,
+          "acknowledgement": {
+            "topic": "/power/state",
+            "digital": false,
+            "signal": false,
+            "power": false,
+            "clean": false,
+            "trigger": false,
+            "channels": [
+              {
+                "index": 0,
+                "voltage_v": 23.1659,
+                "current_a": 1.0406000000000004
+              },
+              {
+                "index": 1,
+                "voltage_v": 0.044399999999999995,
+                "current_a": 0.1753
+              },
+              {
+                "index": 2,
+                "voltage_v": 0.1357,
+                "current_a": 0.022199999999999775
+              },
+              {
+                "index": 3,
+                "voltage_v": 0.1331,
+                "current_a": 0.12040000000000006
+              },
+              {
+                "index": 4,
+                "voltage_v": 0.1669,
+                "current_a": 0.12729999999999997
+              },
+              {
+                "index": 5,
+                "voltage_v": 0.2004,
+                "current_a": 0.16749999999999998
+              },
+              {
+                "index": 6,
+                "voltage_v": 0.2284,
+                "current_a": 0.21730000000000027
+              },
+              {
+                "index": 7,
+                "voltage_v": 0.16949999999999998,
+                "current_a": 0.18730000000000002
+              }
+            ],
+            "bus_voltage_v": 0.16949999999999998,
+            "bus_current_a": 0.18730000000000002,
+            "leg_configuration": {
+              "path": "/home/jetson/redrhex_site/rinbo_fsm_disabled_leg.yaml",
+              "schema_version": 1,
+              "revision": 15,
+              "hash": "5866b8ee7bb6a7733c0757fb0d7dd35995a1f78e3a5ec4defe6507c130c13129",
+              "disabled_legs": [
+                "L3"
+              ],
+              "enabled_legs": [
+                "L1",
+                "L2",
+                "R1",
+                "R2",
+                "R3"
+              ]
+            },
+            "disabled_legs": [
+              "L3"
+            ],
+            "healthy_leg_current_channels": [
+              1,
+              2,
+              4,
+              5,
+              6
+            ],
+            "max_healthy_leg_current_a": 0.21730000000000027,
+            "feedback_sequence": 16539,
+            "feedback_stamp_ns": 1789117775552336902,
+            "request_id": "fff7940619244f2e91cedc020abaefae",
+            "epoch": "rinbo_ros2_bridge/boot-18d4391ee60b3c74-ade3842302c-9c112c57-cf2f5b50-6e84f5e7-bea93738",
+            "generation": 1
+          },
+          "last_verified_state": null,
+          "bridge_rejection": {
+            "request_id": "",
+            "publisher_gid": "010fddf6fcdfe84e00000000000013030000000000000000",
+            "sequence": 3,
+            "reason": ""
+          },
+          "leg_configuration": {
+            "path": "/home/jetson/redrhex_site/rinbo_fsm_disabled_leg.yaml",
+            "schema_version": 1,
+            "revision": 15,
+            "hash": "5866b8ee7bb6a7733c0757fb0d7dd35995a1f78e3a5ec4defe6507c130c13129",
+            "disabled_legs": [
+              "L3"
+            ],
+            "enabled_legs": [
+              "L1",
+              "L2",
+              "R1",
+              "R2",
+              "R3"
+            ]
+          }
+        },
+        "control": {
+          "control_state": "ready",
+          "emergency_latched": false,
+          "latch": null,
+          "recovery_action": null,
+          "recovery_steps": [],
+          "action_availability": {
+            "PowerOn": "subject_to_native_checks",
+            "Calibration": "subject_to_native_checks",
+            "Standing": "subject_to_native_checks",
+            "Tripod": "subject_to_native_checks",
+            "Communications": "available",
+            "Stop": "available",
+            "StopMotion": "available",
+            "EmergencyStop": "available",
+            "CheckConnection": "available",
+            "ReadLogs": "available"
+          },
+          "availability_scope": "controller_admission_only; native hardware checks still apply"
+        }
+      },
+      "controller_version": "panel-latch-v3-20260911",
+      "updated_at_ns": 1789117775938320246,
+      "emergency_latched": false,
+      "control": {
+        "control_state": "ready",
+        "emergency_latched": false,
+        "latch": null,
+        "recovery_action": null,
+        "recovery_steps": [],
+        "action_availability": {
+          "PowerOn": "subject_to_native_checks",
+          "Calibration": "subject_to_native_checks",
+          "Standing": "subject_to_native_checks",
+          "Tripod": "subject_to_native_checks",
+          "Communications": "available",
+          "Stop": "available",
+          "StopMotion": "available",
+          "EmergencyStop": "available",
+          "CheckConnection": "available",
+          "ReadLogs": "available"
+        },
+        "availability_scope": "controller_admission_only; native hardware checks still apply"
+      }
+    },
+    {
+      "protocol": 1,
+      "request_id": "15c6d24bfb2343339e851e16038cec17",
+      "action": "PowerOn",
+      "operation_id": "15c6d24bfb2343339e851e16038cec17",
+      "status": "failed",
+      "reason": "power command stamp age 1.21589s exceeds +/-0.2s; cleanup Off acknowledged",
+      "exit_code": 20,
+      "controller_epoch": "b8ea7d987db441c1a2be210b7fcb449f",
+      "native_exit_code": 20,
+      "data": {
+        "schema_version": 1,
+        "request_id": "15c6d24bfb2343339e851e16038cec17",
+        "operation": "ensure-on",
+        "status": "rejected",
+        "exit_code": 20,
+        "command_sent": true,
+        "readiness": "ready",
+        "epoch": "rinbo_ros2_bridge/boot-18d4391ee60b3c74-ade3842302c-9c112c57-cf2f5b50-6e84f5e7-bea93738",
+        "generation": 1,
+        "state_source": "/rinbo_ros2_bridge",
+        "reason": "power command stamp age 1.21589s exceeds +/-0.2s; cleanup Off acknowledged",
+        "recovery": "verify connection/readiness; for ownership/fault require verified off; do not automatically retry power",
+        "acknowledgement": null,
+        "last_verified_state": {
+          "topic": "/power/state",
+          "digital": false,
+          "signal": false,
+          "power": false,
+          "clean": false,
+          "trigger": false,
+          "channels": [
+            {
+              "index": 0,
+              "voltage_v": 23.1793,
+              "current_a": 0.9331000000000005
+            },
+            {
+              "index": 1,
+              "voltage_v": 0.044399999999999995,
+              "current_a": 0.1753
+            },
+            {
+              "index": 2,
+              "voltage_v": 0.14229999999999998,
+              "current_a": 0.052200000000000024
+            },
+            {
+              "index": 3,
+              "voltage_v": 0.1397,
+              "current_a": 0.10040000000000004
+            },
+            {
+              "index": 4,
+              "voltage_v": 0.1669,
+              "current_a": 0.10230000000000006
+            },
+            {
+              "index": 5,
+              "voltage_v": 0.207,
+              "current_a": 0.0924999999999998
+            },
+            {
+              "index": 6,
+              "voltage_v": 0.2284,
+              "current_a": 0.18230000000000013
+            },
+            {
+              "index": 7,
+              "voltage_v": 0.1629,
+              "current_a": 0.2022999999999997
+            }
+          ],
+          "bus_voltage_v": 0.1629,
+          "bus_current_a": 0.2022999999999997,
+          "leg_configuration": {
+            "path": "/home/jetson/redrhex_site/rinbo_fsm_disabled_leg.yaml",
+            "schema_version": 1,
+            "revision": 15,
+            "hash": "5866b8ee7bb6a7733c0757fb0d7dd35995a1f78e3a5ec4defe6507c130c13129",
+            "disabled_legs": [
+              "L3"
+            ],
+            "enabled_legs": [
+              "L1",
+              "L2",
+              "R1",
+              "R2",
+              "R3"
+            ]
+          },
+          "disabled_legs": [
+            "L3"
+          ],
+          "healthy_leg_current_channels": [
+            1,
+            2,
+            4,
+            5,
+            6
+          ],
+          "max_healthy_leg_current_a": 0.18230000000000013,
+          "ack_kind": "command_correlated",
+          "request_id": "15c6d24bfb2343339e851e16038cec17",
+          "epoch": "rinbo_ros2_bridge/boot-18d4391ee60b3c74-ade3842302c-9c112c57-cf2f5b50-6e84f5e7-bea93738",
+          "generation": 1,
+          "command_sequence": 6,
+          "publisher_gid": "010fddf6fcdfe84e00000000000013030000000000000000",
+          "feedback_sequence": 8883,
+          "feedback_stamp_ns": 1789117766350088226,
+          "healthy_samples": 1,
+          "estop_asserted": false
+        },
+        "bridge_rejection": {
+          "request_id": "",
+          "publisher_gid": "010fddf6fcdfe84e00000000000013030000000000000000",
+          "sequence": 3,
+          "reason": ""
+        },
+        "leg_configuration": {
+          "path": "/home/jetson/redrhex_site/rinbo_fsm_disabled_leg.yaml",
+          "schema_version": 1,
+          "revision": 15,
+          "hash": "5866b8ee7bb6a7733c0757fb0d7dd35995a1f78e3a5ec4defe6507c130c13129",
+          "disabled_legs": [
+            "L3"
+          ],
+          "enabled_legs": [
+            "L1",
+            "L2",
+            "R1",
+            "R2",
+            "R3"
+          ]
+        },
+        "panel_backend": {
+          "connected_target": [
+            "192.168.30.254",
+            50051,
+            "192.168.30.8"
+          ],
+          "owned_bridge": {
+            "pid": 384687,
+            "exit_code": null
+          },
+          "feedback_initialized": true,
+          "remote_initialized": true,
+          "remote_owned": true,
+          "previous_completed_stop": {
+            "operation_id": "49af6d60838d4a47a6b91872c53db7c3",
+            "epoch": "rinbo_ros2_bridge/boot-18d438c0e83e2fe3-a803a7523bb-840a4604-ec5f2b03-6b4a0274-60d477e7",
+            "generation": 1,
+            "historical_only": true,
+            "native_owned_services_cleanup": "completed"
+          },
+          "power_protocol_age_s": 0.031809936999707134,
+          "power_protocol": {
+            "protocol": 2,
+            "epoch": "rinbo_ros2_bridge/boot-18d4391ee60b3c74-ade3842302c-9c112c57-cf2f5b50-6e84f5e7-bea93738",
+            "generation": 1,
+            "status_sequence": 119,
+            "stamp_ns": 1789117766601136866,
+            "readiness": "ready",
+            "reason": "",
+            "feedback_serial": 3435,
+            "feedback_mask": 0,
+            "power_age_ms": 0,
+            "motor_age_ms": 0,
+            "can_handoff": true,
+            "owner_present": false,
+            "accepted_request_id": "15c6d24bfb2343339e851e16038cec17",
+            "accepted_sequence": 6,
+            "accepted_gid": "010fddf6fcdfe84e00000000000013030000000000000000",
+            "accepted_stamp_ns": 1789117766310084469,
+            "target_mask": 0,
+            "acknowledged": true,
+            "rejected_gid": "010fddf6fcdfe84e00000000000013030000000000000000",
+            "rejected_sequence": 3,
+            "rejected_request_id": "",
+            "rejection_reason": ""
+          }
+        },
+        "control": {
+          "control_state": "connection_required",
+          "emergency_latched": false,
+          "latch": null,
+          "recovery_action": "Communications",
+          "recovery_steps": [
+            "請按 Communications 建立通訊；不要再按新的 Stop 來查詢已完成的停止。",
+            "先前 Stop 結果可用原 request_id 或 ReadLogs 查詢，不會重送硬體命令。"
+          ],
+          "action_availability": {
+            "PowerOn": "subject_to_native_checks",
+            "Calibration": "subject_to_native_checks",
+            "Standing": "subject_to_native_checks",
+            "Tripod": "subject_to_native_checks",
+            "Communications": "available",
+            "Stop": "available",
+            "StopMotion": "available",
+            "EmergencyStop": "available",
+            "CheckConnection": "available",
+            "ReadLogs": "available"
+          },
+          "availability_scope": "controller_admission_only; native hardware checks still apply"
+        }
+      },
+      "controller_version": "panel-latch-v3-20260911",
+      "updated_at_ns": 1789117766636874667,
+      "emergency_latched": false,
+      "control": {
+        "control_state": "connection_required",
+        "emergency_latched": false,
+        "latch": null,
+        "recovery_action": "Communications",
+        "recovery_steps": [
+          "請按 Communications 建立通訊；不要再按新的 Stop 來查詢已完成的停止。",
+          "先前 Stop 結果可用原 request_id 或 ReadLogs 查詢，不會重送硬體命令。"
+        ],
+        "action_availability": {
+          "PowerOn": "subject_to_native_checks",
+          "Calibration": "subject_to_native_checks",
+          "Standing": "subject_to_native_checks",
+          "Tripod": "subject_to_native_checks",
+          "Communications": "available",
+          "Stop": "available",
+          "StopMotion": "available",
+          "EmergencyStop": "available",
+          "CheckConnection": "available",
+          "ReadLogs": "available"
+        },
+        "availability_scope": "controller_admission_only; native hardware checks still apply"
+      }
+    },
+    {
+      "protocol": 1,
+      "request_id": "f9bd2c7ad21b476b840a66b1d4957e7b",
+      "action": "Communications",
+      "operation_id": "f9bd2c7ad21b476b840a66b1d4957e7b",
+      "status": "completed",
+      "reason": "",
+      "exit_code": 0,
+      "controller_epoch": "b8ea7d987db441c1a2be210b7fcb449f",
+      "native_exit_code": 0,
+      "data": {
+        "connection": {
+          "bridge_count": 1,
+          "writers": [],
+          "motor_fresh": true,
+          "power_fresh": true,
+          "sensors_on": false,
+          "relay_on": false,
+          "voltage": 0.16949999999999998,
+          "legs": {
+            "L1": {
+              "angle_deg": -0.006510416666666667,
+              "hall": false
+            },
+            "L2": {
+              "angle_deg": -0.006510416666666667,
+              "hall": false
+            },
+            "L3": {
+              "angle_deg": -0.006510416666666667,
+              "hall": true
+            },
+            "R1": {
+              "angle_deg": 0.006510416666666667,
+              "hall": false
+            },
+            "R2": {
+              "angle_deg": 0.006510416666666667,
+              "hall": false
+            },
+            "R3": {
+              "angle_deg": 0.006510416666666667,
+              "hall": false
+            }
+          },
+          "problem": ""
+        },
+        "native": {
+          "schema_version": 1,
+          "request_id": "f9bd2c7ad21b476b840a66b1d4957e7b",
+          "operation": "ready",
+          "status": "ready",
+          "exit_code": 0,
+          "command_sent": false,
+          "readiness": "ready",
+          "epoch": "rinbo_ros2_bridge/boot-18d4391ee60b3c74-ade3842302c-9c112c57-cf2f5b50-6e84f5e7-bea93738",
+          "generation": 0,
+          "state_source": "/rinbo_ros2_bridge",
+          "reason": "",
+          "recovery": null,
+          "acknowledgement": {
+            "topic": "/power/state",
+            "digital": false,
+            "signal": false,
+            "power": false,
+            "clean": false,
+            "trigger": false,
+            "channels": [
+              {
+                "index": 0,
+                "voltage_v": 23.1525,
+                "current_a": 0.9431000000000003
+              },
+              {
+                "index": 1,
+                "voltage_v": 0.051,
+                "current_a": 0.21030000000000015
+              },
+              {
+                "index": 2,
+                "voltage_v": 0.1357,
+                "current_a": 0.022199999999999775
+              },
+              {
+                "index": 3,
+                "voltage_v": 0.1397,
+                "current_a": 0.10040000000000004
+              },
+              {
+                "index": 4,
+                "voltage_v": 0.1735,
+                "current_a": 0.09730000000000016
+              },
+              {
+                "index": 5,
+                "voltage_v": 0.207,
+                "current_a": 0.14250000000000007
+              },
+              {
+                "index": 6,
+                "voltage_v": 0.2218,
+                "current_a": 0.20230000000000015
+              },
+              {
+                "index": 7,
+                "voltage_v": 0.16949999999999998,
+                "current_a": 0.19229999999999992
+              }
+            ],
+            "bus_voltage_v": 0.16949999999999998,
+            "bus_current_a": 0.19229999999999992,
+            "leg_configuration": {
+              "path": "/home/jetson/redrhex_site/rinbo_fsm_disabled_leg.yaml",
+              "schema_version": 1,
+              "revision": 15,
+              "hash": "5866b8ee7bb6a7733c0757fb0d7dd35995a1f78e3a5ec4defe6507c130c13129",
+              "disabled_legs": [
+                "L3"
+              ],
+              "enabled_legs": [
+                "L1",
+                "L2",
+                "R1",
+                "R2",
+                "R3"
+              ]
+            },
+            "disabled_legs": [
+              "L3"
+            ],
+            "healthy_leg_current_channels": [
+              1,
+              2,
+              4,
+              5,
+              6
+            ],
+            "max_healthy_leg_current_a": 0.21030000000000015,
+            "feedback_sequence": 3981,
+            "feedback_stamp_ns": 1789117760489411393,
+            "request_id": "f9bd2c7ad21b476b840a66b1d4957e7b",
+            "epoch": "rinbo_ros2_bridge/boot-18d4391ee60b3c74-ade3842302c-9c112c57-cf2f5b50-6e84f5e7-bea93738",
+            "generation": 0
+          },
+          "last_verified_state": null,
+          "bridge_rejection": {
+            "request_id": "",
+            "publisher_gid": "",
+            "sequence": 0,
+            "reason": ""
+          },
+          "leg_configuration": {
+            "path": "/home/jetson/redrhex_site/rinbo_fsm_disabled_leg.yaml",
+            "schema_version": 1,
+            "revision": 15,
+            "hash": "5866b8ee7bb6a7733c0757fb0d7dd35995a1f78e3a5ec4defe6507c130c13129",
+            "disabled_legs": [
+              "L3"
+            ],
+            "enabled_legs": [
+              "L1",
+              "L2",
+              "R1",
+              "R2",
+              "R3"
+            ]
+          }
+        },
+        "control": {
+          "control_state": "ready",
+          "emergency_latched": false,
+          "latch": null,
+          "recovery_action": null,
+          "recovery_steps": [],
+          "action_availability": {
+            "PowerOn": "subject_to_native_checks",
+            "Calibration": "subject_to_native_checks",
+            "Standing": "subject_to_native_checks",
+            "Tripod": "subject_to_native_checks",
+            "Communications": "available",
+            "Stop": "available",
+            "StopMotion": "available",
+            "EmergencyStop": "available",
+            "CheckConnection": "available",
+            "ReadLogs": "available"
+          },
+          "availability_scope": "controller_admission_only; native hardware checks still apply"
+        }
+      },
+      "controller_version": "panel-latch-v3-20260911",
+      "updated_at_ns": 1789117760754774937,
+      "emergency_latched": false,
+      "control": {
+        "control_state": "ready",
+        "emergency_latched": false,
+        "latch": null,
+        "recovery_action": null,
+        "recovery_steps": [],
+        "action_availability": {
+          "PowerOn": "subject_to_native_checks",
+          "Calibration": "subject_to_native_checks",
+          "Standing": "subject_to_native_checks",
+          "Tripod": "subject_to_native_checks",
+          "Communications": "available",
+          "Stop": "available",
+          "StopMotion": "available",
+          "EmergencyStop": "available",
+          "CheckConnection": "available",
+          "ReadLogs": "available"
+        },
+        "availability_scope": "controller_admission_only; native hardware checks still apply"
+      }
+    },
+    {
+      "protocol": 1,
+      "request_id": "49af6d60838d4a47a6b91872c53db7c3",
+      "action": "Stop",
+      "operation_id": "49af6d60838d4a47a6b91872c53db7c3",
+      "status": "completed",
+      "reason": "本次停止、關電確認與清理已完成，停止鎖已解除。請按 Communications 建立通訊；不要再按新的 Stop 來查詢已完成的停止。 先前 Stop 結果可用原 request_id 或 ReadLogs 查詢，不會重送硬體命令。",
+      "exit_code": 0,
+      "controller_epoch": "b8ea7d987db441c1a2be210b7fcb449f",
+      "native_exit_code": 0,
+      "data": {
+        "verified_off": true,
+        "native_owned_services_cleanup": "completed",
+        "motion": {
+          "motor_output_enabled": false,
+          "verified": true,
+          "state_source": "/rinbo/motor_output_enabled",
+          "observed_monotonic": 11893.647432611,
+          "command_publishers": [],
+          "processes_stopped": true,
+          "prior_motion_failure": null,
+          "power_action": "none"
+        },
+        "power": {
+          "schema_version": 1,
+          "request_id": "49af6d60838d4a47a6b91872c53db7c3",
+          "operation": "off",
+          "status": "success",
+          "exit_code": 0,
+          "command_sent": true,
+          "readiness": "ready",
+          "epoch": "rinbo_ros2_bridge/boot-18d438c0e83e2fe3-a803a7523bb-840a4604-ec5f2b03-6b4a0274-60d477e7",
+          "generation": 1,
+          "state_source": "/rinbo_ros2_bridge",
+          "reason": "",
+          "recovery": null,
+          "acknowledgement": {
+            "topic": "/power/state",
+            "digital": false,
+            "signal": false,
+            "power": false,
+            "clean": false,
+            "trigger": false,
+            "channels": [
+              {
+                "index": 0,
+                "voltage_v": 23.1726,
+                "current_a": 1.0130999999999997
+              },
+              {
+                "index": 1,
+                "voltage_v": 4.1364,
+                "current_a": 0.1602999999999999
+              },
+              {
+                "index": 2,
+                "voltage_v": 4.2277,
+                "current_a": 0.012199999999999989
+              },
+              {
+                "index": 3,
+                "voltage_v": 4.1987,
+                "current_a": 0.055400000000000116
+              },
+              {
+                "index": 4,
+                "voltage_v": 4.2523,
+                "current_a": 0.05229999999999979
+              },
+              {
+                "index": 5,
+                "voltage_v": 4.3056,
+                "current_a": 0.14749999999999996
+              },
+              {
+                "index": 6,
+                "voltage_v": 4.3204,
+                "current_a": 0.19229999999999992
+              },
+              {
+                "index": 7,
+                "voltage_v": 4.2153,
+                "current_a": 0.33729999999999993
+              }
+            ],
+            "bus_voltage_v": 4.2153,
+            "bus_current_a": 0.33729999999999993,
+            "leg_configuration": null,
+            "disabled_legs": null,
+            "healthy_leg_current_channels": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6
+            ],
+            "max_healthy_leg_current_a": 0.19229999999999992,
+            "ack_kind": "command_correlated",
+            "request_id": "49af6d60838d4a47a6b91872c53db7c3",
+            "epoch": "rinbo_ros2_bridge/boot-18d438c0e83e2fe3-a803a7523bb-840a4604-ec5f2b03-6b4a0274-60d477e7",
+            "generation": 1,
+            "command_sequence": 3,
+            "publisher_gid": "010fddf629d9c7d200000000000013030000000000000000",
+            "feedback_sequence": 291457,
+            "feedback_stamp_ns": 1789117700421010251,
+            "healthy_samples": 1,
+            "estop_asserted": false
+          },
+          "last_verified_state": null,
+          "bridge_rejection": {
+            "request_id": "",
+            "publisher_gid": "",
+            "sequence": 0,
+            "reason": ""
+          },
+          "leg_configuration": null
+        },
+        "control": {
+          "control_state": "connection_required",
+          "emergency_latched": false,
+          "latch": null,
+          "recovery_action": "Communications",
+          "recovery_steps": [
+            "請按 Communications 建立通訊；不要再按新的 Stop 來查詢已完成的停止。",
+            "先前 Stop 結果可用原 request_id 或 ReadLogs 查詢，不會重送硬體命令。"
+          ],
+          "action_availability": {
+            "PowerOn": "subject_to_native_checks",
+            "Calibration": "subject_to_native_checks",
+            "Standing": "subject_to_native_checks",
+            "Tripod": "subject_to_native_checks",
+            "Communications": "available",
+            "Stop": "available",
+            "StopMotion": "available",
+            "EmergencyStop": "available",
+            "CheckConnection": "available",
+            "ReadLogs": "available"
+          },
+          "availability_scope": "controller_admission_only; native hardware checks still apply"
+        }
+      },
+      "controller_version": "panel-latch-v3-20260911",
+      "updated_at_ns": 1789117707731928226,
+      "emergency_latched": false,
+      "control": {
+        "control_state": "connection_required",
+        "emergency_latched": false,
+        "latch": null,
+        "recovery_action": "Communications",
+        "recovery_steps": [
+          "請按 Communications 建立通訊；不要再按新的 Stop 來查詢已完成的停止。",
+          "先前 Stop 結果可用原 request_id 或 ReadLogs 查詢，不會重送硬體命令。"
+        ],
+        "action_availability": {
+          "PowerOn": "subject_to_native_checks",
+          "Calibration": "subject_to_native_checks",
+          "Standing": "subject_to_native_checks",
+          "Tripod": "subject_to_native_checks",
+          "Communications": "available",
+          "Stop": "available",
+          "StopMotion": "available",
+          "EmergencyStop": "available",
+          "CheckConnection": "available",
+          "ReadLogs": "available"
+        },
+        "availability_scope": "controller_admission_only; native hardware checks still apply"
+      }
+    },
+    {
+      "protocol": 1,
+      "request_id": "64dfdd3a7a95459f82985922c9a3c276",
+      "action": "Tripod",
+      "operation_id": "64dfdd3a7a95459f82985922c9a3c276",
+      "status": "failed",
+      "reason": "native_motion_stop_failed: STANDING SAFETY STOP: /power/state publisher graph query failed: Failed to get information by topic for publishers:rcl node's context is invalid, at ./src/rcl/node.c:428: error not set",
+      "exit_code": 20,
+      "controller_epoch": "b8ea7d987db441c1a2be210b7fcb449f",
+      "native_exit_code": 20,
+      "data": {
+        "control": {
+          "control_state": "connection_required",
+          "emergency_latched": false,
+          "latch": null,
+          "recovery_action": "Communications",
+          "recovery_steps": [
+            "請按 Communications 建立通訊；不要再按新的 Stop 來查詢已完成的停止。",
+            "先前 Stop 結果可用原 request_id 或 ReadLogs 查詢，不會重送硬體命令。"
+          ],
+          "action_availability": {
+            "PowerOn": "subject_to_native_checks",
+            "Calibration": "subject_to_native_checks",
+            "Standing": "subject_to_native_checks",
+            "Tripod": "subject_to_native_checks",
+            "Communications": "available",
+            "Stop": "available",
+            "StopMotion": "available",
+            "EmergencyStop": "available",
+            "CheckConnection": "available",
+            "ReadLogs": "available"
+          },
+          "availability_scope": "controller_admission_only; native hardware checks still apply"
+        }
+      },
+      "controller_version": "panel-latch-v3-20260911",
+      "updated_at_ns": 1789117506905551060,
+      "emergency_latched": false,
+      "control": {
+        "control_state": "connection_required",
+        "emergency_latched": false,
+        "latch": null,
+        "recovery_action": "Communications",
+        "recovery_steps": [
+          "請按 Communications 建立通訊；不要再按新的 Stop 來查詢已完成的停止。",
+          "先前 Stop 結果可用原 request_id 或 ReadLogs 查詢，不會重送硬體命令。"
+        ],
+        "action_availability": {
+          "PowerOn": "subject_to_native_checks",
+          "Calibration": "subject_to_native_checks",
+          "Standing": "subject_to_native_checks",
+          "Tripod": "subject_to_native_checks",
+          "Communications": "available",
+          "Stop": "available",
+          "StopMotion": "available",
+          "EmergencyStop": "available",
+          "CheckConnection": "available",
+          "ReadLogs": "available"
+        },
+        "availability_scope": "controller_admission_only; native hardware checks still apply"
+      }
+    },
+    {
+      "protocol": 1,
+      "request_id": "78b4bf9aa07e4f2185801ab0f43ba95a",
+      "action": "Standing",
+      "operation_id": "78b4bf9aa07e4f2185801ab0f43ba95a",
+      "status": "failed",
+      "reason": "STANDING SAFETY STOP: /power/state publisher graph query failed: Failed to get information by topic for publishers:rcl node's context is invalid, at ./src/rcl/node.c:428: error not set",
+      "exit_code": 20,
+      "controller_epoch": "b8ea7d987db441c1a2be210b7fcb449f",
+      "native_exit_code": 20,
+      "data": {
+        "control": {
+          "control_state": "connection_required",
+          "emergency_latched": false,
+          "latch": null,
+          "recovery_action": "Communications",
+          "recovery_steps": [
+            "請按 Communications 建立通訊；不要再按新的 Stop 來查詢已完成的停止。",
+            "先前 Stop 結果可用原 request_id 或 ReadLogs 查詢，不會重送硬體命令。"
+          ],
+          "action_availability": {
+            "PowerOn": "subject_to_native_checks",
+            "Calibration": "subject_to_native_checks",
+            "Standing": "subject_to_native_checks",
+            "Tripod": "subject_to_native_checks",
+            "Communications": "available",
+            "Stop": "available",
+            "StopMotion": "available",
+            "EmergencyStop": "available",
+            "CheckConnection": "available",
+            "ReadLogs": "available"
+          },
+          "availability_scope": "controller_admission_only; native hardware checks still apply"
+        }
+      },
+      "controller_version": "panel-latch-v3-20260911",
+      "updated_at_ns": 1789117506817774787,
+      "emergency_latched": false,
+      "control": {
+        "control_state": "connection_required",
+        "emergency_latched": false,
+        "latch": null,
+        "recovery_action": "Communications",
+        "recovery_steps": [
+          "請按 Communications 建立通訊；不要再按新的 Stop 來查詢已完成的停止。",
+          "先前 Stop 結果可用原 request_id 或 ReadLogs 查詢，不會重送硬體命令。"
+        ],
+        "action_availability": {
+          "PowerOn": "subject_to_native_checks",
+          "Calibration": "subject_to_native_checks",
+          "Standing": "subject_to_native_checks",
+          "Tripod": "subject_to_native_checks",
+          "Communications": "available",
+          "Stop": "available",
+          "StopMotion": "available",
+          "EmergencyStop": "available",
+          "CheckConnection": "available",
+          "ReadLogs": "available"
+        },
+        "availability_scope": "controller_admission_only; native hardware checks still apply"
+      }
+    },
+    {
+      "protocol": 1,
+      "request_id": "79fc531c8e174d4da069bbad254beb31",
+      "action": "Calibration",
+      "operation_id": "79fc531c8e174d4da069bbad254beb31",
+      "status": "completed",
+      "reason": "",
+      "exit_code": 0,
+      "controller_epoch": "b8ea7d987db441c1a2be210b7fcb449f",
+      "native_exit_code": 0,
+      "data": {
+        "control": {
+          "control_state": "connection_required",
+          "emergency_latched": false,
+          "latch": null,
+          "recovery_action": "Communications",
+          "recovery_steps": [
+            "請按 Communications 建立通訊；不要再按新的 Stop 來查詢已完成的停止。",
+            "先前 Stop 結果可用原 request_id 或 ReadLogs 查詢，不會重送硬體命令。"
+          ],
+          "action_availability": {
+            "PowerOn": "subject_to_native_checks",
+            "Calibration": "subject_to_native_checks",
+            "Standing": "subject_to_native_checks",
+            "Tripod": "subject_to_native_checks",
+            "Communications": "available",
+            "Stop": "available",
+            "StopMotion": "available",
+            "EmergencyStop": "available",
+            "CheckConnection": "available",
+            "ReadLogs": "available"
+          },
+          "availability_scope": "controller_admission_only; native hardware checks still apply"
+        }
+      },
+      "controller_version": "panel-latch-v3-20260911",
+      "updated_at_ns": 1789117493943445880,
+      "emergency_latched": false,
+      "control": {
+        "control_state": "connection_required",
+        "emergency_latched": false,
+        "latch": null,
+        "recovery_action": "Communications",
+        "recovery_steps": [
+          "請按 Communications 建立通訊；不要再按新的 Stop 來查詢已完成的停止。",
+          "先前 Stop 結果可用原 request_id 或 ReadLogs 查詢，不會重送硬體命令。"
+        ],
+        "action_availability": {
+          "PowerOn": "subject_to_native_checks",
+          "Calibration": "subject_to_native_checks",
+          "Standing": "subject_to_native_checks",
+          "Tripod": "subject_to_native_checks",
+          "Communications": "available",
+          "Stop": "available",
+          "StopMotion": "available",
+          "EmergencyStop": "available",
+          "CheckConnection": "available",
+          "ReadLogs": "available"
+        },
+        "availability_scope": "controller_admission_only; native hardware checks still apply"
+      }
+    },
+    {
+      "protocol": 1,
+      "request_id": "c9512ff2e4ae4a62915c98ab75e5b7bd",
+      "action": "Tripod",
+      "operation_id": "c9512ff2e4ae4a62915c98ab75e5b7bd",
+      "status": "failed",
+      "reason": "TRIPOD SAFETY STOP: motor arbiter heartbeat became stale after arming",
+      "exit_code": 20,
+      "controller_epoch": "b8ea7d987db441c1a2be210b7fcb449f",
+      "native_exit_code": 20,
+      "data": {
+        "control": {
+          "control_state": "connection_required",
+          "emergency_latched": false,
+          "latch": null,
+          "recovery_action": "Communications",
+          "recovery_steps": [
+            "請按 Communications 建立通訊；不要再按新的 Stop 來查詢已完成的停止。",
+            "先前 Stop 結果可用原 request_id 或 ReadLogs 查詢，不會重送硬體命令。"
+          ],
+          "action_availability": {
+            "PowerOn": "subject_to_native_checks",
+            "Calibration": "subject_to_native_checks",
+            "Standing": "subject_to_native_checks",
+            "Tripod": "subject_to_native_checks",
+            "Communications": "available",
+            "Stop": "available",
+            "StopMotion": "available",
+            "EmergencyStop": "available",
+            "CheckConnection": "available",
+            "ReadLogs": "available"
+          },
+          "availability_scope": "controller_admission_only; native hardware checks still apply"
+        }
+      },
+      "controller_version": "panel-latch-v3-20260911",
+      "updated_at_ns": 1789117473987661219,
+      "emergency_latched": false,
+      "control": {
+        "control_state": "connection_required",
+        "emergency_latched": false,
+        "latch": null,
+        "recovery_action": "Communications",
+        "recovery_steps": [
+          "請按 Communications 建立通訊；不要再按新的 Stop 來查詢已完成的停止。",
+          "先前 Stop 結果可用原 request_id 或 ReadLogs 查詢，不會重送硬體命令。"
+        ],
+        "action_availability": {
+          "PowerOn": "subject_to_native_checks",
+          "Calibration": "subject_to_native_checks",
+          "Standing": "subject_to_native_checks",
+          "Tripod": "subject_to_native_checks",
+          "Communications": "available",
+          "Stop": "available",
+          "StopMotion": "available",
+          "EmergencyStop": "available",
+          "CheckConnection": "available",
+          "ReadLogs": "available"
+        },
+        "availability_scope": "controller_admission_only; native hardware checks still apply"
+      }
+    },
+    {
+      "protocol": 1,
+      "request_id": "1c2888657b384d6092378640390184fe",
+      "action": "Standing",
+      "operation_id": "1c2888657b384d6092378640390184fe",
+      "status": "stopped",
+      "reason": "",
+      "exit_code": 0,
+      "controller_epoch": "b8ea7d987db441c1a2be210b7fcb449f",
+      "native_exit_code": 0,
+      "data": {
+        "control": {
+          "control_state": "connection_required",
+          "emergency_latched": false,
+          "latch": null,
+          "recovery_action": "Communications",
+          "recovery_steps": [
+            "請按 Communications 建立通訊；不要再按新的 Stop 來查詢已完成的停止。",
+            "先前 Stop 結果可用原 request_id 或 ReadLogs 查詢，不會重送硬體命令。"
+          ],
+          "action_availability": {
+            "PowerOn": "subject_to_native_checks",
+            "Calibration": "subject_to_native_checks",
+            "Standing": "subject_to_native_checks",
+            "Tripod": "subject_to_native_checks",
+            "Communications": "available",
+            "Stop": "available",
+            "StopMotion": "available",
+            "EmergencyStop": "available",
+            "CheckConnection": "available",
+            "ReadLogs": "available"
+          },
+          "availability_scope": "controller_admission_only; native hardware checks still apply"
+        }
+      },
+      "controller_version": "panel-latch-v3-20260911",
+      "updated_at_ns": 1789117469556220703,
+      "emergency_latched": false,
+      "control": {
+        "control_state": "connection_required",
+        "emergency_latched": false,
+        "latch": null,
+        "recovery_action": "Communications",
+        "recovery_steps": [
+          "請按 Communications 建立通訊；不要再按新的 Stop 來查詢已完成的停止。",
+          "先前 Stop 結果可用原 request_id 或 ReadLogs 查詢，不會重送硬體命令。"
+        ],
+        "action_availability": {
+          "PowerOn": "subject_to_native_checks",
+          "Calibration": "subject_to_native_checks",
+          "Standing": "subject_to_native_checks",
+          "Tripod": "subject_to_native_checks",
+          "Communications": "available",
+          "Stop": "available",
+          "StopMotion": "available",
+          "EmergencyStop": "available",
+          "CheckConnection": "available",
+          "ReadLogs": "available"
+        },
+        "availability_scope": "controller_admission_only; native hardware checks still apply"
+      }
+    },
+    {
+      "protocol": 1,
+      "request_id": "9cd922b54731466ea9488b33a28fd01c",
+      "action": "Calibration",
+      "operation_id": "9cd922b54731466ea9488b33a28fd01c",
+      "status": "completed",
+      "reason": "",
+      "exit_code": 0,
+      "controller_epoch": "b8ea7d987db441c1a2be210b7fcb449f",
+      "native_exit_code": 0,
+      "data": {
+        "control": {
+          "control_state": "connection_required",
+          "emergency_latched": false,
+          "latch": null,
+          "recovery_action": "Communications",
+          "recovery_steps": [
+            "請按 Communications 建立通訊；不要再按新的 Stop 來查詢已完成的停止。",
+            "先前 Stop 結果可用原 request_id 或 ReadLogs 查詢，不會重送硬體命令。"
+          ],
+          "action_availability": {
+            "PowerOn": "subject_to_native_checks",
+            "Calibration": "subject_to_native_checks",
+            "Standing": "subject_to_native_checks",
+            "Tripod": "subject_to_native_checks",
+            "Communications": "available",
+            "Stop": "available",
+            "StopMotion": "available",
+            "EmergencyStop": "available",
+            "CheckConnection": "available",
+            "ReadLogs": "available"
+          },
+          "availability_scope": "controller_admission_only; native hardware checks still apply"
+        }
+      },
+      "controller_version": "panel-latch-v3-20260911",
+      "updated_at_ns": 1789117423548467837,
+      "emergency_latched": false,
+      "control": {
+        "control_state": "connection_required",
+        "emergency_latched": false,
+        "latch": null,
+        "recovery_action": "Communications",
+        "recovery_steps": [
+          "請按 Communications 建立通訊；不要再按新的 Stop 來查詢已完成的停止。",
+          "先前 Stop 結果可用原 request_id 或 ReadLogs 查詢，不會重送硬體命令。"
+        ],
+        "action_availability": {
+          "PowerOn": "subject_to_native_checks",
+          "Calibration": "subject_to_native_checks",
+          "Standing": "subject_to_native_checks",
+          "Tripod": "subject_to_native_checks",
+          "Communications": "available",
+          "Stop": "available",
+          "StopMotion": "available",
+          "EmergencyStop": "available",
+          "CheckConnection": "available",
+          "ReadLogs": "available"
+        },
+        "availability_scope": "controller_admission_only; native hardware checks still apply"
+      }
+    },
+    {
+      "protocol": 1,
+      "request_id": "2a4d3d9046d54fbf8498373faefb9246",
+      "action": "PowerOn",
+      "operation_id": "2a4d3d9046d54fbf8498373faefb9246",
+      "status": "completed",
+      "reason": "",
+      "exit_code": 0,
+      "controller_epoch": "b8ea7d987db441c1a2be210b7fcb449f",
+      "native_exit_code": 0,
+      "data": {
+        "schema_version": 1,
+        "request_id": "2a4d3d9046d54fbf8498373faefb9246",
+        "operation": "ensure-on",
+        "status": "success",
+        "exit_code": 0,
+        "command_sent": true,
+        "readiness": "ready",
+        "epoch": "rinbo_ros2_bridge/boot-18d438c0e83e2fe3-a803a7523bb-840a4604-ec5f2b03-6b4a0274-60d477e7",
+        "generation": 0,
+        "state_source": "/rinbo_ros2_bridge",
+        "reason": "",
+        "recovery": null,
+        "acknowledgement": {
+          "topic": "/power/state",
+          "digital": true,
+          "signal": true,
+          "power": true,
+          "clean": false,
+          "trigger": false,
+          "channels": [
+            {
+              "index": 0,
+              "voltage_v": 23.1257,
+              "current_a": 1.0731000000000002
+            },
+            {
+              "index": 1,
+              "voltage_v": 23.7384,
+              "current_a": -0.05469999999999997
+            },
+            {
+              "index": 2,
+              "voltage_v": 23.816499999999998,
+              "current_a": 0.05719999999999992
+            },
+            {
+              "index": 3,
+              "voltage_v": 23.728099999999998,
+              "current_a": 0.14539999999999997
+            },
+            {
+              "index": 4,
+              "voltage_v": 23.880699999999997,
+              "current_a": 0.1623000000000001
+            },
+            {
+              "index": 5,
+              "voltage_v": 23.9472,
+              "current_a": 0.26249999999999973
+            },
+            {
+              "index": 6,
+              "voltage_v": 24.041199999999996,
+              "current_a": 0.2823000000000002
+            },
+            {
+              "index": 7,
+              "voltage_v": 23.7249,
+              "current_a": 0.3123
+            }
+          ],
+          "bus_voltage_v": 23.7249,
+          "bus_current_a": 0.3123,
+          "leg_configuration": {
+            "path": "/home/jetson/redrhex_site/rinbo_fsm_disabled_leg.yaml",
+            "schema_version": 1,
+            "revision": 15,
+            "hash": "5866b8ee7bb6a7733c0757fb0d7dd35995a1f78e3a5ec4defe6507c130c13129",
+            "disabled_legs": [
+              "L3"
+            ],
+            "enabled_legs": [
+              "L1",
+              "L2",
+              "R1",
+              "R2",
+              "R3"
+            ]
+          },
+          "disabled_legs": [
+            "L3"
+          ],
+          "healthy_leg_current_channels": [
+            1,
+            2,
+            4,
+            5,
+            6
+          ],
+          "max_healthy_leg_current_a": 0.2823000000000002,
+          "ack_kind": "command_correlated",
+          "request_id": "2a4d3d9046d54fbf8498373faefb9246",
+          "epoch": "rinbo_ros2_bridge/boot-18d438c0e83e2fe3-a803a7523bb-840a4604-ec5f2b03-6b4a0274-60d477e7",
+          "generation": 0,
+          "command_sequence": 9,
+          "publisher_gid": "010f5bffe0bb6a9700000000000013030000000000000000",
+          "feedback_sequence": 40745,
+          "feedback_stamp_ns": 1789117400355417772,
+          "healthy_samples": 3,
+          "estop_asserted": false
+        },
+        "last_verified_state": null,
+        "bridge_rejection": {
+          "request_id": "",
+          "publisher_gid": "",
+          "sequence": 0,
+          "reason": ""
+        },
+        "leg_configuration": {
+          "path": "/home/jetson/redrhex_site/rinbo_fsm_disabled_leg.yaml",
+          "schema_version": 1,
+          "revision": 15,
+          "hash": "5866b8ee7bb6a7733c0757fb0d7dd35995a1f78e3a5ec4defe6507c130c13129",
+          "disabled_legs": [
+            "L3"
+          ],
+          "enabled_legs": [
+            "L1",
+            "L2",
+            "R1",
+            "R2",
+            "R3"
+          ]
+        },
+        "control": {
+          "control_state": "connection_required",
+          "emergency_latched": false,
+          "latch": null,
+          "recovery_action": "Communications",
+          "recovery_steps": [
+            "請按 Communications 建立通訊；不要再按新的 Stop 來查詢已完成的停止。",
+            "先前 Stop 結果可用原 request_id 或 ReadLogs 查詢，不會重送硬體命令。"
+          ],
+          "action_availability": {
+            "PowerOn": "subject_to_native_checks",
+            "Calibration": "subject_to_native_checks",
+            "Standing": "subject_to_native_checks",
+            "Tripod": "subject_to_native_checks",
+            "Communications": "available",
+            "Stop": "available",
+            "StopMotion": "available",
+            "EmergencyStop": "available",
+            "CheckConnection": "available",
+            "ReadLogs": "available"
+          },
+          "availability_scope": "controller_admission_only; native hardware checks still apply"
+        }
+      },
+      "controller_version": "panel-latch-v3-20260911",
+      "updated_at_ns": 1789117400609258636,
+      "emergency_latched": false,
+      "control": {
+        "control_state": "connection_required",
+        "emergency_latched": false,
+        "latch": null,
+        "recovery_action": "Communications",
+        "recovery_steps": [
+          "請按 Communications 建立通訊；不要再按新的 Stop 來查詢已完成的停止。",
+          "先前 Stop 結果可用原 request_id 或 ReadLogs 查詢，不會重送硬體命令。"
+        ],
+        "action_availability": {
+          "PowerOn": "subject_to_native_checks",
+          "Calibration": "subject_to_native_checks",
+          "Standing": "subject_to_native_checks",
+          "Tripod": "subject_to_native_checks",
+          "Communications": "available",
+          "Stop": "available",
+          "StopMotion": "available",
+          "EmergencyStop": "available",
+          "CheckConnection": "available",
+          "ReadLogs": "available"
+        },
+        "availability_scope": "controller_admission_only; native hardware checks still apply"
+      }
+    },
+    {
+      "protocol": 1,
+      "request_id": "074c9047542b4197898d29c5772d7dc7",
+      "action": "Communications",
+      "operation_id": "074c9047542b4197898d29c5772d7dc7",
+      "status": "completed",
+      "reason": "",
+      "exit_code": 0,
+      "controller_epoch": "b8ea7d987db441c1a2be210b7fcb449f",
+      "native_exit_code": 0,
+      "data": {
+        "connection": {
+          "bridge_count": 1,
+          "writers": [],
+          "motor_fresh": true,
+          "power_fresh": true,
+          "sensors_on": false,
+          "relay_on": false,
+          "voltage": 0.1563,
+          "legs": {
+            "L1": {
+              "angle_deg": -0.006510416666666667,
+              "hall": false
+            },
+            "L2": {
+              "angle_deg": -0.006510416666666667,
+              "hall": false
+            },
+            "L3": {
+              "angle_deg": -0.006510416666666667,
+              "hall": true
+            },
+            "R1": {
+              "angle_deg": 0.006510416666666667,
+              "hall": false
+            },
+            "R2": {
+              "angle_deg": 0.006510416666666667,
+              "hall": false
+            },
+            "R3": {
+              "angle_deg": 0.006510416666666667,
+              "hall": false
+            }
+          },
+          "problem": ""
+        },
+        "native": {
+          "schema_version": 1,
+          "request_id": "074c9047542b4197898d29c5772d7dc7",
+          "operation": "ready",
+          "status": "ready",
+          "exit_code": 0,
+          "command_sent": false,
+          "readiness": "ready",
+          "epoch": "rinbo_ros2_bridge/boot-18d438c0e83e2fe3-a803a7523bb-840a4604-ec5f2b03-6b4a0274-60d477e7",
+          "generation": 0,
+          "state_source": "/rinbo_ros2_bridge",
+          "reason": "",
+          "recovery": null,
+          "acknowledgement": {
+            "topic": "/power/state",
+            "digital": false,
+            "signal": false,
+            "power": false,
+            "clean": false,
+            "trigger": false,
+            "channels": [
+              {
+                "index": 0,
+                "voltage_v": 23.1592,
+                "current_a": 1.0381
+              },
+              {
+                "index": 1,
+                "voltage_v": 0.0312,
+                "current_a": 0.11030000000000006
+              },
+              {
+                "index": 2,
+                "voltage_v": 0.1225,
+                "current_a": 0.017199999999999882
+              },
+              {
+                "index": 3,
+                "voltage_v": 0.1331,
+                "current_a": 0.08539999999999992
+              },
+              {
+                "index": 4,
+                "voltage_v": 0.1669,
+                "current_a": 0.09229999999999983
+              },
+              {
+                "index": 5,
+                "voltage_v": 0.2004,
+                "current_a": 0.10749999999999993
+              },
+              {
+                "index": 6,
+                "voltage_v": 0.2218,
+                "current_a": 0.22730000000000006
+              },
+              {
+                "index": 7,
+                "voltage_v": 0.1563,
+                "current_a": 0.1722999999999999
+              }
+            ],
+            "bus_voltage_v": 0.1563,
+            "bus_current_a": 0.1722999999999999,
+            "leg_configuration": {
+              "path": "/home/jetson/redrhex_site/rinbo_fsm_disabled_leg.yaml",
+              "schema_version": 1,
+              "revision": 15,
+              "hash": "5866b8ee7bb6a7733c0757fb0d7dd35995a1f78e3a5ec4defe6507c130c13129",
+              "disabled_legs": [
+                "L3"
+              ],
+              "enabled_legs": [
+                "L1",
+                "L2",
+                "R1",
+                "R2",
+                "R3"
+              ]
+            },
+            "disabled_legs": [
+              "L3"
+            ],
+            "healthy_leg_current_channels": [
+              1,
+              2,
+              4,
+              5,
+              6
+            ],
+            "max_healthy_leg_current_a": 0.22730000000000006,
+            "feedback_sequence": 4198,
+            "feedback_stamp_ns": 1789117356695210306,
+            "request_id": "074c9047542b4197898d29c5772d7dc7",
+            "epoch": "rinbo_ros2_bridge/boot-18d438c0e83e2fe3-a803a7523bb-840a4604-ec5f2b03-6b4a0274-60d477e7",
+            "generation": 0
+          },
+          "last_verified_state": null,
+          "bridge_rejection": {
+            "request_id": "",
+            "publisher_gid": "",
+            "sequence": 0,
+            "reason": ""
+          },
+          "leg_configuration": {
+            "path": "/home/jetson/redrhex_site/rinbo_fsm_disabled_leg.yaml",
+            "schema_version": 1,
+            "revision": 15,
+            "hash": "5866b8ee7bb6a7733c0757fb0d7dd35995a1f78e3a5ec4defe6507c130c13129",
+            "disabled_legs": [
+              "L3"
+            ],
+            "enabled_legs": [
+              "L1",
+              "L2",
+              "R1",
+              "R2",
+              "R3"
+            ]
+          }
+        },
+        "control": {
+          "control_state": "ready",
+          "emergency_latched": false,
+          "latch": null,
+          "recovery_action": null,
+          "recovery_steps": [],
+          "action_availability": {
+            "PowerOn": "subject_to_native_checks",
+            "Calibration": "subject_to_native_checks",
+            "Standing": "subject_to_native_checks",
+            "Tripod": "subject_to_native_checks",
+            "Communications": "available",
+            "Stop": "available",
+            "StopMotion": "available",
+            "EmergencyStop": "available",
+            "CheckConnection": "available",
+            "ReadLogs": "available"
+          },
+          "availability_scope": "controller_admission_only; native hardware checks still apply"
+        }
+      },
+      "controller_version": "panel-latch-v3-20260911",
+      "updated_at_ns": 1789117356940742889,
+      "emergency_latched": false,
+      "control": {
+        "control_state": "ready",
+        "emergency_latched": false,
+        "latch": null,
+        "recovery_action": null,
+        "recovery_steps": [],
+        "action_availability": {
+          "PowerOn": "subject_to_native_checks",
+          "Calibration": "subject_to_native_checks",
+          "Standing": "subject_to_native_checks",
+          "Tripod": "subject_to_native_checks",
+          "Communications": "available",
+          "Stop": "available",
+          "StopMotion": "available",
+          "EmergencyStop": "available",
+          "CheckConnection": "available",
+          "ReadLogs": "available"
+        },
+        "availability_scope": "controller_admission_only; native hardware checks still apply"
+      }
+    },
+    {
+      "protocol": 1,
+      "request_id": "573675fd94e740b2984cbbfb4cd46c6f",
+      "action": "Stop",
+      "operation_id": "573675fd94e740b2984cbbfb4cd46c6f",
+      "status": "completed",
+      "reason": "",
+      "exit_code": 0,
+      "controller_epoch": "d345aca5fa38474fa17cb45155af978b",
+      "native_exit_code": 0,
+      "data": {
+        "verified_off": true,
+        "native_owned_services_cleanup": "completed",
+        "motion": {
+          "motor_output_enabled": false,
+          "verified": true,
+          "state_source": "/rinbo/motor_output_enabled",
+          "observed_monotonic": 9328.504047446,
+          "command_publishers": [],
+          "processes_stopped": true,
+          "prior_motion_failure": null,
+          "power_action": "none"
+        },
+        "power": {
+          "schema_version": 1,
+          "request_id": "573675fd94e740b2984cbbfb4cd46c6f",
+          "operation": "off",
+          "status": "success",
+          "exit_code": 0,
+          "command_sent": true,
+          "readiness": "ready",
+          "epoch": "rinbo_ros2_bridge/boot-18d436651ef1a81a-82471289bd2-7bdb7d9a-289e2ded-ad1a49aa-d280f511",
+          "generation": 1,
+          "state_source": "/rinbo_ros2_bridge",
+          "reason": "",
+          "recovery": null,
+          "acknowledgement": {
+            "topic": "/power/state",
+            "digital": false,
+            "signal": false,
+            "power": false,
+            "clean": false,
+            "trigger": false,
+            "channels": [
+              {
+                "index": 0,
+                "voltage_v": 23.1659,
+                "current_a": 0.9581
+              },
+              {
+                "index": 1,
+                "voltage_v": 0.0312,
+                "current_a": 0.13529999999999998
+              },
+              {
+                "index": 2,
+                "voltage_v": 0.1225,
+                "current_a": 0.02719999999999967
+              },
+              {
+                "index": 3,
+                "voltage_v": 0.1331,
+                "current_a": 0.05040000000000022
+              },
+              {
+                "index": 4,
+                "voltage_v": 0.1669,
+                "current_a": 0.09730000000000016
+              },
+              {
+                "index": 5,
+                "voltage_v": 0.2004,
+                "current_a": 0.15249999999999986
+              },
+              {
+                "index": 6,
+                "voltage_v": 0.2218,
+                "current_a": 0.15229999999999988
+              },
+              {
+                "index": 7,
+                "voltage_v": 0.1563,
+                "current_a": 0.15229999999999988
+              }
+            ],
+            "bus_voltage_v": 0.1563,
+            "bus_current_a": 0.15229999999999988,
+            "leg_configuration": null,
+            "disabled_legs": null,
+            "healthy_leg_current_channels": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6
+            ],
+            "max_healthy_leg_current_a": 0.15249999999999986,
+            "ack_kind": "command_correlated",
+            "request_id": "573675fd94e740b2984cbbfb4cd46c6f",
+            "epoch": "rinbo_ros2_bridge/boot-18d436651ef1a81a-82471289bd2-7bdb7d9a-289e2ded-ad1a49aa-d280f511",
+            "generation": 1,
+            "command_sequence": 3,
+            "publisher_gid": "010f5bffb46bf57c00000000000013030000000000000000",
+            "feedback_sequence": 315280,
+            "feedback_stamp_ns": 1789115135353650975,
+            "healthy_samples": 1,
+            "estop_asserted": false
+          },
+          "last_verified_state": null,
+          "bridge_rejection": {
+            "request_id": "",
+            "publisher_gid": "",
+            "sequence": 0,
+            "reason": ""
+          },
+          "leg_configuration": null
+        }
+      },
+      "controller_version": "panel-stop-v2-20260911",
+      "updated_at_ns": 1789115142702400868
+    },
+    {
+      "protocol": 1,
+      "request_id": "fced441247cf47ce9ca6f230b88afc5f",
+      "action": "PowerOn",
+      "operation_id": "fced441247cf47ce9ca6f230b88afc5f",
+      "status": "rejected",
+      "reason": "stop_latched: complete verified Stop before new power or motion",
+      "exit_code": 20,
+      "native_exit_code": 20,
+      "controller_version": "panel-stop-v2-20260911"
+    },
+    {
+      "protocol": 1,
+      "request_id": "591d6e5fcbf447979912fb00b720772d",
+      "action": "PowerOn",
+      "operation_id": "591d6e5fcbf447979912fb00b720772d",
+      "status": "rejected",
+      "reason": "stop_latched: complete verified Stop before new power or motion",
+      "exit_code": 20,
+      "native_exit_code": 20,
+      "controller_version": "panel-stop-v2-20260911"
+    },
+    {
+      "protocol": 1,
+      "request_id": "cc1f1ed756894d0ead6bb23991a7db70",
+      "action": "Communications",
+      "operation_id": "cc1f1ed756894d0ead6bb23991a7db70",
+      "status": "completed",
+      "reason": "",
+      "exit_code": 0,
+      "controller_epoch": "d345aca5fa38474fa17cb45155af978b",
+      "native_exit_code": 0,
+      "data": {
+        "connection": {
+          "bridge_count": 1,
+          "writers": [],
+          "motor_fresh": true,
+          "power_fresh": true,
+          "sensors_on": false,
+          "relay_on": false,
+          "voltage": 0.1563,
+          "legs": {
+            "L1": {
+              "angle_deg": -0.006510416666666667,
+              "hall": false
+            },
+            "L2": {
+              "angle_deg": -0.006510416666666667,
+              "hall": false
+            },
+            "L3": {
+              "angle_deg": -0.006510416666666667,
+              "hall": true
+            },
+            "R1": {
+              "angle_deg": 0.006510416666666667,
+              "hall": false
+            },
+            "R2": {
+              "angle_deg": 0.006510416666666667,
+              "hall": false
+            },
+            "R3": {
+              "angle_deg": 0.006510416666666667,
+              "hall": false
+            }
+          },
+          "problem": ""
+        },
+        "native": {
+          "schema_version": 1,
+          "request_id": "cc1f1ed756894d0ead6bb23991a7db70",
+          "operation": "ready",
+          "status": "ready",
+          "exit_code": 0,
+          "command_sent": false,
+          "readiness": "ready",
+          "epoch": "rinbo_ros2_bridge/boot-18d436651ef1a81a-82471289bd2-7bdb7d9a-289e2ded-ad1a49aa-d280f511",
+          "generation": 0,
+          "state_source": "/rinbo_ros2_bridge",
+          "reason": "",
+          "recovery": null,
+          "acknowledgement": {
+            "topic": "/power/state",
+            "digital": false,
+            "signal": false,
+            "power": false,
+            "clean": false,
+            "trigger": false,
+            "channels": [
+              {
+                "index": 0,
+                "voltage_v": 23.1659,
+                "current_a": 1.1206000000000005
+              },
+              {
+                "index": 1,
+                "voltage_v": 0.0312,
+                "current_a": 0.13030000000000008
+              },
+              {
+                "index": 2,
+                "voltage_v": 0.1225,
+                "current_a": 0.012199999999999989
+              },
+              {
+                "index": 3,
+                "voltage_v": 0.1331,
+                "current_a": 0.09040000000000026
+              },
+              {
+                "index": 4,
+                "voltage_v": 0.1669,
+                "current_a": 0.12230000000000008
+              },
+              {
+                "index": 5,
+                "voltage_v": 0.2004,
+                "current_a": 0.15749999999999975
+              },
+              {
+                "index": 6,
+                "voltage_v": 0.2218,
+                "current_a": 0.1722999999999999
+              },
+              {
+                "index": 7,
+                "voltage_v": 0.1563,
+                "current_a": 0.18229999999999968
+              }
+            ],
+            "bus_voltage_v": 0.1563,
+            "bus_current_a": 0.18229999999999968,
+            "leg_configuration": {
+              "path": "/home/jetson/redrhex_site/rinbo_fsm_disabled_leg.yaml",
+              "schema_version": 1,
+              "revision": 15,
+              "hash": "5866b8ee7bb6a7733c0757fb0d7dd35995a1f78e3a5ec4defe6507c130c13129",
+              "disabled_legs": [
+                "L3"
+              ],
+              "enabled_legs": [
+                "L1",
+                "L2",
+                "R1",
+                "R2",
+                "R3"
+              ]
+            },
+            "disabled_legs": [
+              "L3"
+            ],
+            "healthy_leg_current_channels": [
+              1,
+              2,
+              4,
+              5,
+              6
+            ],
+            "max_healthy_leg_current_a": 0.1722999999999999,
+            "feedback_sequence": 2115,
+            "feedback_stamp_ns": 1789114761274734476,
+            "request_id": "cc1f1ed756894d0ead6bb23991a7db70",
+            "epoch": "rinbo_ros2_bridge/boot-18d436651ef1a81a-82471289bd2-7bdb7d9a-289e2ded-ad1a49aa-d280f511",
+            "generation": 0
+          },
+          "last_verified_state": null,
+          "bridge_rejection": {
+            "request_id": "",
+            "publisher_gid": "",
+            "sequence": 0,
+            "reason": ""
+          },
+          "leg_configuration": {
+            "path": "/home/jetson/redrhex_site/rinbo_fsm_disabled_leg.yaml",
+            "schema_version": 1,
+            "revision": 15,
+            "hash": "5866b8ee7bb6a7733c0757fb0d7dd35995a1f78e3a5ec4defe6507c130c13129",
+            "disabled_legs": [
+              "L3"
+            ],
+            "enabled_legs": [
+              "L1",
+              "L2",
+              "R1",
+              "R2",
+              "R3"
+            ]
+          }
+        }
+      },
+      "controller_version": "panel-stop-v2-20260911",
+      "updated_at_ns": 1789114761534147445
+    },
+    {
+      "protocol": 1,
+      "request_id": "b165dfea2cbd4d49a5a94ad2d642531b",
+      "action": "StopMotion",
+      "operation_id": "b165dfea2cbd4d49a5a94ad2d642531b",
+      "status": "state_unknown",
+      "reason": "motion_stop_unverified: 未取得本次停止後的新 motor output=false 回讀及零命令發布者；未執行開電",
+      "exit_code": 31,
+      "controller_epoch": "d345aca5fa38474fa17cb45155af978b",
+      "native_exit_code": 31,
+      "data": {
+        "motor_output_enabled": null,
+        "verified": false,
+        "bridge_count": 0,
+        "command_publishers": [],
+        "last_motor_output": null,
+        "last_motor_output_age_s": null,
+        "power_action": "none",
+        "power_state": "unknown",
+        "recovery_action": "Communications",
+        "recovery": "先重建通訊取得新回讀，再明確 Stop；無回讀不代表已停止或已關電。",
+        "processes_stopped": true,
+        "prior_motion_failure": null,
+        "panel_backend": {
+          "connected_target": null,
+          "owned_bridge": null,
+          "feedback_initialized": true,
+          "remote_initialized": false,
+          "remote_owned": false,
+          "previous_completed_stop": null,
+          "power_protocol_age_s": null,
+          "power_protocol": null
+        }
+      },
+      "controller_version": "panel-stop-v2-20260911",
+      "updated_at_ns": 1789114752736452208
+    },
+    {
+      "protocol": 1,
+      "request_id": "3cfb9ea56b9543e092eb0e38d05469f2",
+      "action": "EmergencyStop",
+      "operation_id": "3cfb9ea56b9543e092eb0e38d05469f2",
+      "status": "rejected",
+      "reason": "controller_busy: observe current operation; no request queued",
+      "exit_code": 20
+    },
+    {
+      "protocol": 1,
+      "request_id": "ee7c2bce5f8b412884948722bdc09b1d",
+      "action": "EmergencyStop",
+      "operation_id": "ee7c2bce5f8b412884948722bdc09b1d",
+      "status": "rejected",
+      "reason": "controller_busy: observe current operation; no request queued",
+      "exit_code": 20
+    },
+    {
+      "protocol": 1,
+      "request_id": "e2905b64119143ad890c9c332298ac97",
+      "action": "Stop",
+      "operation_id": "e2905b64119143ad890c9c332298ac97",
+      "status": "failed",
+      "reason": "ACK timeout (3.0s): stage=off; last_guard_violation=None; relay state UNKNOWN",
+      "exit_code": 30,
+      "controller_epoch": "efbb50a35d384f8ebf1d7305a351253e",
+      "native_exit_code": 30,
+      "data": {
+        "schema_version": 1,
+        "request_id": "e2905b64119143ad890c9c332298ac97",
+        "operation": "off",
+        "status": "ack_timeout",
+        "exit_code": 30,
+        "command_sent": true,
+        "readiness": "backend_unavailable",
+        "epoch": null,
+        "generation": null,
+        "state_source": "/rinbo_ros2_bridge",
+        "reason": "ACK timeout (3.0s): stage=off; last_guard_violation=None; relay state UNKNOWN",
+        "recovery": "verify connection/readiness; for ownership/fault require verified off; do not automatically retry power",
+        "acknowledgement": null,
+        "last_verified_state": null,
+        "bridge_rejection": {
+          "request_id": null,
+          "publisher_gid": null,
+          "sequence": null,
+          "reason": null
+        },
+        "leg_configuration": null
+      }
+    },
+    {
+      "protocol": 1,
+      "request_id": "83e01a1cfba548f593c0517ece8ac127",
+      "action": "Stop",
+      "operation_id": "83e01a1cfba548f593c0517ece8ac127",
+      "status": "failed",
+      "reason": "ACK timeout (3.0s): stage=off; last_guard_violation=None; relay state UNKNOWN",
+      "exit_code": 30,
+      "controller_epoch": "efbb50a35d384f8ebf1d7305a351253e",
+      "native_exit_code": 30,
+      "data": {
+        "schema_version": 1,
+        "request_id": "83e01a1cfba548f593c0517ece8ac127",
+        "operation": "off",
+        "status": "ack_timeout",
+        "exit_code": 30,
+        "command_sent": true,
+        "readiness": "backend_unavailable",
+        "epoch": null,
+        "generation": null,
+        "state_source": "/rinbo_ros2_bridge",
+        "reason": "ACK timeout (3.0s): stage=off; last_guard_violation=None; relay state UNKNOWN",
+        "recovery": "verify connection/readiness; for ownership/fault require verified off; do not automatically retry power",
+        "acknowledgement": null,
+        "last_verified_state": null,
+        "bridge_rejection": {
+          "request_id": null,
+          "publisher_gid": null,
+          "sequence": null,
+          "reason": null
+        },
+        "leg_configuration": null
+      }
+    },
+    {
+      "protocol": 1,
+      "request_id": "1a0f668a55f6445cb8705dbb328003ad",
+      "action": "Stop",
+      "operation_id": "1a0f668a55f6445cb8705dbb328003ad",
+      "status": "completed",
+      "reason": "",
+      "exit_code": 0,
+      "controller_epoch": "efbb50a35d384f8ebf1d7305a351253e",
+      "native_exit_code": 0,
+      "data": {
+        "verified_off": true,
+        "native_owned_services_cleanup": "completed",
+        "motion": {
+          "motor_output_enabled": false,
+          "verified": true,
+          "prior_motion_failure": null
+        },
+        "power": {
+          "schema_version": 1,
+          "request_id": "1a0f668a55f6445cb8705dbb328003ad",
+          "operation": "off",
+          "status": "success",
+          "exit_code": 0,
+          "command_sent": true,
+          "readiness": "ready",
+          "epoch": "rinbo_ros2_bridge/boot-18d4342c1064ff4f-5eb629bf307-803cbbc0-cbd27cdc-16008714-0c986802",
+          "generation": 1,
+          "state_source": "/rinbo_ros2_bridge",
+          "reason": "",
+          "recovery": null,
+          "acknowledgement": {
+            "topic": "/power/state",
+            "digital": false,
+            "signal": false,
+            "power": false,
+            "clean": false,
+            "trigger": false,
+            "channels": [
+              {
+                "index": 0,
+                "voltage_v": 23.1659,
+                "current_a": 1.0880999999999998
+              },
+              {
+                "index": 1,
+                "voltage_v": 0.0312,
+                "current_a": 0.13030000000000008
+              },
+              {
+                "index": 2,
+                "voltage_v": 0.1225,
+                "current_a": 0.012199999999999989
+              },
+              {
+                "index": 3,
+                "voltage_v": 0.1331,
+                "current_a": 0.06040000000000001
+              },
+              {
+                "index": 4,
+                "voltage_v": 0.1669,
+                "current_a": 0.10729999999999995
+              },
+              {
+                "index": 5,
+                "voltage_v": 0.2004,
+                "current_a": 0.15749999999999975
+              },
+              {
+                "index": 6,
+                "voltage_v": 0.2218,
+                "current_a": 0.1623000000000001
+              },
+              {
+                "index": 7,
+                "voltage_v": 0.1563,
+                "current_a": 0.1673
+              }
+            ],
+            "bus_voltage_v": 0.1563,
+            "bus_current_a": 0.1673,
+            "leg_configuration": null,
+            "disabled_legs": null,
+            "healthy_leg_current_channels": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6
+            ],
+            "max_healthy_leg_current_a": 0.1623000000000001,
+            "ack_kind": "command_correlated",
+            "request_id": "1a0f668a55f6445cb8705dbb328003ad",
+            "epoch": "rinbo_ros2_bridge/boot-18d4342c1064ff4f-5eb629bf307-803cbbc0-cbd27cdc-16008714-0c986802",
+            "generation": 1,
+            "command_sequence": 3,
+            "publisher_gid": "010f5bff3037194c00000000000013030000000000000000",
+            "feedback_sequence": 1863443,
+            "feedback_stamp_ns": 1789114539759795273,
+            "healthy_samples": 1,
+            "estop_asserted": false
+          },
+          "last_verified_state": null,
+          "bridge_rejection": {
+            "request_id": "",
+            "publisher_gid": "",
+            "sequence": 0,
+            "reason": ""
+          },
+          "leg_configuration": null
+        }
+      }
+    },
+    {
+      "protocol": 1,
+      "request_id": "5a4afffe98474cf48769a0ab9a7fe8c8",
+      "action": "Communications",
+      "operation_id": "5a4afffe98474cf48769a0ab9a7fe8c8",
+      "status": "completed",
+      "reason": "",
+      "exit_code": 0,
+      "controller_epoch": "efbb50a35d384f8ebf1d7305a351253e",
+      "native_exit_code": 0,
+      "data": {
+        "connection": {
+          "bridge_count": 1,
+          "writers": [],
+          "motor_fresh": true,
+          "power_fresh": true,
+          "sensors_on": false,
+          "relay_on": false,
+          "voltage": 0.1563,
+          "legs": {
+            "L1": {
+              "angle_deg": -0.006510416666666667,
+              "hall": false
+            },
+            "L2": {
+              "angle_deg": -0.006510416666666667,
+              "hall": false
+            },
+            "L3": {
+              "angle_deg": -0.006510416666666667,
+              "hall": true
+            },
+            "R1": {
+              "angle_deg": 0.006510416666666667,
+              "hall": false
+            },
+            "R2": {
+              "angle_deg": 0.006510416666666667,
+              "hall": false
+            },
+            "R3": {
+              "angle_deg": 0.006510416666666667,
+              "hall": false
+            }
+          },
+          "problem": ""
+        },
+        "native": {
+          "schema_version": 1,
+          "request_id": "5a4afffe98474cf48769a0ab9a7fe8c8",
+          "operation": "ready",
+          "status": "ready",
+          "exit_code": 0,
+          "command_sent": false,
+          "readiness": "ready",
+          "epoch": "rinbo_ros2_bridge/boot-18d4342c1064ff4f-5eb629bf307-803cbbc0-cbd27cdc-16008714-0c986802",
+          "generation": 0,
+          "state_source": "/rinbo_ros2_bridge",
+          "reason": "",
+          "recovery": null,
+          "acknowledgement": {
+            "topic": "/power/state",
+            "digital": false,
+            "signal": false,
+            "power": false,
+            "clean": false,
+            "trigger": false,
+            "channels": [
+              {
+                "index": 0,
+                "voltage_v": 23.1726,
+                "current_a": 1.0231000000000003
+              },
+              {
+                "index": 1,
+                "voltage_v": 0.0312,
+                "current_a": 0.11030000000000006
+              },
+              {
+                "index": 2,
+                "voltage_v": 0.1225,
+                "current_a": 0.0671999999999997
+              },
+              {
+                "index": 3,
+                "voltage_v": 0.1331,
+                "current_a": 0.07040000000000024
+              },
+              {
+                "index": 4,
+                "voltage_v": 0.1669,
+                "current_a": 0.12729999999999997
+              },
+              {
+                "index": 5,
+                "voltage_v": 0.2004,
+                "current_a": 0.15749999999999975
+              },
+              {
+                "index": 6,
+                "voltage_v": 0.2218,
+                "current_a": 0.22730000000000006
+              },
+              {
+                "index": 7,
+                "voltage_v": 0.1563,
+                "current_a": 0.19229999999999992
+              }
+            ],
+            "bus_voltage_v": 0.1563,
+            "bus_current_a": 0.19229999999999992,
+            "leg_configuration": {
+              "path": "/home/jetson/redrhex_site/rinbo_fsm_disabled_leg.yaml",
+              "schema_version": 1,
+              "revision": 15,
+              "hash": "5866b8ee7bb6a7733c0757fb0d7dd35995a1f78e3a5ec4defe6507c130c13129",
+              "disabled_legs": [
+                "L3"
+              ],
+              "enabled_legs": [
+                "L1",
+                "L2",
+                "R1",
+                "R2",
+                "R3"
+              ]
+            },
+            "disabled_legs": [
+              "L3"
+            ],
+            "healthy_leg_current_channels": [
+              1,
+              2,
+              4,
+              5,
+              6
+            ],
+            "max_healthy_leg_current_a": 0.22730000000000006,
+            "feedback_sequence": 3975,
+            "feedback_stamp_ns": 1789112319466750894,
+            "request_id": "5a4afffe98474cf48769a0ab9a7fe8c8",
+            "epoch": "rinbo_ros2_bridge/boot-18d4342c1064ff4f-5eb629bf307-803cbbc0-cbd27cdc-16008714-0c986802",
+            "generation": 0
+          },
+          "last_verified_state": null,
+          "bridge_rejection": {
+            "request_id": "",
+            "publisher_gid": "",
+            "sequence": 0,
+            "reason": ""
+          },
+          "leg_configuration": {
+            "path": "/home/jetson/redrhex_site/rinbo_fsm_disabled_leg.yaml",
+            "schema_version": 1,
+            "revision": 15,
+            "hash": "5866b8ee7bb6a7733c0757fb0d7dd35995a1f78e3a5ec4defe6507c130c13129",
+            "disabled_legs": [
+              "L3"
+            ],
+            "enabled_legs": [
+              "L1",
+              "L2",
+              "R1",
+              "R2",
+              "R3"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "protocol": 1,
+      "request_id": "cf72eecb059d4322806df5ebe98128ba",
+      "action": "PhysicalCleanup",
+      "operation_id": "cf72eecb059d4322806df5ebe98128ba",
+      "status": "unsupported",
+      "reason": "manual handoff required; physical power is not inferred",
+      "exit_code": 21
+    },
+    {
+      "protocol": 1,
+      "request_id": "8a936525e37f4b9c8d532114ccd83772",
+      "action": "PhysicalCleanup",
+      "operation_id": "8a936525e37f4b9c8d532114ccd83772",
+      "status": "unsupported",
+      "reason": "manual handoff required; physical power is not inferred",
+      "exit_code": 21
+    },
+    {
+      "protocol": 1,
+      "request_id": "013bfdf2e8dd408497899d79d94e5067",
+      "action": "PhysicalCleanup",
+      "operation_id": "013bfdf2e8dd408497899d79d94e5067",
+      "status": "unsupported",
+      "reason": "manual handoff required; physical power is not inferred",
+      "exit_code": 21
+    },
+    {
+      "protocol": 1,
+      "request_id": "a31e639999124f868a1e6461792ba54d",
+      "action": "Stop",
+      "operation_id": "a31e639999124f868a1e6461792ba54d",
+      "status": "completed",
+      "reason": "",
+      "exit_code": 0,
+      "controller_epoch": "efbb50a35d384f8ebf1d7305a351253e",
+      "native_exit_code": 0,
+      "data": {
+        "verified_off": true,
+        "native_owned_services_cleanup": "completed",
+        "motion": {
+          "motor_output_enabled": false,
+          "verified": true,
+          "prior_motion_failure": null
+        },
+        "power": {
+          "schema_version": 1,
+          "request_id": "a31e639999124f868a1e6461792ba54d",
+          "operation": "off",
+          "status": "success",
+          "exit_code": 0,
+          "command_sent": true,
+          "readiness": "ready",
+          "epoch": "rinbo_ros2_bridge/boot-18d43414bbee9619-5d40e2589f1-89b79586-e7108ec2-6166bea3-92958707",
+          "generation": 1,
+          "state_source": "/rinbo_ros2_bridge",
+          "reason": "",
+          "recovery": null,
+          "acknowledgement": {
+            "topic": "/power/state",
+            "digital": false,
+            "signal": false,
+            "power": false,
+            "clean": false,
+            "trigger": false,
+            "channels": [
+              {
+                "index": 0,
+                "voltage_v": 23.1726,
+                "current_a": 1.0106000000000002
+              },
+              {
+                "index": 1,
+                "voltage_v": 0.0312,
+                "current_a": 0.12029999999999985
+              },
+              {
+                "index": 2,
+                "voltage_v": 0.1225,
+                "current_a": 0.0371999999999999
+              },
+              {
+                "index": 3,
+                "voltage_v": 0.1331,
+                "current_a": 0.08539999999999992
+              },
+              {
+                "index": 4,
+                "voltage_v": 0.1669,
+                "current_a": 0.09730000000000016
+              },
+              {
+                "index": 5,
+                "voltage_v": 0.2004,
+                "current_a": 0.11749999999999972
+              },
+              {
+                "index": 6,
+                "voltage_v": 0.2218,
+                "current_a": 0.18230000000000013
+              },
+              {
+                "index": 7,
+                "voltage_v": 0.1563,
+                "current_a": 0.15729999999999977
+              }
+            ],
+            "bus_voltage_v": 0.1563,
+            "bus_current_a": 0.15729999999999977,
+            "leg_configuration": null,
+            "disabled_legs": null,
+            "healthy_leg_current_channels": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              6
+            ],
+            "max_healthy_leg_current_a": 0.18230000000000013,
+            "ack_kind": "command_correlated",
+            "request_id": "a31e639999124f868a1e6461792ba54d",
+            "epoch": "rinbo_ros2_bridge/boot-18d43414bbee9619-5d40e2589f1-89b79586-e7108ec2-6166bea3-92958707",
+            "generation": 1,
+            "command_sequence": 3,
+            "publisher_gid": "010f5bff5d257a2700000000000013030000000000000000",
+            "feedback_sequence": 32176,
+            "feedback_stamp_ns": 1789112252937078928,
+            "healthy_samples": 1,
+            "estop_asserted": false
+          },
+          "last_verified_state": null,
+          "bridge_rejection": {
+            "request_id": "",
+            "publisher_gid": "",
+            "sequence": 0,
+            "reason": ""
+          },
+          "leg_configuration": null
+        }
+      }
+    },
+    {
+      "protocol": 1,
+      "request_id": "f95d05fad08844dcaadecdfe8fb4ccad",
+      "action": "Communications",
+      "operation_id": "f95d05fad08844dcaadecdfe8fb4ccad",
+      "status": "completed",
+      "reason": "",
+      "exit_code": 0,
+      "controller_epoch": "efbb50a35d384f8ebf1d7305a351253e",
+      "native_exit_code": 0,
+      "data": {
+        "connection": {
+          "bridge_count": 1,
+          "writers": [],
+          "motor_fresh": true,
+          "power_fresh": true,
+          "sensors_on": false,
+          "relay_on": false,
+          "voltage": 0.1563,
+          "legs": {
+            "L1": {
+              "angle_deg": -0.006510416666666667,
+              "hall": false
+            },
+            "L2": {
+              "angle_deg": -0.006510416666666667,
+              "hall": false
+            },
+            "L3": {
+              "angle_deg": -0.006510416666666667,
+              "hall": true
+            },
+            "R1": {
+              "angle_deg": 0.006510416666666667,
+              "hall": false
+            },
+            "R2": {
+              "angle_deg": 0.006510416666666667,
+              "hall": false
+            },
+            "R3": {
+              "angle_deg": 0.006510416666666667,
+              "hall": false
+            }
+          },
+          "problem": ""
+        },
+        "native": {
+          "schema_version": 1,
+          "request_id": "f95d05fad08844dcaadecdfe8fb4ccad",
+          "operation": "ready",
+          "status": "ready",
+          "exit_code": 0,
+          "command_sent": false,
+          "readiness": "ready",
+          "epoch": "rinbo_ros2_bridge/boot-18d43414bbee9619-5d40e2589f1-89b79586-e7108ec2-6166bea3-92958707",
+          "generation": 0,
+          "state_source": "/rinbo_ros2_bridge",
+          "reason": "",
+          "recovery": null,
+          "acknowledgement": {
+            "topic": "/power/state",
+            "digital": false,
+            "signal": false,
+            "power": false,
+            "clean": false,
+            "trigger": false,
+            "channels": [
+              {
+                "index": 0,
+                "voltage_v": 23.1659,
+                "current_a": 0.9931000000000001
+              },
+              {
+                "index": 1,
+                "voltage_v": 0.0312,
+                "current_a": 0.11529999999999996
+              },
+              {
+                "index": 2,
+                "voltage_v": 0.1225,
+                "current_a": 0.022199999999999775
+              },
+              {
+                "index": 3,
+                "voltage_v": 0.1331,
+                "current_a": 0.09040000000000026
+              },
+              {
+                "index": 4,
+                "voltage_v": 0.1669,
+                "current_a": 0.12230000000000008
+              },
+              {
+                "index": 5,
+                "voltage_v": 0.2004,
+                "current_a": 0.12749999999999995
+              },
+              {
+                "index": 6,
+                "voltage_v": 0.2218,
+                "current_a": 0.1623000000000001
+              },
+              {
+                "index": 7,
+                "voltage_v": 0.1563,
+                "current_a": 0.2022999999999997
+              }
+            ],
+            "bus_voltage_v": 0.1563,
+            "bus_current_a": 0.2022999999999997,
+            "leg_configuration": {
+              "path": "/home/jetson/redrhex_site/rinbo_fsm_disabled_leg.yaml",
+              "schema_version": 1,
+              "revision": 15,
+              "hash": "5866b8ee7bb6a7733c0757fb0d7dd35995a1f78e3a5ec4defe6507c130c13129",
+              "disabled_legs": [
+                "L3"
+              ],
+              "enabled_legs": [
+                "L1",
+                "L2",
+                "R1",
+                "R2",
+                "R3"
+              ]
+            },
+            "disabled_legs": [
+              "L3"
+            ],
+            "healthy_leg_current_channels": [
+              1,
+              2,
+              4,
+              5,
+              6
+            ],
+            "max_healthy_leg_current_a": 0.1623000000000001,
+            "feedback_sequence": 29380,
+            "feedback_stamp_ns": 1789112249600774178,
+            "request_id": "f95d05fad08844dcaadecdfe8fb4ccad",
+            "epoch": "rinbo_ros2_bridge/boot-18d43414bbee9619-5d40e2589f1-89b79586-e7108ec2-6166bea3-92958707",
+            "generation": 0
+          },
+          "last_verified_state": null,
+          "bridge_rejection": {
+            "request_id": "",
+            "publisher_gid": "",
+            "sequence": 0,
+            "reason": ""
+          },
+          "leg_configuration": {
+            "path": "/home/jetson/redrhex_site/rinbo_fsm_disabled_leg.yaml",
+            "schema_version": 1,
+            "revision": 15,
+            "hash": "5866b8ee7bb6a7733c0757fb0d7dd35995a1f78e3a5ec4defe6507c130c13129",
+            "disabled_legs": [
+              "L3"
+            ],
+            "enabled_legs": [
+              "L1",
+              "L2",
+              "R1",
+              "R2",
+              "R3"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "protocol": 1,
+      "request_id": "241cd598e72a436d8a0a098203ba0160",
+      "action": "Communications",
+      "operation_id": "241cd598e72a436d8a0a098203ba0160",
+      "status": "completed",
+      "reason": "",
+      "exit_code": 0,
+      "controller_epoch": "efbb50a35d384f8ebf1d7305a351253e",
+      "native_exit_code": 0,
+      "data": {
+        "connection": {
+          "bridge_count": 1,
+          "writers": [],
+          "motor_fresh": true,
+          "power_fresh": true,
+          "sensors_on": false,
+          "relay_on": false,
+          "voltage": 0.1563,
+          "legs": {
+            "L1": {
+              "angle_deg": -0.006510416666666667,
+              "hall": false
+            },
+            "L2": {
+              "angle_deg": -0.006510416666666667,
+              "hall": false
+            },
+            "L3": {
+              "angle_deg": -0.006510416666666667,
+              "hall": true
+            },
+            "R1": {
+              "angle_deg": 0.006510416666666667,
+              "hall": false
+            },
+            "R2": {
+              "angle_deg": 0.006510416666666667,
+              "hall": false
+            },
+            "R3": {
+              "angle_deg": 0.006510416666666667,
+              "hall": false
+            }
+          },
+          "problem": ""
+        },
+        "native": {
+          "schema_version": 1,
+          "request_id": "241cd598e72a436d8a0a098203ba0160",
+          "operation": "ready",
+          "status": "ready",
+          "exit_code": 0,
+          "command_sent": false,
+          "readiness": "ready",
+          "epoch": "rinbo_ros2_bridge/boot-18d43414bbee9619-5d40e2589f1-89b79586-e7108ec2-6166bea3-92958707",
+          "generation": 0,
+          "state_source": "/rinbo_ros2_bridge",
+          "reason": "",
+          "recovery": null,
+          "acknowledgement": {
+            "topic": "/power/state",
+            "digital": false,
+            "signal": false,
+            "power": false,
+            "clean": false,
+            "trigger": false,
+            "channels": [
+              {
+                "index": 0,
+                "voltage_v": 23.1793,
+                "current_a": 1.0231000000000003
+              },
+              {
+                "index": 1,
+                "voltage_v": 0.0312,
+                "current_a": 0.13529999999999998
+              },
+              {
+                "index": 2,
+                "voltage_v": 0.1225,
+                "current_a": 0.012199999999999989
+              },
+              {
+                "index": 3,
+                "voltage_v": 0.1331,
+                "current_a": 0.10539999999999994
+              },
+              {
+                "index": 4,
+                "voltage_v": 0.1669,
+                "current_a": 0.07229999999999981
+              },
+              {
+                "index": 5,
+                "voltage_v": 0.2004,
+                "current_a": 0.17749999999999977
+              },
+              {
+                "index": 6,
+                "voltage_v": 0.2218,
+                "current_a": 0.20230000000000015
+              },
+              {
+                "index": 7,
+                "voltage_v": 0.1563,
+                "current_a": 0.1473
+              }
+            ],
+            "bus_voltage_v": 0.1563,
+            "bus_current_a": 0.1473,
+            "leg_configuration": {
+              "path": "/home/jetson/redrhex_site/rinbo_fsm_disabled_leg.yaml",
+              "schema_version": 1,
+              "revision": 15,
+              "hash": "5866b8ee7bb6a7733c0757fb0d7dd35995a1f78e3a5ec4defe6507c130c13129",
+              "disabled_legs": [
+                "L3"
+              ],
+              "enabled_legs": [
+                "L1",
+                "L2",
+                "R1",
+                "R2",
+                "R3"
+              ]
+            },
+            "disabled_legs": [
+              "L3"
+            ],
+            "healthy_leg_current_channels": [
+              1,
+              2,
+              4,
+              5,
+              6
+            ],
+            "max_healthy_leg_current_a": 0.20230000000000015,
+            "feedback_sequence": 4575,
+            "feedback_stamp_ns": 1789112219868137964,
+            "request_id": "241cd598e72a436d8a0a098203ba0160",
+            "epoch": "rinbo_ros2_bridge/boot-18d43414bbee9619-5d40e2589f1-89b79586-e7108ec2-6166bea3-92958707",
+            "generation": 0
+          },
+          "last_verified_state": null,
+          "bridge_rejection": {
+            "request_id": "",
+            "publisher_gid": "",
+            "sequence": 0,
+            "reason": ""
+          },
+          "leg_configuration": {
+            "path": "/home/jetson/redrhex_site/rinbo_fsm_disabled_leg.yaml",
+            "schema_version": 1,
+            "revision": 15,
+            "hash": "5866b8ee7bb6a7733c0757fb0d7dd35995a1f78e3a5ec4defe6507c130c13129",
+            "disabled_legs": [
+              "L3"
+            ],
+            "enabled_legs": [
+              "L1",
+              "L2",
+              "R1",
+              "R2",
+              "R3"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "protocol": 1,
+      "request_id": "933e966a0d4e493fbf554a37ea2757dd",
+      "action": "Stop",
+      "operation_id": "933e966a0d4e493fbf554a37ea2757dd",
+      "status": "rejected",
+      "reason": "controller_busy: observe current operation; no request queued",
+      "exit_code": 20
+    },
+    {
+      "protocol": 1,
+      "request_id": "95ffd20fea12438f88773b81b863f566",
+      "action": "Stop",
+      "operation_id": "95ffd20fea12438f88773b81b863f566",
+      "status": "rejected",
+      "reason": "controller_busy: observe current operation; no request queued",
+      "exit_code": 20
+    },
+    {
+      "protocol": 1,
+      "request_id": "821c5f1e32de44419157e1cc32c25db7",
+      "action": "StopMotion",
+      "operation_id": "821c5f1e32de44419157e1cc32c25db7",
+      "status": "failed",
+      "reason": "未確認 motor output=false 且 motor command 發布者為零；不開 Relay",
+      "exit_code": 20,
+      "controller_epoch": "efbb50a35d384f8ebf1d7305a351253e",
+      "native_exit_code": 20,
+      "data": null
+    },
+    {
+      "protocol": 1,
+      "request_id": "3396238271af4fec990fcb3335dc2385",
+      "action": "Stop",
+      "operation_id": "3396238271af4fec990fcb3335dc2385",
+      "status": "failed",
+      "reason": "ACK timeout (3.0s): stage=off; last_guard_violation=None; relay state UNKNOWN",
+      "exit_code": 30,
+      "controller_epoch": "efbb50a35d384f8ebf1d7305a351253e",
+      "native_exit_code": 30,
+      "data": {
+        "schema_version": 1,
+        "request_id": "3396238271af4fec990fcb3335dc2385",
+        "operation": "off",
+        "status": "ack_timeout",
+        "exit_code": 30,
+        "command_sent": true,
+        "readiness": "backend_unavailable",
+        "epoch": null,
+        "generation": null,
+        "state_source": "/rinbo_ros2_bridge",
+        "reason": "ACK timeout (3.0s): stage=off; last_guard_violation=None; relay state UNKNOWN",
+        "recovery": "verify connection/readiness; for ownership/fault require verified off; do not automatically retry power",
+        "acknowledgement": null,
+        "last_verified_state": null,
+        "bridge_rejection": {
+          "request_id": null,
+          "publisher_gid": null,
+          "sequence": null,
+          "reason": null
+        },
+        "leg_configuration": null
+      }
+    },
+    {
+      "protocol": 1,
+      "request_id": "e422bbeb08674d37889025aaff2e9e3c",
+      "action": "PhysicalCleanup",
+      "operation_id": "e422bbeb08674d37889025aaff2e9e3c",
+      "status": "unsupported",
+      "reason": "manual handoff required; physical power is not inferred",
+      "exit_code": 21
+    }
+  ],
+  "native_exit_code": 0
+}

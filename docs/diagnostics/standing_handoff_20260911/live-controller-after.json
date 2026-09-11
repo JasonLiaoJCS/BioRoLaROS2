@@ -1,0 +1,51 @@
+{
+  "controller_version": "panel-latch-v3-20260911",
+  "controller_epoch": "b8ea7d987db441c1a2be210b7fcb449f",
+  "active_operation": null,
+  "emergency_latched": false,
+  "exit_code": 0,
+  "data": {
+    "readiness": "backend_unavailable",
+    "reason": "communications_not_established",
+    "power_state": "unknown",
+    "panel_backend": {
+      "connected_target": null,
+      "owned_bridge": null,
+      "feedback_initialized": false,
+      "remote_initialized": false,
+      "remote_owned": false,
+      "previous_completed_stop": {
+        "operation_id": "74d1bd6b809f430a89b7fc7ce4435640",
+        "epoch": "rinbo_ros2_bridge/boot-18d4391ee60b3c74-ade3842302c-9c112c57-cf2f5b50-6e84f5e7-bea93738",
+        "generation": 4,
+        "historical_only": true,
+        "native_owned_services_cleanup": "completed"
+      },
+      "power_protocol_age_s": null,
+      "power_protocol": null
+    },
+    "control": {
+      "control_state": "connection_required",
+      "emergency_latched": false,
+      "latch": null,
+      "recovery_action": "Communications",
+      "recovery_steps": [
+        "請按 Communications 建立通訊；不要再按新的 Stop 來查詢已完成的停止。",
+        "先前 Stop 結果可用原 request_id 或 ReadLogs 查詢，不會重送硬體命令。"
+      ],
+      "action_availability": {
+        "PowerOn": "subject_to_native_checks",
+        "Calibration": "subject_to_native_checks",
+        "Standing": "subject_to_native_checks",
+        "Tripod": "subject_to_native_checks",
+        "Communications": "available",
+        "Stop": "available",
+        "StopMotion": "available",
+        "EmergencyStop": "available",
+        "CheckConnection": "available",
+        "ReadLogs": "available"
+      },
+      "availability_scope": "controller_admission_only; native hardware checks still apply"
+    }
+  }
+}

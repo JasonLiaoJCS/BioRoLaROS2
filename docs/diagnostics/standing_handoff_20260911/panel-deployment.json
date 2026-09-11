@@ -1,0 +1,58 @@
+{
+  "version": "panel-local-v5-20260911",
+  "backup": "/home/jetson/.local/state/rinbo-deploy-backups/20260911-173148-local-panel",
+  "files": [
+    {
+      "source": "/home/jetson/rinbo_ros_ws/src/rinbo_control/rinbo_control/panel_server.py",
+      "installed": "/home/jetson/rinbo_ros_ws/install/rinbo_control/lib/python3.10/site-packages/rinbo_control/panel_server.py",
+      "before_sha256": "c64c516bff3e7b50249edf755d2d3f23af327f9d53acd0d770a931bfd2ca5d70",
+      "sha256": "feab1abbc289f7d8508ad405c7878bbd9738ef1fe483b332d1e2412b710a4839"
+    },
+    {
+      "source": "/home/jetson/rinbo_ros_ws/src/rinbo_control/rinbo_control/panel_native.py",
+      "installed": "/home/jetson/rinbo_ros_ws/install/rinbo_control/lib/python3.10/site-packages/rinbo_control/panel_native.py",
+      "before_sha256": "b4649a0348e54ce186153aa0f4dc1580ae33b732d3a73863404d3baf4d57ba0b",
+      "sha256": "b4649a0348e54ce186153aa0f4dc1580ae33b732d3a73863404d3baf4d57ba0b"
+    },
+    {
+      "source": "/home/jetson/rinbo_ros_ws/src/rinbo_control/rinbo_control/panel_protocol.py",
+      "installed": "/home/jetson/rinbo_ros_ws/install/rinbo_control/lib/python3.10/site-packages/rinbo_control/panel_protocol.py",
+      "before_sha256": "e1dda460d861f743d669cdf4e2e7cfae0c08f27f0bb6a11a557fd41be779d26c",
+      "sha256": "e1dda460d861f743d669cdf4e2e7cfae0c08f27f0bb6a11a557fd41be779d26c"
+    },
+    {
+      "source": "/home/jetson/rinbo_ros_ws/src/rinbo_control/rinbo_control/runtime.py",
+      "installed": "/home/jetson/rinbo_ros_ws/install/rinbo_control/lib/python3.10/site-packages/rinbo_control/runtime.py",
+      "before_sha256": "284bd059656fe6a67066c8eea9dbdc97a65940c921a744a39688078640d0f74c",
+      "sha256": "284bd059656fe6a67066c8eea9dbdc97a65940c921a744a39688078640d0f74c"
+    },
+    {
+      "source": "/home/jetson/rinbo_ros_ws/src/rinbo_control/rinbo_control/local_panel.py",
+      "installed": "/home/jetson/rinbo_ros_ws/install/rinbo_control/lib/python3.10/site-packages/rinbo_control/local_panel.py",
+      "before_sha256": "a74645becff2e7000f87a23fa12f3d0b3e8d6f9597a94bb559eda9b539e97134",
+      "sha256": "a74645becff2e7000f87a23fa12f3d0b3e8d6f9597a94bb559eda9b539e97134"
+    },
+    {
+      "source": "/home/jetson/rinbo_ros_ws/src/rinbo_control/rinbo_control/console.py",
+      "installed": "/home/jetson/rinbo_ros_ws/install/rinbo_control/lib/python3.10/site-packages/rinbo_control/console.py",
+      "before_sha256": "3071eb9dd2a38c5b9dedbb3d717dc00e22ff138e29bece79ae2dca436dec273c",
+      "sha256": "3071eb9dd2a38c5b9dedbb3d717dc00e22ff138e29bece79ae2dca436dec273c"
+    },
+    {
+      "source": "/home/jetson/rinbo_ros_ws/src/rinbo_control/rinbo_control/presentation.py",
+      "installed": "/home/jetson/rinbo_ros_ws/install/rinbo_control/lib/python3.10/site-packages/rinbo_control/presentation.py",
+      "before_sha256": "61380e27d375c859953c0289fceafc3f3863c9338a482a41db3b7e8e536f860d",
+      "sha256": "61380e27d375c859953c0289fceafc3f3863c9338a482a41db3b7e8e536f860d"
+    },
+    {
+      "source": "/home/jetson/rinbo_ros_ws/src/rinbo_control/rinbo_control/demo.py",
+      "installed": "/home/jetson/rinbo_ros_ws/install/rinbo_control/lib/python3.10/site-packages/rinbo_control/demo.py",
+      "before_sha256": "04b3c05e77868a4d116cc438bab7069d40dbf62219c50d933ed82dde188f5ffb",
+      "sha256": "04b3c05e77868a4d116cc438bab7069d40dbf62219c50d933ed82dde188f5ffb"
+    }
+  ],
+  "files_installed": true,
+  "service_restarted": false,
+  "hardware_commands_sent": false,
+  "runtime_activation": "pending_operator_reload"
+}

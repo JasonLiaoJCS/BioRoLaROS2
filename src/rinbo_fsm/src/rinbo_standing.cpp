@@ -24,6 +24,18 @@
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <csignal>
+#include <thread>
+
+namespace rinbo_standing_lifecycle {
+volatile std::sig_atomic_t stop_requested = 0;
+void signal_handler(int) { stop_requested = 1; }
+void install_signal_handlers() {
+    stop_requested = 0;
+    std::signal(SIGINT, signal_handler);
+    std::signal(SIGTERM, signal_handler);
+}
+}
 
 enum class LegState {
     FIND_HALL,
@@ -39,7 +51,9 @@ public:
         : Node("rinbo_standing", session.config().node_options("rinbo_standing")),
           motion_session_(session) {
 #ifndef RINBO_FSM_OFFLINE_TEST
-        rinbo_fsm::wait_for_bridge_inputs(*this);
+        rinbo_fsm::wait_for_bridge_inputs(*this, [] {
+            return rinbo_standing_lifecycle::stop_requested != 0;
+        });
 #endif
         disabled_legs_ = rinbo_fsm::DisabledLegs::load(*this);
         if (disabled_legs_.healthy_count() == 0)
@@ -153,6 +167,20 @@ public:
     }
 
     void fail_closed(const std::string& reason) { trigger_safety_stop(reason); }
+
+    // Drain callbacks before publishing the existing disabled handoff while ROS
+    // is still valid. A completed Standing receipt survives a normal transition.
+    bool finish_shutdown() {
+        watchdog_timer_->cancel();
+        handshake_timer_->cancel();
+        if (!completion_recorded_ && !safety_stopped_)
+            trigger_safety_stop("standing interrupted before completion");
+        for (int i = 0; i < 8; ++i) {
+            publish_stop_command();
+            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        }
+        return completion_recorded_ && !safety_stopped_;
+    }
 
 private:
     uint32_t publish_motor_command(
@@ -731,26 +759,42 @@ private:
     rclcpp::TimerBase::SharedPtr handshake_timer_;
 };
 
+int spin_standing_until_stop(const std::shared_ptr<StandingController>& node) {
+    rclcpp::executors::SingleThreadedExecutor executor;
+    executor.add_node(node);
+    try {
+        while (rclcpp::ok() && !rinbo_standing_lifecycle::stop_requested) {
+            executor.spin_some(std::chrono::milliseconds(5));
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        executor.remove_node(node);
+        const bool completed = node->finish_shutdown();
+        if (completed)
+            RCLCPP_INFO(node->get_logger(), "STANDING HANDOFF READY: callbacks stopped, motor output disabled, receipt preserved.");
+        return completed ? 0 : 1;
+    } catch (const std::exception& error) {
+        node->fail_closed(std::string("unhandled controller error: ") + error.what());
+        throw;
+    }
+}
+
 #ifndef RINBO_FSM_OFFLINE_TEST
 int main(int argc, char* argv[]) {
     if(argc==2 && std::string(argv[1])=="--version") {
-        std::puts("native-observer-v2-20260911 unique-bridge+passive-recorder safety-detail-v1");
+        std::puts("native-observer-v2-20260911 unique-bridge+passive-recorder safety-detail-v1 standing-handoff-v3");
         return 0;
     }
     try {
         if (rinbo_config::check_config_cli(argc, argv, "rinbo_standing")) return 0;
         rinbo_config::MotionSession session(rinbo_config::Stage::Standing, argc, argv);
         session.config().print_status(std::cout, "rinbo_standing");
-        rclcpp::init(argc, argv);
+        rclcpp::init(argc, argv, rclcpp::InitOptions(), rclcpp::SignalHandlerOptions::None);
+        rinbo_standing_lifecycle::install_signal_handlers();
         auto node = std::make_shared<StandingController>(session);
-        try {
-            rclcpp::spin(node);
-        } catch (const std::exception& error) {
-            node->fail_closed(std::string("unhandled controller error: ") + error.what());
-            throw;
-        }
+        const int exit_code = spin_standing_until_stop(node);
+        node.reset();
         rclcpp::shutdown();
-        return 0;
+        return exit_code;
     } catch (const std::exception& error) {
         std::cerr << "[FATAL] Standing: " << error.what() << std::endl;
         if (rclcpp::ok()) rclcpp::shutdown();

@@ -1,0 +1,79 @@
+[
+  {
+    "name": "test_control_velocity.gtest.xml",
+    "tests": 5,
+    "failures": 0,
+    "errors": 0,
+    "disabled": 0
+  },
+  {
+    "name": "test_motor_recorder_compat.gtest.xml",
+    "tests": 8,
+    "failures": 0,
+    "errors": 0,
+    "disabled": 0
+  },
+  {
+    "name": "test_tripod_multileg.gtest.xml",
+    "tests": 33,
+    "failures": 0,
+    "errors": 0,
+    "disabled": 0
+  },
+  {
+    "name": "test_latest_state_safety.gtest.xml",
+    "tests": 29,
+    "failures": 0,
+    "errors": 0,
+    "disabled": 0
+  },
+  {
+    "name": "test_motor_arbiter_handshake.gtest.xml",
+    "tests": 41,
+    "failures": 0,
+    "errors": 0,
+    "disabled": 0
+  },
+  {
+    "name": "test_manual_controller.gtest.xml",
+    "tests": 14,
+    "failures": 0,
+    "errors": 0,
+    "disabled": 0
+  },
+  {
+    "name": "test_robot_config.gtest.xml",
+    "tests": 30,
+    "failures": 0,
+    "errors": 0,
+    "disabled": 0
+  },
+  {
+    "name": "test_cali_multileg.gtest.xml",
+    "tests": 17,
+    "failures": 0,
+    "errors": 0,
+    "disabled": 0
+  },
+  {
+    "name": "test_manual_motion.gtest.xml",
+    "tests": 9,
+    "failures": 0,
+    "errors": 0,
+    "disabled": 0
+  },
+  {
+    "name": "test_standing_multileg.gtest.xml",
+    "tests": 14,
+    "failures": 0,
+    "errors": 0,
+    "disabled": 0
+  },
+  {
+    "name": "test_motion_effort.gtest.xml",
+    "tests": 4,
+    "failures": 0,
+    "errors": 0,
+    "disabled": 0
+  }
+]

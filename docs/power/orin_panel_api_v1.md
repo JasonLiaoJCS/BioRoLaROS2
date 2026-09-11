@@ -2,6 +2,8 @@
 
 目前更新契約為 [panel-flow-v4](panel_flow_v4_20260911.md)：一般恢復由一次 Communications 完成，真正急停新增 ResetEmergency。磁碟安裝與常駐生效分開記錄，實際版本看 CheckConnection。
 
+本地控制台相容擴充見 [panel-local-v5](local_panel_v5_20260911.md)：`robot.sh` 共用此控制者，新增 Manual／TuneLimits／SetLegMask 與 capabilities；Windows 原有主操作契約不變。
+
 2026-09-11。配合 power operation protocol v2。**Windows 只傳請求與顯示結果；不重建機器人的保護、PID、供電或恢復判定。**
 
 2026-09-11 停止修正見 [panel-stop-v2 契約與診斷](panel_stop_recovery_20260911.md)。新版 install 檔案已更新；目前常駐 Runtime 的實際啟用狀態以該次 deployment/activation 紀錄及 CheckConnection 的 `controller_version` 為準。不要因磁碟檔案已更新就推定正在執行的程序已載入。
@@ -127,3 +129,5 @@ GUI 類型也涵蓋 Communications、PowerOn、Stop 與 EmergencyStop。斷線�
 4. 確認現場條件後分別執行 Calibration、Standing；以原生 completed／holding 為準。Tripod 若要測試，另由操作者明確啟動。
 5. StopMotion：確認正常減速與新 output=false，電源可保持；Stop：確認新 Off ACK 後清理完成。測試 SSH 監看斷線／重连應不影響原生程序。
 6. 急停測試由現場明確操作：即使在啟動中也應先 Off、後續不得再開電，停止鎖持續存在。任何新回讀中斷、原生拒絕、ACK timeout 或不符預期運動，立即停止測試並依現場方式斷電，保留第一原因與 operation_id。
+
+監看歷史標記（panel-local-v5）：ReadLogs stream 建立時已有的事件為歷史快照，文字加 `[歷史紀錄 time_ns=…]`；`RSLIP_ACTION_STATUS` 仍可解析，增加 `historical=true,event_time_ns`（舊資料無時間時為 null）。新事件不加歷史標記。歷史 action result 可依 request ID 找回斷線期間的結果，但不得拿不相關舊 request 的失敗覆蓋目前操作。詳見 [Standing／心跳診斷](standing_handoff_diagnosis_20260911.md)。

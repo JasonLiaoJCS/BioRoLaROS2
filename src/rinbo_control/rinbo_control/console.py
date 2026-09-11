@@ -188,8 +188,14 @@ def beginner_help():
   第一次先跳過選單 6、7。網路位址已填好，出力與加速度也有預設。
 
 怎麼停：校正／動作中按 Q、空白鍵、Esc 或 Ctrl+C，會停止並嘗試關電，不用 Enter。
-  選 4：關電、保留連線，留在選單。選 0：關電並結束本次操作。
+  選 4：關電並完成原生服務收尾，留在選單。選 0：同樣收尾後離開。
+  正式控制台選 b 只離開監看；背景控制者、動作與錄製不會因此結束。
   正常動作結束會關馬達電源，保留感測器供電，方便再調整。
+
+完整步態（正式控制台，與 Windows 共用）：
+  1 建立通訊 → 16 開啟動力 → 17 Calibration → 18 Standing → 19 Tripod。
+  20 只停止動作，保留電源；21 急停；22 急停復歸並保持關電。
+  5 查看原生進度與第一個錯誤。若只想操作一隻腳，仍用 2 → 3。
 ''')
 
 
@@ -361,6 +367,8 @@ def edit_plan(current, site):
 
 def print_status(status):
     bridge = '未啟動' if not status['bridge_count'] else ('已啟動' if status['bridge_count']==1 else '重複！')
+    if status.get('status_read_deferred'):
+        bridge = '原生操作處理中，暫緩讀取（不表示程序不存在）'
     relay = {None:'未知（沒有新回讀）', True:'已開啟', False:'已關閉'}[status['relay_on']]
     say(f"連線程式（Bridge）：{bridge}｜腳位置：{'有新資料' if status['motor_fresh'] else '沒有新資料'}｜馬達電源：{relay}")
     if status['voltage'] is not None:
@@ -374,6 +382,13 @@ def print_status(status):
     say(leg_feedback(status))
     if status.get('problem'):
         say('回讀問題：'+status['problem'])
+    if status.get('shared_panel'):
+        say('最近原生操作（啟動不等於完成）：')
+        for item in status.get('operations', [])[:5]:
+            say(f'  {item["action"]}：{item["status"]}｜{item["request_id"]}')
+            message = item.get('operator_message') or item.get('reason')
+            if message:
+                say('    '+message)
 
 
 def print_leg_status(site):
@@ -435,6 +450,9 @@ def menu(runtime, settings, settings_path, demo=False):
     ip = settings.get('ip', DEFAULT_SBRIO_IP)
     jetson = settings.get('jetson_ip', DEFAULT_JETSON_IP)
     port = settings.get('port', 50051)
+    shared = getattr(runtime, 'shared_panel', False)
+    if shared:
+        runtime.set_target(ip, port, jetson)
     def save_preferences(candidate=None, target=None):
         new_ip, new_jetson, new_port = target or (ip, jetson, port)
         try:
@@ -496,12 +514,18 @@ def menu(runtime, settings, settings_path, demo=False):
         try:
             choice = ask('請選編號').lower()
             if choice in ('0', 'q'):
+                if shared:
+                    runtime.safe_off()
+                return
+            if choice == 'b' and shared:
+                say('已離開監看；常駐控制者與原生操作繼續，錄製保持不動。')
                 return
             if choice == '':
                 continue
             if choice == '1':
                 say('\n第 1 步｜自動整理並檢查連線。會先正常停止可辨識的舊動作、整理過期紀錄；不會上電或啟動新動作。')
-                print_status(runtime.reconnect(ip, port, jetson))
+                with stop_keys:
+                    print_status(runtime.reconnect(ip, port, jetson))
                 say('連線檢查完成。接下來選 2 設定動作；設定已確認就選 3。')
                 last_result = '連線檢查完成，已收到腳位置與電源資料。'
             elif choice == '2':
@@ -520,11 +544,14 @@ def menu(runtime, settings, settings_path, demo=False):
                     say('現場設定已變更，這次先回到一般模式確認。')
                 path = runtime.save_plan(plan, site)
                 say('\n【1／5 連線】確認 sbRIO、Bridge 與新回讀；尚未上電。')
-                runtime.ensure_connected(ip, port, jetson)
+                with stop_keys:
+                    runtime.ensure_connected(ip, port, jetson)
                 calibrate = runtime.needs_calibration(path)
                 repeat = last_run == (plan, site['hash']) and not calibrate
                 say('\n即將執行：\n'+describe(plan))
-                if workshop:
+                if shared:
+                    say('校正：'+runtime.calibration_reason)
+                elif workshop:
                     say('校正：'+('只校正 '+' '.join(plan['legs']) if calibrate else '沿用所選腳的有效校正')
                         +'。'+runtime.calibration_reason)
                 else:
@@ -549,7 +576,22 @@ def menu(runtime, settings, settings_path, demo=False):
                 last_run = None
                 workshop = False
                 okay = runtime.safe_off()
-                last_result = '全部關電已確認。' if okay else '未確認關電成功，請使用實體斷電。'
+                response = getattr(runtime, 'last_response', None) or {}
+                if shared and (response.get('data') or {}).get('completion_scope') == 'native_session_closed':
+                    last_result = '本工作階段早已結束；目前未連線，沒有新的硬體供電回讀。'
+                else:
+                    last_result = '全部關電與收尾已確認。' if okay else '未確認關電成功，請查看原生原因。'
+            elif shared and choice in ('16','17','18','19','20','21','22'):
+                action = {'16':'PowerOn','17':'Calibration','18':'Standing','19':'Tripod',
+                          '20':'StopMotion','21':'EmergencyStop','22':'ResetEmergency'}[choice]
+                with stop_keys:
+                    reply = runtime.run_action(action, cancellable=action not in ('StopMotion','EmergencyStop'))
+                last_result = ({'running':'已啟動，尚未完成；選 5 查看進度、20 停止動作。',
+                                'holding':'已到位並保持；選 20 停止動作。'}.get(reply['status'])
+                               or reply.get('operator_message') or reply.get('reason') or action+' 已完成。')
+                if action in ('StopMotion','EmergencyStop','ResetEmergency'):
+                    last_run = None
+                    workshop = False
             elif choice == '5':
                 extra_view = 'status'
                 continue
@@ -614,6 +656,8 @@ def menu(runtime, settings, settings_path, demo=False):
                     last_run = None
                     workshop = False
                 ip, jetson, port = target
+                if shared:
+                    runtime.set_target(ip, port, jetson)
                 last_result = f'網路位址已儲存：sbRIO {ip}:{port}，Jetson {jetson}。'
             elif choice == '7':
                 updated = edit_limits(plan, runtime.site())
@@ -671,17 +715,20 @@ def main(argv=None):
         raise ConsoleExit
     try:
         root.mkdir(parents=True, exist_ok=True, mode=0o700)
-        if not args.check:
+        if args.demo:
             lock = (root/'console.lock').open('a')
             try:
                 fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError:
                 raise RuntimeError('已有一個操作台正在執行，請回到原本的視窗')
         if args.demo:
-            from .demo import DemoRuntime
-            runtime = DemoRuntime(root, say, stop_requested)
-        else:
+            from .demo import DemoPanelRuntime
+            runtime = DemoPanelRuntime(root, say, stop_requested)
+        elif args.check:
             runtime = Runtime(root, say, stop_requested)
+        else:
+            from .local_panel import PanelRuntime
+            runtime = PanelRuntime(root, say, stop_requested)
         for sig in (signal.SIGTERM, signal.SIGHUP):
             previous[sig] = signal.signal(sig, terminate)
         if args.check:
@@ -698,7 +745,7 @@ def main(argv=None):
         say('\n正在結束操作台 …')
     except Exception as exc:
         say('無法啟動／完成：'+friendly_error(str(exc)))
-        say('首次更新後，請在機器人停止動作時執行：\n  CMAKE_BUILD_PARALLEL_LEVEL=2 MAKEFLAGS=-j2 colcon build --packages-select rinbo_fsm rinbo_control --parallel-workers 1')
+        say('請依上方第一個原因處理；沒有自動重送上電或動作。')
         code = 1
     finally:
         if runtime:

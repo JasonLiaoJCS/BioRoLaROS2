@@ -1,0 +1,11 @@
+Internal ctest changing into directory: /tmp/rinbo-fsm-recorder-v2-build
+Test project /tmp/rinbo-fsm-recorder-v2-build
+    Start 7: test_standing_multileg
+1/1 Test #7: test_standing_multileg ...........   Passed    3.91 sec
+
+100% tests passed, 0 tests failed out of 1
+
+Label Time Summary:
+gtest    =   3.91 sec*proc (1 test)
+
+Total Test time (real) =   3.92 sec

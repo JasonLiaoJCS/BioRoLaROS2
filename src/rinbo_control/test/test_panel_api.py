@@ -283,3 +283,40 @@ def test_explicit_communications_recovers_stale_socket_without_replaying(ctl, tm
     finally:
         for server,thread in servers:
             server.shutdown();server.server_close();thread.join(2)
+
+
+def test_monitor_replay_marks_old_power_diagnostics_but_retains_current_results(ctl, tmp_path):
+    from rinbo_control.panel_server import monitor_line
+    old = '{"status":"ack_timeout","request_id":"old"}'
+    ctl.emit('GUI', old)
+    ctl.emit('Tripod', 'RSLIP_ACTION_STATUS={"kind":"Tripod","status":"failed","request_id":"old"}')
+    before = list(ctl.native.events)
+    path = tmp_path/'replay.sock'
+    server = Server(str(path), Handler); server.controller = ctl
+    thread = threading.Thread(target=server.serve_forever, daemon=True); thread.start()
+    try:
+        for _ in range(2):
+            with socket.socket(socket.AF_UNIX) as sock:
+                sock.settimeout(4); sock.connect(str(path))
+                req = request('ReadLogs'); req['stream'] = True
+                sock.sendall((json.dumps(req)+'\n').encode())
+                reader = sock.makefile('r')
+                lines = []
+                while True:
+                    line = reader.readline().rstrip('\n'); lines.append(line)
+                    if line == 'RSLIP_MONITOR_HEARTBEAT=1': break
+                assert old not in lines
+                assert any(line.startswith('[歷史紀錄 ') and old in line for line in lines)
+                statuses = [json.loads(line.split('=',1)[1]) for line in lines if line.startswith('RSLIP_ACTION_STATUS=')]
+                assert any(s['historical'] and s['request_id']=='old' for s in statuses)
+                assert all('event_time_ns' in s for s in statuses)
+                live = '{"status":"success","request_id":"live"}'
+                ctl.emit('GUI', live)
+                while reader.readline().rstrip('\n') != live: pass
+                reader.close()
+        assert ctl.native.events == before
+        malformed = dict(sequence=1,line='RSLIP_ACTION_STATUS=broken')
+        assert monitor_line(malformed,1).startswith('[歷史紀錄 ')
+        assert monitor_line(malformed,0) == malformed['line']
+    finally:
+        server.shutdown(); server.server_close(); thread.join(2)

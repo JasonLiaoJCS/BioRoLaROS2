@@ -1,0 +1,28 @@
+{
+  "site_sha256": "5866b8ee7bb6a7733c0757fb0d7dd35995a1f78e3a5ec4defe6507c130c13129",
+  "original_site_sha256": "5866b8ee7bb6a7733c0757fb0d7dd35995a1f78e3a5ec4defe6507c130c13129",
+  "protected_sources": {
+    "src/rinbo_fsm/src/robot_config.cpp": "656ffd994ce044e2d284e73815982a15ebf72d5a2eb467356a8526b3754869bc",
+    "src/rinbo_fsm/src/robot_config.hpp": "acf0a6417df7865336811e7b0b87a534cc2ef57c64d817614a33bb460d58305e",
+    "src/rinbo_fsm/src/safety_invariants.hpp": "2479547abdbc91603de8c88933bb5ae122b9ff1167e44caad26c3e72b89267bc",
+    "src/rinbo_fsm/src/control_velocity.hpp": "13118fea1df02af445283f4a54e8a46b2fef3f84e7cfc2cfd14c542d93ba4865",
+    "src/rinbo_fsm/src/motion_effort.hpp": "60f6ff4ca13c38069f17e08f5aa053a2a3ab69538711df53131057bcfa858612",
+    "src/rinbo_fsm/src/motor_tracking.hpp": "f3d273c99486bdc110c2a14012fda3c4bbe52342ea6e0b16f50647105cb8343f",
+    "src/rinbo_fsm/src/tripod_reference.hpp": "b9f73e2e2058f40ef6ab713c837c48871ad7e56a704c989faa7dd61772e2da66",
+    "src/rinbo_fsm/src/rinbo_tripod.cpp": "135212da7a80cf26444c9cba1ea5659da9f5f905659f344e0a4fee0f7eb9ae4d",
+    "src/rinbo_fsm/src/rinbo_cali.cpp": "694f726483c881beb2ee25456d259b5ccf35c8ec231dd26ebc71e24334e4b7d3",
+    "src/rinbo_fsm/src/rinbo_standing.cpp": "74c11a6fc0174c2f5d1ec93e945cda7372aa572e3402966d15e3933e849bcc9d",
+    "src/rinbo_fsm/src/rinbo_manual.cpp": "17180912d1ec1837c400bcfd87ef2ab9316347d9b586afd2553858f2cbeec400",
+    "src/rinbo_fsm/src/manual_motion.hpp": "f4b7852c7ccb12d5677d04b6753a3220cd1f3d3a48ad2ba86d0c8c6f1b61af2c",
+    "src/rinbo_fsm/src/disabled_legs.hpp": "378c37d98af8b44e9d83364e09fb74b97ea778b9b5e7cd6a7bae304baaa75cc0",
+    "src/rinbo_fsm/src/ros_input_guard.hpp": "b741405fdabad32dd0a3deccdae4a1d6dafeaebb55aea284a235b095dd5c235e",
+    "src/rinbo_fsm/src/rinbo_power_guard.hpp": "a5eb7f531c7053d573faf9e3b2a9f5d667b2ab36ff8aa856c585c10c4b39dfa0",
+    "src/rinbo_fsm/src/motor_arbiter_handshake.hpp": "82a23bc86c7ef2fd1799ba49fb2909a5fed2697830ece7a23520cbb9cb6b90b3",
+    "src/rinbo_ros_bridge/src/rinbo_ros_bridge.cpp": "54ed46ae446c8ecd1f11da30f073234b416ef0ceb837cf3835e2b03fe052428d",
+    "src/rinbo_ros_bridge/config/redrhex_safe.yaml": "3b3843b56f4589a7433c7df03d06e3f83253068e867e63859cdb873b8e040538",
+    "src/rinbo_control/rinbo_control/plans.py": "a235cd194d4d767d466e7df54f9b26d1c85216d24503c24806edcd1722941b2e",
+    "src/rinbo_control/rinbo_control/motion_limits.py": "0957c8d72f32ab329858155bfe4946b7c38cdeffcb531100fb2be201979a3b0e"
+  },
+  "baseline_check_exit_code": 2,
+  "baseline_differences": "same pre-existing source/binary differences as task start; no parameter changes"
+}

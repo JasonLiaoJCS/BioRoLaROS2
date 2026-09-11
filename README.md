@@ -1,5 +1,11 @@
 # Rinbo ROS 工作區
 
+> ## 🟢 穩定版還原點：2026-09-11
+>
+> **使用者指定的相對穩定版本：`stable-2026-09-11`。** 已包含當時全部未提交修改、本地控制台 v5 與 Standing 交接修正。
+>
+> **日後需要回復時，以此固定標籤為準。** [版本內容與還原步驟](docs/STABLE_VERSION_20260911.md)。後續修改不會自動更新此標籤。
+
 **重要參數已固定：修改控制程式前先讀 [重要參數基準](docs/IMPORTANT_PARAMETER_BASELINE.md)。** 內含全部標準值、差異檢查與快速恢復指令；協作規則見 [AGENTS.md](AGENTS.md)。
 
 **日常調整與單腳測試：執行 `./robot.sh` 開 Control Panel。** 查看[簡明教學](docs/control_panel_zh_TW.md)，連線、腳的屏蔽管理、動作設定與停止都能從選單操作。

@@ -1,0 +1,270 @@
+........................................................................ [ 18%]
+...............................................................s........ [ 37%]
+..........................FF............................................ [ 56%]
+.....................F.................................................. [ 75%]
+........................................................................ [ 93%]
+........................                                                 [100%]
+=================================== FAILURES ===================================
+____ test_native_manual_actual_runtime_sequence_and_calibration_reuse[True] ____
+
+self = <rinbo_control.panel_native.Native object at 0xffffbb1cd840>
+req = {'action': 'Manual', 'data': {'plan': {'acceleration_deg_s2': 10.0, 'duration_s': 3.0, 'legs': {'L2': {'mode': 'relative', 'move_deg': 5.0}}, 'max_pwm': 80.0, ...}, 'site_hash': 'current'}, 'orin_ip': '192.168.30.8', 'protocol': 1, ...}
+
+    def execute_manual(self, req):
+        """Use the existing selected-leg procedure under the persistent owner.
+    
+        Client previews never authorize calibration reuse. Recompute it here;
+        power CLIs use the correlated native protocol and starts share the stop
+        admission fence. No parameter or trajectory is altered.
+        """
+        r, data = self.runtime, req['data']
+        site = r.site()
+        if site['hash'] != data['site_hash']:
+            raise NativeFailure('現場設定已變更，請重新查看本次動作後再執行', 20)
+        path = r.save_plan(data['plan'], site)
+        self.stop_motion(allow_no_motion=True)
+        self.check_cancel()
+        calibrate = r.needs_calibration(path)
+        start, power, safe_off = r._start, r.power, r.safe_off
+        def guarded_start(*args, **kwargs):
+            with self.launch_lock:
+                if args and args[0] == 'rinbo_fsm':
+                    self.check_cancel()
+                return start(*args, **kwargs)
+        def native_power(mode, cancellable=True):
+            if mode == 'off':
+                rid = uuid.uuid4().hex
+                try:
+                    return self.urgent_off(rid, emergency=self.emergency_required)
+                finally:
+                    self.off_results.pop(rid, None)
+            return self.power(mode)
+        def native_off():
+            if (self.stop_action == 'StopMotion' and self.cancel.is_set()
+                    and isinstance(sys.exc_info()[1], Cancelled)):
+                # Runtime._run has already stopped its child. The queued native
+                # StopMotion verifies fresh disabled output before completing.
+                # Only this explicit cancellation keeps supply; faults still Off.
+                return False
+            r.calibration_epoch = None
+            rid = uuid.uuid4().hex
+            try:
+                self.urgent_off(rid, emergency=self.emergency_required)
+                return True
+            except Exception as exc:
+                self.emit('GUI', '逐腳動作收尾未確認關電：'+str(exc))
+                return False
+            finally:
+                self.off_results.pop(rid, None)
+        r._start, r.power, r.safe_off = guarded_start, native_power, native_off
+        try:
+>           r.execute(path, data['site_hash'], calibrate)
+
+src/rinbo_control/rinbo_control/panel_native.py:388: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <test_runtime.Harness object at 0xffffbb1ccc70>, path = 'selected-plan'
+site_hash = 'current', calibrate = False
+
+    def execute(self, path, site_hash, calibrate):
+        """Review precedes entry; preflight is inert, powered failures go off."""
+        # A preflight rejection has not started this action. In particular,
+        # don't power off another controller just because this panel retained
+        # sensor power after a previous completed test.
+        site = self.site()
+        if site['hash'] != site_hash:
+            raise RuntimeError('禁用腳或安全設定已改變，請重新檢查並確認動作')
+        calibration_timeout = calibration_wait_seconds(site) if calibrate else None
+        self.idle()
+        success = False
+        try:
+            status = self.status()
+            if not calibrate and self.needs_calibration(path):
+                raise RuntimeError('校正／感測器狀態已改變，請重新確認操作')
+            self.progress('【2／5 電源】確認感測器供電，再確認馬達電源。')
+            if not status['sensors_on']:
+                self.progress('首次上電：先確認 Digital、Signal、Relay 全部關閉 …')
+                self.power('off')
+                self.calibration_epoch = None
+                self.progress('開啟控制與感測器電源 …')
+                self.power('sequence')  # sensors only, never implicitly relay-on
+            end = time.monotonic()+3
+            while not (self.probe().fresh('/motor/state') and self.probe().fresh('/power/state')):
+                if self.cancel():
+                    raise Cancelled('已取消')
+                if time.monotonic() > end:
+                    raise RuntimeError('感測器上電後仍收不到新資料，請檢查 sbRIO 與網路')
+                self.probe().spin(.03)
+            self.probe().wait_motor_disabled(self.cancel)
+            if self.status()['relay_on'] is True:
+                self.progress('Relay 已開啟：只核對連續電源回讀，不重送上電指令。')
+                self.probe().wait_power_ready(self.site()['disabled_legs'], self.cancel)
+                self.power_touched = True
+            else:
+                self.progress('開啟馬達電源，等待連續 3 筆電壓／電流確認 …')
+                self.power('relay')
+            epoch = self.probe().sensor_epoch if calibrate else self.calibration_epoch
+            if calibrate:
+                self.progress('【3／5 校正】只校正本次選中的腳；其他主馬達不參與，也不等待它們的零點。')
+                self._run('rinbo_fsm', 'rinbo_cali', '--plan', path,
+                          timeout=calibration_timeout, until_calibrated=True)
+                self.idle()
+                self.probe().wait_motor_disabled(self.cancel)
+            else:
+                self.progress('【3／5 校正】沿用已確認的校正，不重新尋零。')
+            if not self.calibration_ready(path):
+                raise RuntimeError('校正完成紀錄未通過檢查，停止操作')
+            status = self.status()
+            if (epoch != self.probe().sensor_epoch or
+                    not status['sensors_on'] or not status['motor_fresh']):
+>               raise RuntimeError('感測器回讀曾中斷或已失效，請重新確認校正')
+E               RuntimeError: 感測器回讀曾中斷或已失效，請重新確認校正
+
+src/rinbo_control/rinbo_control/runtime.py:592: RuntimeError
+
+The above exception was the direct cause of the following exception:
+
+tmp_path = PosixPath('/tmp/pytest-of-jetson/pytest-54/test_native_manual_actual_runt1')
+reuse = True
+
+    @pytest.mark.parametrize('reuse', [False, True])
+    def test_native_manual_actual_runtime_sequence_and_calibration_reuse(tmp_path, reuse):
+        from test_runtime import Harness
+        n = Native(tmp_path, lambda *args: None)
+        r = n.runtime = Harness(tmp_path)
+        r.valid = r.sensors = reuse
+        r.save_plan = lambda *args: 'selected-plan'
+        n.stop_motion = lambda **kwargs: None
+        def power(mode, *args, **kwargs):
+            r.events.append(mode)
+            if mode == 'sequence': r.sensors = True
+            r.power_touched = mode != 'off'
+            return {'exit_code':0}
+        n.power = power
+        n.urgent_off = lambda *a, **k: power('off')
+>       result = n.execute(request('Manual', data=dict(plan=default_plan(),site_hash='current')))
+
+src/rinbo_control/test/test_local_panel.py:273: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+src/rinbo_control/rinbo_control/panel_native.py:306: in execute
+    return self.execute_manual(req)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <rinbo_control.panel_native.Native object at 0xffffbb1cd840>
+req = {'action': 'Manual', 'data': {'plan': {'acceleration_deg_s2': 10.0, 'duration_s': 3.0, 'legs': {'L2': {'mode': 'relative', 'move_deg': 5.0}}, 'max_pwm': 80.0, ...}, 'site_hash': 'current'}, 'orin_ip': '192.168.30.8', 'protocol': 1, ...}
+
+    def execute_manual(self, req):
+        """Use the existing selected-leg procedure under the persistent owner.
+    
+        Client previews never authorize calibration reuse. Recompute it here;
+        power CLIs use the correlated native protocol and starts share the stop
+        admission fence. No parameter or trajectory is altered.
+        """
+        r, data = self.runtime, req['data']
+        site = r.site()
+        if site['hash'] != data['site_hash']:
+            raise NativeFailure('現場設定已變更，請重新查看本次動作後再執行', 20)
+        path = r.save_plan(data['plan'], site)
+        self.stop_motion(allow_no_motion=True)
+        self.check_cancel()
+        calibrate = r.needs_calibration(path)
+        start, power, safe_off = r._start, r.power, r.safe_off
+        def guarded_start(*args, **kwargs):
+            with self.launch_lock:
+                if args and args[0] == 'rinbo_fsm':
+                    self.check_cancel()
+                return start(*args, **kwargs)
+        def native_power(mode, cancellable=True):
+            if mode == 'off':
+                rid = uuid.uuid4().hex
+                try:
+                    return self.urgent_off(rid, emergency=self.emergency_required)
+                finally:
+                    self.off_results.pop(rid, None)
+            return self.power(mode)
+        def native_off():
+            if (self.stop_action == 'StopMotion' and self.cancel.is_set()
+                    and isinstance(sys.exc_info()[1], Cancelled)):
+                # Runtime._run has already stopped its child. The queued native
+                # StopMotion verifies fresh disabled output before completing.
+                # Only this explicit cancellation keeps supply; faults still Off.
+                return False
+            r.calibration_epoch = None
+            rid = uuid.uuid4().hex
+            try:
+                self.urgent_off(rid, emergency=self.emergency_required)
+                return True
+            except Exception as exc:
+                self.emit('GUI', '逐腳動作收尾未確認關電：'+str(exc))
+                return False
+            finally:
+                self.off_results.pop(rid, None)
+        r._start, r.power, r.safe_off = guarded_start, native_power, native_off
+        try:
+            r.execute(path, data['site_hash'], calibrate)
+            return dict(motion='completed', calibrated=calibrate, completion_scope='manual_motion',
+                        relay_off=True, sensors_retained=True)
+        except Exception as exc:
+            detail = dict(getattr(exc, 'data', None) or {})
+            if r.power_touched:
+                detail.update(command_sent=True, power_state='unknown', recovery_action='Communications')
+>           raise NativeFailure(str(exc), getattr(exc, 'code', 20), detail) from exc
+E           rinbo_control.panel_native.NativeFailure: 感測器回讀曾中斷或已失效，請重新確認校正
+
+src/rinbo_control/rinbo_control/panel_native.py:395: NativeFailure
+_ test_manual_cancellation_and_fault_keep_distinct_stop_semantics[True-StopMotion-False] _
+
+tmp_path = PosixPath('/tmp/pytest-of-jetson/pytest-54/test_manual_cancellation_and_f0')
+cancelled = True, stop_action = 'StopMotion', expect_off = False
+
+    @pytest.mark.parametrize('cancelled,stop_action,expect_off', [
+        (True,'StopMotion',False), (False,'StopMotion',True),
+        (True,'Stop',True), (True,'EmergencyStop',True),
+    ])
+    def test_manual_cancellation_and_fault_keep_distinct_stop_semantics(tmp_path, cancelled, stop_action, expect_off):
+        from test_runtime import Harness
+        from rinbo_control.runtime import Cancelled
+        n = Native(tmp_path, lambda *args: None); r = n.runtime = Harness(tmp_path)
+        r.valid = r.sensors = True
+        r.save_plan = lambda *args:'plan'
+        n.stop_motion = lambda **kwargs: None
+        off = []
+        def off_request(*args, **kwargs):
+            off.append(kwargs); r.power_touched = False
+        n.urgent_off = off_request
+        n.power = lambda *args, **kwargs: setattr(r, 'power_touched', True)
+        def run(*args, **kwargs):
+            n.cancel.set(); n.stop_action = stop_action
+            if cancelled: raise Cancelled('stop requested')
+            raise RuntimeError('actual current fault')
+        r._run = run
+        with pytest.raises(NativeFailure):
+            n.execute(request('Manual', data=dict(plan=default_plan(),site_hash='current')))
+>       assert bool(off) == expect_off
+E       AssertionError: assert True == False
+E        +  where True = bool([{'emergency': False}])
+
+src/rinbo_control/test/test_local_panel.py:305: AssertionError
+____________ test_communications_recovers_general_stop_in_one_click ____________
+
+ctl = <rinbo_control.panel_server.Controller object at 0xffffb90a54e0>
+
+    def test_communications_recovers_general_stop_in_one_click(ctl):
+        c=ctl;c.native.off_failed=NativeFailure('ACK timeout',30)
+        stop=request('Stop');c.submit(stop);failed=done(c,stop)
+        assert failed['stop_blocked'] and not failed['emergency_latched']
+        refusal=c.submit(request('PowerOn'))
+>       assert refusal['control']['recovery_action']=='Communications'
+E       KeyError: 'control'
+
+src/rinbo_control/test/test_panel_latch_recovery.py:84: KeyError
+------------------------------ Captured log call -------------------------------
+INFO     rinbo.panel.54485d3fb9a0409d8d494a29dbbea671:panel_server.py:158 {"sequence": 1, "epoch": "54485d3fb9a0409d8d494a29dbbea671", "kind": "GUI", "line": "RSLIP_ACTION_STATUS={\"kind\": \"GUI\", \"protocol\": 1, \"request_id\": \"fd7ac468770b4f76bfe45fe9b250b6a7\", \"action\": \"Stop\", \"operation_id\": \"fd7ac468770b4f76bfe45fe9b250b6a7\", \"status\": \"started\", \"reason\": \"accepted by Orin; completion will be reported in ReadLogs\", \"exit_code\": 0, \"controller_epoch\": \"54485d3fb9a0409d8d494a29dbbea671\", \"native_exit_code\": 0, \"controller_version\": \"panel-local-v5-20260911\"}", "wall_time_ns": 1789117781236159796, "monotonic_ns": 11973934813580}
+INFO     rinbo.panel.54485d3fb9a0409d8d494a29dbbea671:panel_server.py:158 {"sequence": 2, "epoch": "54485d3fb9a0409d8d494a29dbbea671", "kind": "GUI", "line": "urgent_off: ACK timeout", "wall_time_ns": 1789117781236867594, "monotonic_ns": 11973935520130}
+INFO     rinbo.panel.54485d3fb9a0409d8d494a29dbbea671:panel_server.py:158 {"sequence": 3, "epoch": "54485d3fb9a0409d8d494a29dbbea671", "kind": "GUI", "line": "RSLIP_ACTION_STATUS={\"kind\": \"GUI\", \"protocol\": 1, \"request_id\": \"fd7ac468770b4f76bfe45fe9b250b6a7\", \"action\": \"Stop\", \"operation_id\": \"fd7ac468770b4f76bfe45fe9b250b6a7\", \"status\": \"state_unknown\", \"reason\": \"ACK timeout\", \"exit_code\": 30, \"controller_epoch\": \"54485d3fb9a0409d8d494a29dbbea671\", \"native_exit_code\": 30, \"data\": {\"initial_off_failure\": {\"reason\": \"ACK timeout\", \"native_exit_code\": 30, \"data\": null}, \"verified_off\": null, \"power_state\": \"unknown\", \"native_owned_services_cleanup\": \"not_attempted\", \"recovery_action\": \"Communications\", \"control\": {\"control_state\": \"recovery_required\", \"emergency_latched\": false, \"stop_blocked\": true, \"stop_state\": \"unknown\", \"latch\": {\"source\": \"native_controller\", \"operation_id\": \"fd7ac468770b4f76bfe45fe9b250b6a7\", \"action\": \"Stop\", \"reason\": \"ACK timeout\", \"phase\": \"state_unknown\", \"controller_epoch\": \"54485d3fb9a0409d8d494a29dbbea671\", \"updated_at_ns\": 1789117781238720419}, \"emergency_source\": null, \"recoverable\": true, \"recovery_action\": \"Communications\", \"recovery_steps\": [\"上次停止尚未確認完成。請按一次「建立通訊」，Orin 會完成恢復與新的關電確認，再接受開啟動力。\"], \"action_availability\": {\"PowerOn\": \"recovery_required\", \"Calibration\": \"recovery_required\", \"Standing\": \"recovery_required\", \"Tripod\": \"recovery_required\", \"Manual\": \"recovery_required\", \"Communications\": \"available\", \"ResetEmergency\": \"available\", \"Stop\": \"available\", \"StopMotion\": \"available\", \"EmergencyStop\": \"available\", \"CheckConnection\": \"available\", \"ReadLogs\": \"available\"}, \"availability_scope\": \"controller_admission_only; native hardware checks still apply\"}, \"operator_message\": \"原生操作未完成：ACK timeout。上次停止尚未確認完成。請按一次「建立通訊」，Orin 會完成恢復與新的關電確認，再接受開啟動力。\", \"native_reason\": \"ACK timeout\"}, \"controller_version\": \"panel-local-v5-20260911\", \"updated_at_ns\": 1789117781238653889, \"emergency_latched\": false, \"stop_blocked\": true, \"control\": {\"control_state\": \"recovery_required\", \"emergency_latched\": false, \"stop_blocked\": true, \"stop_state\": \"unknown\", \"latch\": {\"source\": \"native_controller\", \"operation_id\": \"fd7ac468770b4f76bfe45fe9b250b6a7\", \"action\": \"Stop\", \"reason\": \"ACK timeout\", \"phase\": \"state_unknown\", \"controller_epoch\": \"54485d3fb9a0409d8d494a29dbbea671\", \"updated_at_ns\": 1789117781238720419}, \"emergency_source\": null, \"recoverable\": true, \"recovery_action\": \"Communications\", \"recovery_steps\": [\"上次停止尚未確認完成。請按一次「建立通訊」，Orin 會完成恢復與新的關電確認，再接受開啟動力。\"], \"action_availability\": {\"PowerOn\": \"recovery_required\", \"Calibration\": \"recovery_required\", \"Standing\": \"recovery_required\", \"Tripod\": \"recovery_required\", \"Manual\": \"recovery_required\", \"Communications\": \"available\", \"ResetEmergency\": \"available\", \"Stop\": \"available\", \"StopMotion\": \"available\", \"EmergencyStop\": \"available\", \"CheckConnection\": \"available\", \"ReadLogs\": \"available\"}, \"availability_scope\": \"controller_admission_only; native hardware checks still apply\"}, \"operator_message\": \"原生操作未完成：ACK timeout。上次停止尚未確認完成。請按一次「建立通訊」，Orin 會完成恢復與新的關電確認，再接受開啟動力。\"}", "wall_time_ns": 1789117781249409067, "monotonic_ns": 11973948062403}
+INFO     rinbo.panel.54485d3fb9a0409d8d494a29dbbea671:panel_server.py:158 {"sequence": 4, "epoch": "54485d3fb9a0409d8d494a29dbbea671", "kind": "GUI", "line": "ACK timeout", "wall_time_ns": 1789117781252078941, "monotonic_ns": 11973950732085}
+=========================== short test summary info ============================
+FAILED src/rinbo_control/test/test_local_panel.py::test_native_manual_actual_runtime_sequence_and_calibration_reuse[True]
+FAILED src/rinbo_control/test/test_local_panel.py::test_manual_cancellation_and_fault_keep_distinct_stop_semantics[True-StopMotion-False]
+FAILED src/rinbo_control/test/test_panel_latch_recovery.py::test_communications_recovers_general_stop_in_one_click
+3 failed, 380 passed, 1 skipped in 95.20s (0:01:35)

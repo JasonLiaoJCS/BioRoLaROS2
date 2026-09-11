@@ -1,0 +1,290 @@
+[
+  {
+    "protocol": 1,
+    "request_id": "3396238271af4fec990fcb3335dc2385",
+    "action": "Stop",
+    "operation_id": "3396238271af4fec990fcb3335dc2385",
+    "status": "failed",
+    "reason": "ACK timeout (3.0s): stage=off; last_guard_violation=None; relay state UNKNOWN",
+    "exit_code": 30,
+    "controller_epoch": "efbb50a35d384f8ebf1d7305a351253e",
+    "native_exit_code": 30,
+    "data": {
+      "schema_version": 1,
+      "request_id": "3396238271af4fec990fcb3335dc2385",
+      "operation": "off",
+      "status": "ack_timeout",
+      "exit_code": 30,
+      "command_sent": true,
+      "readiness": "backend_unavailable",
+      "epoch": null,
+      "generation": null,
+      "state_source": "/rinbo_ros2_bridge",
+      "reason": "ACK timeout (3.0s): stage=off; last_guard_violation=None; relay state UNKNOWN",
+      "recovery": "verify connection/readiness; for ownership/fault require verified off; do not automatically retry power",
+      "acknowledgement": null,
+      "last_verified_state": null,
+      "bridge_rejection": {
+        "request_id": null,
+        "publisher_gid": null,
+        "sequence": null,
+        "reason": null
+      },
+      "leg_configuration": null
+    }
+  },
+  {
+    "protocol": 1,
+    "request_id": "83e01a1cfba548f593c0517ece8ac127",
+    "action": "Stop",
+    "operation_id": "83e01a1cfba548f593c0517ece8ac127",
+    "status": "failed",
+    "reason": "ACK timeout (3.0s): stage=off; last_guard_violation=None; relay state UNKNOWN",
+    "exit_code": 30,
+    "controller_epoch": "efbb50a35d384f8ebf1d7305a351253e",
+    "native_exit_code": 30,
+    "data": {
+      "schema_version": 1,
+      "request_id": "83e01a1cfba548f593c0517ece8ac127",
+      "operation": "off",
+      "status": "ack_timeout",
+      "exit_code": 30,
+      "command_sent": true,
+      "readiness": "backend_unavailable",
+      "epoch": null,
+      "generation": null,
+      "state_source": "/rinbo_ros2_bridge",
+      "reason": "ACK timeout (3.0s): stage=off; last_guard_violation=None; relay state UNKNOWN",
+      "recovery": "verify connection/readiness; for ownership/fault require verified off; do not automatically retry power",
+      "acknowledgement": null,
+      "last_verified_state": null,
+      "bridge_rejection": {
+        "request_id": null,
+        "publisher_gid": null,
+        "sequence": null,
+        "reason": null
+      },
+      "leg_configuration": null
+    }
+  },
+  {
+    "protocol": 1,
+    "request_id": "e2905b64119143ad890c9c332298ac97",
+    "action": "Stop",
+    "operation_id": "e2905b64119143ad890c9c332298ac97",
+    "status": "failed",
+    "reason": "ACK timeout (3.0s): stage=off; last_guard_violation=None; relay state UNKNOWN",
+    "exit_code": 30,
+    "controller_epoch": "efbb50a35d384f8ebf1d7305a351253e",
+    "native_exit_code": 30,
+    "data": {
+      "schema_version": 1,
+      "request_id": "e2905b64119143ad890c9c332298ac97",
+      "operation": "off",
+      "status": "ack_timeout",
+      "exit_code": 30,
+      "command_sent": true,
+      "readiness": "backend_unavailable",
+      "epoch": null,
+      "generation": null,
+      "state_source": "/rinbo_ros2_bridge",
+      "reason": "ACK timeout (3.0s): stage=off; last_guard_violation=None; relay state UNKNOWN",
+      "recovery": "verify connection/readiness; for ownership/fault require verified off; do not automatically retry power",
+      "acknowledgement": null,
+      "last_verified_state": null,
+      "bridge_rejection": {
+        "request_id": null,
+        "publisher_gid": null,
+        "sequence": null,
+        "reason": null
+      },
+      "leg_configuration": null
+    }
+  },
+  {
+    "protocol": 1,
+    "request_id": "c9512ff2e4ae4a62915c98ab75e5b7bd",
+    "action": "Tripod",
+    "operation_id": "c9512ff2e4ae4a62915c98ab75e5b7bd",
+    "status": "failed",
+    "reason": "TRIPOD SAFETY STOP: motor arbiter heartbeat became stale after arming",
+    "exit_code": 20,
+    "controller_epoch": "b8ea7d987db441c1a2be210b7fcb449f",
+    "native_exit_code": 20,
+    "data": {
+      "control": {
+        "control_state": "connection_required",
+        "emergency_latched": false,
+        "latch": null,
+        "recovery_action": "Communications",
+        "recovery_steps": [
+          "請按 Communications 建立通訊；不要再按新的 Stop 來查詢已完成的停止。",
+          "先前 Stop 結果可用原 request_id 或 ReadLogs 查詢，不會重送硬體命令。"
+        ],
+        "action_availability": {
+          "PowerOn": "subject_to_native_checks",
+          "Calibration": "subject_to_native_checks",
+          "Standing": "subject_to_native_checks",
+          "Tripod": "subject_to_native_checks",
+          "Communications": "available",
+          "Stop": "available",
+          "StopMotion": "available",
+          "EmergencyStop": "available",
+          "CheckConnection": "available",
+          "ReadLogs": "available"
+        },
+        "availability_scope": "controller_admission_only; native hardware checks still apply"
+      }
+    },
+    "controller_version": "panel-latch-v3-20260911",
+    "updated_at_ns": 1789117473987661219,
+    "emergency_latched": false,
+    "control": {
+      "control_state": "connection_required",
+      "emergency_latched": false,
+      "latch": null,
+      "recovery_action": "Communications",
+      "recovery_steps": [
+        "請按 Communications 建立通訊；不要再按新的 Stop 來查詢已完成的停止。",
+        "先前 Stop 結果可用原 request_id 或 ReadLogs 查詢，不會重送硬體命令。"
+      ],
+      "action_availability": {
+        "PowerOn": "subject_to_native_checks",
+        "Calibration": "subject_to_native_checks",
+        "Standing": "subject_to_native_checks",
+        "Tripod": "subject_to_native_checks",
+        "Communications": "available",
+        "Stop": "available",
+        "StopMotion": "available",
+        "EmergencyStop": "available",
+        "CheckConnection": "available",
+        "ReadLogs": "available"
+      },
+      "availability_scope": "controller_admission_only; native hardware checks still apply"
+    }
+  },
+  {
+    "protocol": 1,
+    "request_id": "78b4bf9aa07e4f2185801ab0f43ba95a",
+    "action": "Standing",
+    "operation_id": "78b4bf9aa07e4f2185801ab0f43ba95a",
+    "status": "failed",
+    "reason": "STANDING SAFETY STOP: /power/state publisher graph query failed: Failed to get information by topic for publishers:rcl node's context is invalid, at ./src/rcl/node.c:428: error not set",
+    "exit_code": 20,
+    "controller_epoch": "b8ea7d987db441c1a2be210b7fcb449f",
+    "native_exit_code": 20,
+    "data": {
+      "control": {
+        "control_state": "connection_required",
+        "emergency_latched": false,
+        "latch": null,
+        "recovery_action": "Communications",
+        "recovery_steps": [
+          "請按 Communications 建立通訊；不要再按新的 Stop 來查詢已完成的停止。",
+          "先前 Stop 結果可用原 request_id 或 ReadLogs 查詢，不會重送硬體命令。"
+        ],
+        "action_availability": {
+          "PowerOn": "subject_to_native_checks",
+          "Calibration": "subject_to_native_checks",
+          "Standing": "subject_to_native_checks",
+          "Tripod": "subject_to_native_checks",
+          "Communications": "available",
+          "Stop": "available",
+          "StopMotion": "available",
+          "EmergencyStop": "available",
+          "CheckConnection": "available",
+          "ReadLogs": "available"
+        },
+        "availability_scope": "controller_admission_only; native hardware checks still apply"
+      }
+    },
+    "controller_version": "panel-latch-v3-20260911",
+    "updated_at_ns": 1789117506817774787,
+    "emergency_latched": false,
+    "control": {
+      "control_state": "connection_required",
+      "emergency_latched": false,
+      "latch": null,
+      "recovery_action": "Communications",
+      "recovery_steps": [
+        "請按 Communications 建立通訊；不要再按新的 Stop 來查詢已完成的停止。",
+        "先前 Stop 結果可用原 request_id 或 ReadLogs 查詢，不會重送硬體命令。"
+      ],
+      "action_availability": {
+        "PowerOn": "subject_to_native_checks",
+        "Calibration": "subject_to_native_checks",
+        "Standing": "subject_to_native_checks",
+        "Tripod": "subject_to_native_checks",
+        "Communications": "available",
+        "Stop": "available",
+        "StopMotion": "available",
+        "EmergencyStop": "available",
+        "CheckConnection": "available",
+        "ReadLogs": "available"
+      },
+      "availability_scope": "controller_admission_only; native hardware checks still apply"
+    }
+  },
+  {
+    "protocol": 1,
+    "request_id": "64dfdd3a7a95459f82985922c9a3c276",
+    "action": "Tripod",
+    "operation_id": "64dfdd3a7a95459f82985922c9a3c276",
+    "status": "failed",
+    "reason": "native_motion_stop_failed: STANDING SAFETY STOP: /power/state publisher graph query failed: Failed to get information by topic for publishers:rcl node's context is invalid, at ./src/rcl/node.c:428: error not set",
+    "exit_code": 20,
+    "controller_epoch": "b8ea7d987db441c1a2be210b7fcb449f",
+    "native_exit_code": 20,
+    "data": {
+      "control": {
+        "control_state": "connection_required",
+        "emergency_latched": false,
+        "latch": null,
+        "recovery_action": "Communications",
+        "recovery_steps": [
+          "請按 Communications 建立通訊；不要再按新的 Stop 來查詢已完成的停止。",
+          "先前 Stop 結果可用原 request_id 或 ReadLogs 查詢，不會重送硬體命令。"
+        ],
+        "action_availability": {
+          "PowerOn": "subject_to_native_checks",
+          "Calibration": "subject_to_native_checks",
+          "Standing": "subject_to_native_checks",
+          "Tripod": "subject_to_native_checks",
+          "Communications": "available",
+          "Stop": "available",
+          "StopMotion": "available",
+          "EmergencyStop": "available",
+          "CheckConnection": "available",
+          "ReadLogs": "available"
+        },
+        "availability_scope": "controller_admission_only; native hardware checks still apply"
+      }
+    },
+    "controller_version": "panel-latch-v3-20260911",
+    "updated_at_ns": 1789117506905551060,
+    "emergency_latched": false,
+    "control": {
+      "control_state": "connection_required",
+      "emergency_latched": false,
+      "latch": null,
+      "recovery_action": "Communications",
+      "recovery_steps": [
+        "請按 Communications 建立通訊；不要再按新的 Stop 來查詢已完成的停止。",
+        "先前 Stop 結果可用原 request_id 或 ReadLogs 查詢，不會重送硬體命令。"
+      ],
+      "action_availability": {
+        "PowerOn": "subject_to_native_checks",
+        "Calibration": "subject_to_native_checks",
+        "Standing": "subject_to_native_checks",
+        "Tripod": "subject_to_native_checks",
+        "Communications": "available",
+        "Stop": "available",
+        "StopMotion": "available",
+        "EmergencyStop": "available",
+        "CheckConnection": "available",
+        "ReadLogs": "available"
+      },
+      "availability_scope": "controller_admission_only; native hardware checks still apply"
+    }
+  }
+]

@@ -164,6 +164,65 @@ TEST_F(StandingMultiLegTest, ShutdownPublicationFailureStillInvalidatesCompleted
     }
     EXPECT_THROW(rinbo_config::MotionSession(rinbo_config::Stage::Tripod, path), std::exception);
 }
+
+TEST_F(StandingMultiLegTest, NormalSignalsDrainCallbacksAndPreserveTripodPrerequisite) {
+    for (int signal : {SIGINT, SIGTERM}) {
+        mask(4); // L3 stays disabled; no live fixture or hardware commands.
+        rinbo_standing_lifecycle::install_signal_handlers();
+        {
+            rinbo_config::MotionSession session(rinbo_config::Stage::Standing, path);
+            auto node = std::make_shared<StandingController>(session);
+            Access::initialize(*node);
+            for (double t : {10.0, 15.1, 15.2, 15.6, 16.0})
+                Access::tick(*node, t, 4, t > 10.0);
+            ASSERT_TRUE(Access::complete(*node));
+            bool queried = false;
+            auto timer = node->create_wall_timer(std::chrono::milliseconds(1), [&] {
+                std::raise(signal);
+                std::this_thread::sleep_for(std::chrono::milliseconds(20));
+                EXPECT_TRUE(rclcpp::ok());
+                EXPECT_NO_THROW(node->get_publishers_info_by_topic("/power/state"));
+                queried = true;
+            });
+            EXPECT_EQ(spin_standing_until_stop(node), 0);
+            EXPECT_TRUE(queried);
+            EXPECT_FALSE(Access::stopped(*node));
+        }
+        EXPECT_NO_THROW(rinbo_config::MotionSession(rinbo_config::Stage::Tripod, path));
+    }
+}
+
+TEST_F(StandingMultiLegTest, IncompleteStopDoesNotApproveTripod) {
+    mask(4);
+    rinbo_standing_lifecycle::install_signal_handlers();
+    {
+        rinbo_config::MotionSession session(rinbo_config::Stage::Standing, path);
+        auto node = std::make_shared<StandingController>(session);
+        auto timer = node->create_wall_timer(std::chrono::milliseconds(1), [] { std::raise(SIGINT); });
+        EXPECT_EQ(spin_standing_until_stop(node), 1);
+        EXPECT_NE(Access::reason(*node).find("interrupted before completion"), std::string::npos);
+    }
+    EXPECT_THROW(rinbo_config::MotionSession(rinbo_config::Stage::Tripod, path), std::exception);
+}
+
+TEST_F(StandingMultiLegTest, HandoffFailureCannotHideFirstFaultOrPreserveReceipt) {
+    mask(4);
+    rinbo_standing_lifecycle::install_signal_handlers();
+    {
+        rinbo_config::MotionSession session(rinbo_config::Stage::Standing, path);
+        auto node = std::make_shared<StandingController>(session);
+        Access::initialize(*node);
+        for (double t : {10.0, 15.1, 15.2, 15.6, 16.0})
+            Access::tick(*node, t, 4, t > 10.0);
+        ASSERT_TRUE(Access::complete(*node));
+        node->fail_closed("first actual feedback fault");
+        Access::fail_publication(*node);
+        rinbo_standing_lifecycle::stop_requested = 1;
+        EXPECT_THROW(spin_standing_until_stop(node), std::exception);
+        EXPECT_EQ(Access::reason(*node), "first actual feedback fault");
+    }
+    EXPECT_THROW(rinbo_config::MotionSession(rinbo_config::Stage::Tripod, path), std::exception);
+}
 } // namespace
 
 TEST_F(StandingMultiLegTest, RelaxedRotateDeadlineAllowsLateArrivalButStillRequiresTarget) {

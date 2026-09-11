@@ -1,0 +1,63 @@
+{
+  "version": "standing-handoff-v3-20260911",
+  "service_restarted": false,
+  "processes_signalled": [],
+  "source_sha256": {
+    "src/rinbo_fsm/src/motor_arbiter_handshake.hpp": "8816ff5326065785b76c54abc748a8dd445c9b7228af8ccd8693c5a7a9cd7537",
+    "src/rinbo_fsm/src/rinbo_standing.cpp": "04cbb765fae64716f6a32a8deaf971ef056d3a2e43761b60e134e0147232cd36",
+    "src/rinbo_fsm/src/safety_recording.hpp": "4db33394f241b96c6e089bdf871c4a960ea7d394e0256609e817bb99625f1fa5",
+    "src/rinbo_fsm/src/rinbo_cali.cpp": "694f726483c881beb2ee25456d259b5ccf35c8ec231dd26ebc71e24334e4b7d3",
+    "src/rinbo_fsm/src/robot_config.cpp": "656ffd994ce044e2d284e73815982a15ebf72d5a2eb467356a8526b3754869bc",
+    "src/rinbo_fsm/src/control_velocity.hpp": "13118fea1df02af445283f4a54e8a46b2fef3f84e7cfc2cfd14c542d93ba4865",
+    "src/rinbo_fsm/src/tripod_reference.hpp": "b9f73e2e2058f40ef6ab713c837c48871ad7e56a704c989faa7dd61772e2da66",
+    "src/rinbo_fsm/src/manual_motion.hpp": "f4b7852c7ccb12d5677d04b6753a3220cd1f3d3a48ad2ba86d0c8c6f1b61af2c",
+    "src/rinbo_fsm/src/rinbo_sin_sweep.cpp": "d98396fed265d745e1925aa47c69576ecbf24e03c7ae112da4b24108ec5cd0f3",
+    "src/rinbo_fsm/src/rinbo_manual.cpp": "17180912d1ec1837c400bcfd87ef2ab9316347d9b586afd2553858f2cbeec400",
+    "src/rinbo_fsm/src/motor_tracking.hpp": "f3d273c99486bdc110c2a14012fda3c4bbe52342ea6e0b16f50647105cb8343f",
+    "src/rinbo_fsm/src/robot_config.hpp": "acf0a6417df7865336811e7b0b87a534cc2ef57c64d817614a33bb460d58305e",
+    "src/rinbo_fsm/src/bridge_input_discovery.hpp": "59303c53954f3929edd8d4839c141072926f86730b055d4f05abef2f6a5a9c57",
+    "src/rinbo_fsm/src/rinbo_power_guard.hpp": "a5eb7f531c7053d573faf9e3b2a9f5d667b2ab36ff8aa856c585c10c4b39dfa0",
+    "src/rinbo_fsm/src/tripod_power_policy.hpp": "9ff45e997bf47981606d5a06afe39d2583176830f3b740b30a860114fd345f85",
+    "src/rinbo_fsm/src/rinbo_tripod.cpp": "135212da7a80cf26444c9cba1ea5659da9f5f905659f344e0a4fee0f7eb9ae4d",
+    "src/rinbo_fsm/src/ros_input_guard.hpp": "b741405fdabad32dd0a3deccdae4a1d6dafeaebb55aea284a235b095dd5c235e",
+    "src/rinbo_fsm/src/latest_state_qos.hpp": "40366bb9d4d0d37a80f1f06f99b1c2840da43e46b7c4759caea9c32d1f78879a",
+    "src/rinbo_fsm/src/disabled_legs.hpp": "378c37d98af8b44e9d83364e09fb74b97ea778b9b5e7cd6a7bae304baaa75cc0",
+    "src/rinbo_fsm/src/rinbo_legs.cpp": "bdd0a5388edc2c3a09b40ee807f0c4110e417bccf78a63d5e77a822b484f7696",
+    "src/rinbo_fsm/src/safety_invariants.hpp": "2479547abdbc91603de8c88933bb5ae122b9ff1167e44caad26c3e72b89267bc",
+    "src/rinbo_fsm/src/motion_effort.hpp": "60f6ff4ca13c38069f17e08f5aa053a2a3ab69538711df53131057bcfa858612",
+    "src/rinbo_ros_bridge/src/power_operation_protocol.hpp": "5e68fb853484001a73cf3ca1c6a0bad98edfe96bf9559db91043219af9043068",
+    "src/rinbo_ros_bridge/src/.DS_Store": "2a37860b664e4ca9cb561ec30dc8a3c3443167b3f678741fbdb9b0c9ca4e8c11",
+    "src/rinbo_ros_bridge/src/motor_output_limits.hpp": "94227920138618aa9f2e527235827b1eca51c90f443c20f8af85c0b83ff99961",
+    "src/rinbo_ros_bridge/src/rinbo_ros_bridge.cpp": "bdcbfd33f14d48c0631c80f98c473bf25afd78e16a2a77da98a79ec217186bc4",
+    "src/rinbo_ros_bridge/src/CMakeLists.txt": "1109bb04e338f36fe8abd349480eb75e2f4f77a852dc768a1071f3fa16c17d77",
+    "src/rinbo_ros_bridge/src/power_command_epoch_guard.hpp": "eaa2bd7c4fd7dca437cfbc080e9d30cfcc59cd46d9989342b2c03ddab29107fb"
+  },
+  "files": [
+    {
+      "path": "/home/jetson/rinbo_ros_ws/build/rinbo_fsm/rinbo_cali",
+      "before_sha256": "03a254c67235a79fdf8e709e96ae7610afd73a75f2e0e469e1fcdf6c4fa9a5c3",
+      "sha256": "22bc7ee7fd37fe05b497448816ff85d41a27de678ac01042178fd3a943d42c00"
+    },
+    {
+      "path": "/home/jetson/rinbo_ros_ws/build/rinbo_fsm/rinbo_standing",
+      "before_sha256": "6884f1dbcdc439c501ef7f37021a00b5474dcc2f53c9801e9ba7e2b02f287f00",
+      "sha256": "79e8935319d7cb7b490eda90ba792f051cbd4e8420f80247f8e53cdc775e33f1"
+    },
+    {
+      "path": "/home/jetson/rinbo_ros_ws/build/rinbo_fsm/rinbo_tripod",
+      "before_sha256": "eb4bd12ca634e22e711253a00a8d62aad2c1e7813138636558304b990ac0d5a6",
+      "sha256": "253ec2da29e7c9a87bbedb7dff8d14e620cbf0c8c5a94ceec8852b89d4489354"
+    },
+    {
+      "path": "/home/jetson/rinbo_ros_ws/build/rinbo_fsm/rinbo_manual",
+      "before_sha256": "03dfa8cd52c0f249aa9021137ebf29a6fd724934a3dcb0def80bee301a2bfdb5",
+      "sha256": "aa11547f69283a3e7cce04e24835ee436c3683cf9938d1a96886cfe7fc1f081a"
+    },
+    {
+      "path": "/home/jetson/rinbo_ros_ws/build/rinbo_ros_bridge/rinbo_ros_bridge",
+      "before_sha256": "330b9557c4000e9dcaeb198be22723143a8b9a7623c59cc34eae55df99804070",
+      "sha256": "44b7e8a402c10aefef11c01b0d8195871b55a0e537a2e5ee6251deb4b38b15ff"
+    }
+  ],
+  "backup": "/home/jetson/.local/state/rinbo-deploy-backups/20260911-173238-standing-handoff"
+}

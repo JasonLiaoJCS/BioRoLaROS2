@@ -1236,14 +1236,30 @@ int main(int argc, char **argv) {
 
     int exit_code = 0;
     try {
+    // The free spin_some(node) creates an executor on every call. Retain one
+    // executor for the 1 kHz loop, without changing callback order or watchdogs.
+    rclcpp::executors::SingleThreadedExecutor executor;
+    executor.add_node(node);
+    auto previous_loop_start = std::chrono::steady_clock::now();
     int loop_counter = 0;
     while (rclcpp::ok() && bridge_shutdown_requested == 0) {
         if (debug_mode) RCLCPP_INFO(rclcpp::get_logger("rinbo_ros2_bridge"), "Loop Count: %d", loop_counter);
 
-        rclcpp::spin_some(node);
+        const auto loop_start = std::chrono::steady_clock::now();
+        executor.spin_some();
+        const auto ros_done = std::chrono::steady_clock::now();
         core::spinOnce();
 
         const auto loop_time = std::chrono::steady_clock::now();
+        const double gap_ms = std::chrono::duration<double, std::milli>(loop_start - previous_loop_start).count();
+        const double ros_ms = std::chrono::duration<double, std::milli>(ros_done - loop_start).count();
+        const double core_ms = std::chrono::duration<double, std::milli>(loop_time - ros_done).count();
+        previous_loop_start = loop_start;
+        // Diagnostic threshold only: it never changes acceptance or stopping.
+        if (gap_ms > 50.0 || ros_ms + core_ms > 50.0)
+            RCLCPP_WARN_THROTTLE(node->get_logger(), *node->get_clock(), 1000,
+                "BRIDGE LOOP DELAY: interval_ms=%.3f ros_callbacks_ms=%.3f core_dispatch_ms=%.3f",
+                gap_ms, ros_ms, core_ms);
         {
             std::lock_guard<std::mutex> lock(mutex_grpc_motor_cmd);
             if (!motor_safety_latched && ros_motor_cmd_active &&

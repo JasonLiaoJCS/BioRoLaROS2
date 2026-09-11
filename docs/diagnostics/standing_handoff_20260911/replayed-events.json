@@ -1,0 +1,44 @@
+[
+  {
+    "sequence": 1,
+    "epoch": "efbb50a35d384f8ebf1d7305a351253e",
+    "kind": "GUI",
+    "line": "{\"schema_version\": 1, \"request_id\": \"3396238271af4fec990fcb3335dc2385\", \"operation\": \"off\", \"status\": \"ack_timeout\", \"exit_code\": 30, \"command_sent\": true, \"readiness\": \"backend_unavailable\", \"epoch\": null, \"generation\": null, \"state_source\": \"/rinbo_ros2_bridge\", \"reason\": \"ACK timeout (3.0s): stage=off; last_guard_violation=None; relay state UNKNOWN\", \"recovery\": \"verify connection/readiness; for ownership/fault require verified off; do not automatically retry power\", \"acknowledgement\": null, \"last_verified_state\": null, \"bridge_rejection\": {\"request_id\": null, \"publisher_gid\": null, \"sequence\": null, \"reason\": null}, \"leg_configuration\": null}"
+  },
+  {
+    "sequence": 4,
+    "epoch": "efbb50a35d384f8ebf1d7305a351253e",
+    "kind": "GUI",
+    "line": "RSLIP_ACTION_STATUS={\"kind\": \"GUI\", \"protocol\": 1, \"request_id\": \"3396238271af4fec990fcb3335dc2385\", \"action\": \"Stop\", \"operation_id\": \"3396238271af4fec990fcb3335dc2385\", \"status\": \"failed\", \"reason\": \"ACK timeout (3.0s): stage=off; last_guard_violation=None; relay state UNKNOWN\", \"exit_code\": 30, \"controller_epoch\": \"efbb50a35d384f8ebf1d7305a351253e\", \"native_exit_code\": 30, \"data\": {\"schema_version\": 1, \"request_id\": \"3396238271af4fec990fcb3335dc2385\", \"operation\": \"off\", \"status\": \"ack_timeout\", \"exit_code\": 30, \"command_sent\": true, \"readiness\": \"backend_unavailable\", \"epoch\": null, \"generation\": null, \"state_source\": \"/rinbo_ros2_bridge\", \"reason\": \"ACK timeout (3.0s): stage=off; last_guard_violation=None; relay state UNKNOWN\", \"recovery\": \"verify connection/readiness; for ownership/fault require verified off; do not automatically retry power\", \"acknowledgement\": null, \"last_verified_state\": null, \"bridge_rejection\": {\"request_id\": null, \"publisher_gid\": null, \"sequence\": null, \"reason\": null}, \"leg_configuration\": null}}"
+  },
+  {
+    "sequence": 78,
+    "epoch": "efbb50a35d384f8ebf1d7305a351253e",
+    "kind": "GUI",
+    "line": "{\"schema_version\": 1, \"request_id\": \"83e01a1cfba548f593c0517ece8ac127\", \"operation\": \"off\", \"status\": \"ack_timeout\", \"exit_code\": 30, \"command_sent\": true, \"readiness\": \"backend_unavailable\", \"epoch\": null, \"generation\": null, \"state_source\": \"/rinbo_ros2_bridge\", \"reason\": \"ACK timeout (3.0s): stage=off; last_guard_violation=None; relay state UNKNOWN\", \"recovery\": \"verify connection/readiness; for ownership/fault require verified off; do not automatically retry power\", \"acknowledgement\": null, \"last_verified_state\": null, \"bridge_rejection\": {\"request_id\": null, \"publisher_gid\": null, \"sequence\": null, \"reason\": null}, \"leg_configuration\": null}"
+  },
+  {
+    "sequence": 81,
+    "epoch": "efbb50a35d384f8ebf1d7305a351253e",
+    "kind": "GUI",
+    "line": "RSLIP_ACTION_STATUS={\"kind\": \"GUI\", \"protocol\": 1, \"request_id\": \"83e01a1cfba548f593c0517ece8ac127\", \"action\": \"Stop\", \"operation_id\": \"83e01a1cfba548f593c0517ece8ac127\", \"status\": \"failed\", \"reason\": \"ACK timeout (3.0s): stage=off; last_guard_violation=None; relay state UNKNOWN\", \"exit_code\": 30, \"controller_epoch\": \"efbb50a35d384f8ebf1d7305a351253e\", \"native_exit_code\": 30, \"data\": {\"schema_version\": 1, \"request_id\": \"83e01a1cfba548f593c0517ece8ac127\", \"operation\": \"off\", \"status\": \"ack_timeout\", \"exit_code\": 30, \"command_sent\": true, \"readiness\": \"backend_unavailable\", \"epoch\": null, \"generation\": null, \"state_source\": \"/rinbo_ros2_bridge\", \"reason\": \"ACK timeout (3.0s): stage=off; last_guard_violation=None; relay state UNKNOWN\", \"recovery\": \"verify connection/readiness; for ownership/fault require verified off; do not automatically retry power\", \"acknowledgement\": null, \"last_verified_state\": null, \"bridge_rejection\": {\"request_id\": null, \"publisher_gid\": null, \"sequence\": null, \"reason\": null}, \"leg_configuration\": null}}"
+  },
+  {
+    "sequence": 83,
+    "epoch": "efbb50a35d384f8ebf1d7305a351253e",
+    "kind": "GUI",
+    "line": "{\"schema_version\": 1, \"request_id\": \"e2905b64119143ad890c9c332298ac97\", \"operation\": \"off\", \"status\": \"ack_timeout\", \"exit_code\": 30, \"command_sent\": true, \"readiness\": \"backend_unavailable\", \"epoch\": null, \"generation\": null, \"state_source\": \"/rinbo_ros2_bridge\", \"reason\": \"ACK timeout (3.0s): stage=off; last_guard_violation=None; relay state UNKNOWN\", \"recovery\": \"verify connection/readiness; for ownership/fault require verified off; do not automatically retry power\", \"acknowledgement\": null, \"last_verified_state\": null, \"bridge_rejection\": {\"request_id\": null, \"publisher_gid\": null, \"sequence\": null, \"reason\": null}, \"leg_configuration\": null}"
+  },
+  {
+    "sequence": 86,
+    "epoch": "efbb50a35d384f8ebf1d7305a351253e",
+    "kind": "GUI",
+    "line": "RSLIP_ACTION_STATUS={\"kind\": \"GUI\", \"protocol\": 1, \"request_id\": \"e2905b64119143ad890c9c332298ac97\", \"action\": \"Stop\", \"operation_id\": \"e2905b64119143ad890c9c332298ac97\", \"status\": \"failed\", \"reason\": \"ACK timeout (3.0s): stage=off; last_guard_violation=None; relay state UNKNOWN\", \"exit_code\": 30, \"controller_epoch\": \"efbb50a35d384f8ebf1d7305a351253e\", \"native_exit_code\": 30, \"data\": {\"schema_version\": 1, \"request_id\": \"e2905b64119143ad890c9c332298ac97\", \"operation\": \"off\", \"status\": \"ack_timeout\", \"exit_code\": 30, \"command_sent\": true, \"readiness\": \"backend_unavailable\", \"epoch\": null, \"generation\": null, \"state_source\": \"/rinbo_ros2_bridge\", \"reason\": \"ACK timeout (3.0s): stage=off; last_guard_violation=None; relay state UNKNOWN\", \"recovery\": \"verify connection/readiness; for ownership/fault require verified off; do not automatically retry power\", \"acknowledgement\": null, \"last_verified_state\": null, \"bridge_rejection\": {\"request_id\": null, \"publisher_gid\": null, \"sequence\": null, \"reason\": null}, \"leg_configuration\": null}}"
+  },
+  {
+    "sequence": 88,
+    "epoch": "efbb50a35d384f8ebf1d7305a351253e",
+    "kind": "GUI",
+    "line": "{\"schema_version\": 1, \"request_id\": \"880d2dd81fd54365ae35bf6950d11a89\", \"operation\": \"off\", \"status\": \"ack_timeout\", \"exit_code\": 30, \"command_sent\": true, \"readiness\": \"backend_unavailable\", \"epoch\": null, \"generation\": null, \"state_source\": \"/rinbo_ros2_bridge\", \"reason\": \"ACK timeout (3.0s): stage=off; last_guard_violation=None; relay state UNKNOWN\", \"recovery\": \"verify connection/readiness; for ownership/fault require verified off; do not automatically retry power\", \"acknowledgement\": null, \"last_verified_state\": null, \"bridge_rejection\": {\"request_id\": null, \"publisher_gid\": null, \"sequence\": null, \"reason\": null}, \"leg_configuration\": null}"
+  }
+]

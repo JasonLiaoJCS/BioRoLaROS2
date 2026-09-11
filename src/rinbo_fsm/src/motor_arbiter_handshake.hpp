@@ -348,6 +348,10 @@ public:
 
     bool received() const { return last_observed_at_.has_value(); }
 
+    double age_seconds(const TimePoint& now) const {
+        return last_observed_at_ ? std::chrono::duration<double>(now - *last_observed_at_).count() : -1.0;
+    }
+
     bool fresh(const TimePoint& now, double stale_seconds) const {
         if (!last_observed_at_ || now < *last_observed_at_) return false;
         return std::chrono::duration<double>(now - *last_observed_at_).count() <=
@@ -498,6 +502,12 @@ public:
                 bool faulted_now = false;
                 {
                     std::lock_guard<std::mutex> lock(mutex_);
+                    if (heartbeat_state_.received())
+                        heartbeat_max_gap_seconds_ = std::max(heartbeat_max_gap_seconds_, heartbeat_state_.age_seconds(observed_at));
+                    heartbeat_validation_seconds_ = std::chrono::duration<double>(
+                        std::chrono::steady_clock::now() - observed_at).count();
+                    heartbeat_max_validation_seconds_ = std::max(heartbeat_max_validation_seconds_, heartbeat_validation_seconds_);
+                    ++heartbeat_count_;
                     heartbeat_state_.observe(observed_at);
                     command_bridge_valid_ = command_valid;
                     command_bridge_issue_ = command_valid ? std::string() : command_issue;
@@ -624,7 +634,13 @@ public:
                 : command_bridge_issue_;
         }
         if (state_.armed() && !heartbeat_is_fresh_locked(now)) {
-            return "motor arbiter heartbeat became stale after arming";
+            return "motor arbiter heartbeat became stale after arming; age_s=" +
+                std::to_string(heartbeat_state_.age_seconds(now)) +
+                " limit_s=" + std::to_string(heartbeat_stale_seconds_) +
+                " trusted_count=" + std::to_string(heartbeat_count_) +
+                " max_gap_s=" + std::to_string(heartbeat_max_gap_seconds_) +
+                " graph_validation_s=" + std::to_string(heartbeat_validation_seconds_) +
+                " max_graph_validation_s=" + std::to_string(heartbeat_max_validation_seconds_);
         }
         if (state_.active_ack_requested() && !state_.active_output_confirmed()) {
             const double age =
@@ -831,6 +847,10 @@ private:
     std::chrono::steady_clock::time_point rearm_started_at_;
     std::chrono::steady_clock::time_point active_ack_started_at_;
     MotorArbiterHeartbeatState heartbeat_state_;
+    uint64_t heartbeat_count_ = 0;
+    double heartbeat_max_gap_seconds_ = 0.0;
+    double heartbeat_validation_seconds_ = 0.0;
+    double heartbeat_max_validation_seconds_ = 0.0;
     bool command_bridge_valid_ = false;
     std::string command_bridge_issue_;
     std::string last_source_issue_;

@@ -1,0 +1,12 @@
+{
+  "version": "panel-local-v5-20260911",
+  "modules": {
+    "rinbo_control.local_panel": "/home/jetson/rinbo_ros_ws/install/rinbo_control/lib/python3.10/site-packages/rinbo_control/local_panel.py",
+    "rinbo_control.panel_native": "/home/jetson/rinbo_ros_ws/install/rinbo_control/lib/python3.10/site-packages/rinbo_control/panel_native.py",
+    "rinbo_control.panel_protocol": "/home/jetson/rinbo_ros_ws/install/rinbo_control/lib/python3.10/site-packages/rinbo_control/panel_protocol.py",
+    "rinbo_control.panel_server": "/home/jetson/rinbo_ros_ws/install/rinbo_control/lib/python3.10/site-packages/rinbo_control/panel_server.py",
+    "rinbo_control.console": "/home/jetson/rinbo_ros_ws/install/rinbo_control/lib/python3.10/site-packages/rinbo_control/console.py",
+    "rinbo_control.presentation": "/home/jetson/rinbo_ros_ws/install/rinbo_control/lib/python3.10/site-packages/rinbo_control/presentation.py",
+    "rinbo_control.demo": "/home/jetson/rinbo_ros_ws/install/rinbo_control/lib/python3.10/site-packages/rinbo_control/demo.py"
+  }
+}

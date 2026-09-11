@@ -1,0 +1,31 @@
+Internal ctest changing into directory: /tmp/rinbo-fsm-recorder-v2-build
+Test project /tmp/rinbo-fsm-recorder-v2-build
+      Start  1: test_motor_recorder_compat
+ 1/11 Test  #1: test_motor_recorder_compat .......   Passed    3.43 sec
+      Start  2: test_motor_arbiter_handshake
+ 2/11 Test  #2: test_motor_arbiter_handshake .....   Passed    0.44 sec
+      Start  3: test_latest_state_safety
+ 3/11 Test  #3: test_latest_state_safety .........   Passed    4.58 sec
+      Start  4: test_rinbo_sin_sweep_retired
+ 4/11 Test  #4: test_rinbo_sin_sweep_retired .....   Passed    0.03 sec
+      Start  5: test_robot_config
+ 5/11 Test  #5: test_robot_config ................   Passed    2.52 sec
+      Start  6: test_cali_multileg
+ 6/11 Test  #6: test_cali_multileg ...............   Passed    3.25 sec
+      Start  7: test_tripod_multileg
+ 7/11 Test  #7: test_tripod_multileg .............   Passed    6.47 sec
+      Start  8: test_manual_motion
+ 8/11 Test  #8: test_manual_motion ...............   Passed    0.20 sec
+      Start  9: test_manual_controller
+ 9/11 Test  #9: test_manual_controller ...........   Passed   16.49 sec
+      Start 10: test_control_velocity
+10/11 Test #10: test_control_velocity ............   Passed    0.19 sec
+      Start 11: test_motion_effort
+11/11 Test #11: test_motion_effort ...............   Passed    0.21 sec
+
+100% tests passed, 0 tests failed out of 11
+
+Label Time Summary:
+gtest    =  37.80 sec*proc (10 tests)
+
+Total Test time (real) =  37.86 sec

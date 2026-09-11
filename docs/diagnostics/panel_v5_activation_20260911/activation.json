@@ -1,0 +1,21 @@
+{
+  "activated_at": "2026-09-11T17:37:11.317466",
+  "controller_version": "panel-local-v5-20260911",
+  "controller_epoch": "0fca95f503b4416e87c897852d26bbf0",
+  "pid": 490024,
+  "service_state": "active",
+  "runtime_restarted": true,
+  "activation": "loaded_and_readonly_verified",
+  "emergency_latched": false,
+  "stop_blocked": false,
+  "active_operation": null,
+  "backend_readiness": "backend_unavailable",
+  "hardware_test_performed": false,
+  "power_or_motion_requested": false,
+  "monitor_reconnect_checks": 2,
+  "recorder_pid": 53632,
+  "mirror_pid": 53631,
+  "recorder_mirror_and_open_csv_unchanged": true,
+  "important_parameter_differences": 0,
+  "evidence": "/home/jetson/rinbo_ros_ws/docs/diagnostics/panel_v5_activation_20260911"
+}
