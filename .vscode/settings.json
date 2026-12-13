@@ -1,3 +1,29 @@
 {
-    "cmake.sourceDirectory": "/home/jetson/rinbo_ros_ws/src/rinbo_data_recorder"
+    "cmake.sourceDirectory": "/home/jetson/rinbo_ros_ws/src/rinbo_data_recorder",
+    "python.autoComplete.extraPaths": [
+        "/home/jetson/rinbo_ros_ws/install/rinbo_control/lib/python3.10/site-packages",
+        "/home/jetson/rinbo_ros_ws/build/rinbo_monitor",
+        "/home/jetson/rinbo_ros_ws/install/rinbo_monitor/lib/python3.10/site-packages",
+        "/home/jetson/rinbo_ros_ws/install/redrhex_lowlevel_bridge/lib/python3.10/site-packages",
+        "/home/jetson/rinbo_ros_ws/install/rinbo_msgs/local/lib/python3.10/dist-packages",
+        "/home/jetson/rinbo_ros_ws/install/redrhex_rl_controller/lib/python3.10/site-packages",
+        "/home/jetson/rinbo_ros_ws/install/redrhex_msgs/local/lib/python3.10/dist-packages",
+        "/opt/ros/humble/lib/python3.10/site-packages",
+        "/opt/ros/humble/local/lib/python3.10/dist-packages",
+        "/usr/local/lib/python3.10/site-packages/",
+        ""
+    ],
+    "python.analysis.extraPaths": [
+        "/home/jetson/rinbo_ros_ws/install/rinbo_control/lib/python3.10/site-packages",
+        "/home/jetson/rinbo_ros_ws/build/rinbo_monitor",
+        "/home/jetson/rinbo_ros_ws/install/rinbo_monitor/lib/python3.10/site-packages",
+        "/home/jetson/rinbo_ros_ws/install/redrhex_lowlevel_bridge/lib/python3.10/site-packages",
+        "/home/jetson/rinbo_ros_ws/install/rinbo_msgs/local/lib/python3.10/dist-packages",
+        "/home/jetson/rinbo_ros_ws/install/redrhex_rl_controller/lib/python3.10/site-packages",
+        "/home/jetson/rinbo_ros_ws/install/redrhex_msgs/local/lib/python3.10/dist-packages",
+        "/opt/ros/humble/lib/python3.10/site-packages",
+        "/opt/ros/humble/local/lib/python3.10/dist-packages",
+        "/usr/local/lib/python3.10/site-packages/",
+        ""
+    ]
 }
