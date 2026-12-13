@@ -11,9 +11,9 @@ namespace rinbo_fsm {
 // ROS publisher/header authentication remains the caller's responsibility.
 struct TripodPowerPolicyConfig {
     bool enabled = true;
-    bool stop_on_voltage_sag = true;
-    bool stop_on_over_voltage = true;
-    bool stop_on_current_limit = true;
+    bool stop_on_voltage_sag = false;
+    bool stop_on_over_voltage = false;
+    bool stop_on_current_limit = false;
     bool stop_on_bus_current_limit = false;
     bool require_power_relay = true;
     bool stop_on_power_stale = true;
@@ -95,7 +95,6 @@ public:
             return "power relay is off";
         }
         if (!valid_) return "invalid NaN/Inf in /power/state";
-        if (max_leg_current_ > 10.0) return "hard leg current exceeds 10A";
         if (config_.stop_on_voltage_sag &&
             undervoltage_count_ >= config_.voltage_trip_samples) {
             std::ostringstream reason;

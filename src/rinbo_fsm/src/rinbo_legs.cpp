@@ -7,7 +7,7 @@
 int main(int argc, char** argv) {
     try {
         if (argc < 2) throw std::runtime_error(
-            "Usage: rinbo_legs status [--json] | set LEG... | disable LEG... | enable LEG... | enable-all | tripod-position-policy warn|stop [--dry-run] | tune-tripod [--dry-run] KEY=VALUE... | tune-limits calibration|standing|tripod [--dry-run] KEY=VALUE... | tune-motion KP KD K_FF FRICTION_PWM FADE_COUNTS_S");
+            "Usage: rinbo_legs status [--json] | set LEG... | disable LEG... | enable LEG... | enable-all | tripod-position-policy warn|stop [--dry-run] | tune-tripod [--dry-run] KEY=VALUE... | tune-limits calibration|standing|tripod [--dry-run] KEY=VALUE... | heartbeat-timeout SECONDS [--dry-run] | tune-motion KP KD K_FF FRICTION_PWM FADE_COUNTS_S");
         const std::string operation = argv[1];
         if (operation == "assert-idle") {
             if (argc != 2) throw std::runtime_error("Usage: rinbo_legs assert-idle");
@@ -31,6 +31,18 @@ int main(int argc, char** argv) {
                 throw std::runtime_error("Usage: rinbo_legs tripod-position-policy warn|stop [--dry-run]");
             std::cout << rinbo_config::set_tripod_position_policy(
                 rinbo_config::kConfigPath, std::string(argv[2]) == "stop", argc == 4) << '\n';
+            return 0;
+        }
+
+        if (operation == "heartbeat-timeout") {
+            if (argc < 3 || argc > 4 || (argc == 4 && std::string(argv[3]) != "--dry-run"))
+                throw std::runtime_error("Usage: rinbo_legs heartbeat-timeout SECONDS [--dry-run]");
+            size_t used = 0;
+            const std::string value = argv[2];
+            const double seconds = std::stod(value, &used);
+            if (used != value.size()) throw std::runtime_error("Invalid heartbeat timeout");
+            std::cout << rinbo_config::set_motor_arbiter_heartbeat_timeout(
+                rinbo_config::kConfigPath, seconds, argc == 4) << '\n';
             return 0;
         }
 

@@ -1,12 +1,26 @@
 #!/usr/bin/env bash
 set -eo pipefail
-RINBO_WORKSPACE="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-if [[ ! -f /opt/ros/humble/setup.bash || ! -f "$RINBO_WORKSPACE/install/setup.bash" ]]; then
-  echo '尚未建立 ROS 工作區。請先安裝 ROS 2 Humble 並編譯此工作區。' >&2
-  exit 1
+launcher=$(realpath -e -- "${BASH_SOURCE[0]}")
+workspace=${launcher%/*}
+
+if [[ ${1:-} == tools ]]; then
+  shift
+  export ROS_DOMAIN_ID="${ROS_DOMAIN_ID:-99}"
+  export PYTHONPATH="$workspace/src/rinbo_control${PYTHONPATH:+:$PYTHONPATH}"
+  exec /usr/bin/python3 -m rinbo_control.operator_tools "$@"
 fi
-source /opt/ros/humble/setup.bash
-source "$RINBO_WORKSPACE/install/setup.bash"
+
+# argparse handles combinations and errors. Help and rehearsal only use source files.
+offline=false
+for arg in "$@"; do
+  case "$arg" in
+    -h|--help|--demo|recent) offline=true; break ;;
+  esac
+done
+
+if [[ $offline == false ]]; then
+  source "$workspace/tools/robot_ros_env.bash" "$workspace"
+fi
 export ROS_DOMAIN_ID="${ROS_DOMAIN_ID:-99}"
-export PYTHONPATH="$RINBO_WORKSPACE/src/rinbo_control${PYTHONPATH:+:$PYTHONPATH}"
+export PYTHONPATH="$workspace/src/rinbo_control${PYTHONPATH:+:$PYTHONPATH}"
 exec /usr/bin/python3 -m rinbo_control.console "$@"

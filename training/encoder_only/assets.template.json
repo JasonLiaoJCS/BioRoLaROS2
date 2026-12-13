@@ -1,0 +1,23 @@
+{
+  "calibration": null,
+  "native_effective": null,
+  "site_snapshot": null,
+  "usd_path": null,
+  "usd_sha256": null,
+  "identification_evidence": null,
+  "main_velocity_scale_rad_s": null,
+  "abad_center_rad": null,
+  "abad_scale_rad": null,
+  "pwm_to_torque_nm": null,
+  "pwm_to_current_a": null,
+  "abad_stiffness_nm_rad": null,
+  "abad_damping_nm_s_rad": null,
+  "abad_torque_limit_nm": null,
+  "encoder_noise_std_counts": null,
+  "sensor_delay_steps": null,
+  "bus_voltage_v": null,
+  "disabled_servo_behavior": null,
+  "standing_main_rad": null,
+  "standing_abad_rad": null,
+  "feedback_hz": null
+}

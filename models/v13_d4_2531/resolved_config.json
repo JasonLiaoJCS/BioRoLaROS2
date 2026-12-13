@@ -1,0 +1,1848 @@
+{
+  "agent": {
+    "algorithm": {
+      "class_name": "PPO",
+      "clip_param": 0.2,
+      "desired_kl": 0.008,
+      "entropy_coef": 0.001,
+      "gamma": 0.99,
+      "lam": 0.95,
+      "learning_rate": 0.0002,
+      "max_grad_norm": 1.0,
+      "normalize_advantage_per_mini_batch": false,
+      "num_learning_epochs": 5,
+      "num_mini_batches": 4,
+      "rnd_cfg": null,
+      "schedule": "adaptive",
+      "symmetry_cfg": null,
+      "use_clipped_value_loss": true,
+      "value_loss_coef": 1.0
+    },
+    "class_name": "OnPolicyRunner",
+    "clip_actions": 1.0,
+    "device": "cuda:0",
+    "empirical_normalization": null,
+    "experiment_name": "redrhex_spring_run_v2_teacher",
+    "load_checkpoint": "model_.*.pt",
+    "load_run": ".*",
+    "logger": "tensorboard",
+    "max_iterations": 3000,
+    "neptune_project": "isaaclab",
+    "num_steps_per_env": 32,
+    "obs_groups": {
+      "critic": [
+        "teacher"
+      ],
+      "policy": [
+        "policy",
+        "history"
+      ]
+    },
+    "policy": {
+      "activation": "elu",
+      "actor_hidden_dims": [
+        256,
+        128,
+        128
+      ],
+      "actor_obs_normalization": true,
+      "class_name": "ActorCritic",
+      "critic_hidden_dims": [
+        256,
+        128,
+        128
+      ],
+      "critic_obs_normalization": true,
+      "init_noise_std": 0.12,
+      "noise_std_type": "scalar",
+      "state_dependent_std": false
+    },
+    "resume": false,
+    "run_name": "spring_run_v2_teacher",
+    "save_interval": 50,
+    "seed": 42,
+    "wandb_project": "isaaclab"
+  },
+  "control": {
+    "alpha": 1.0,
+    "energy_weight": 1.0,
+    "independent": 0.0
+  },
+  "cost_config": {
+    "contact_threshold_n": 2.0,
+    "failure_event": 10.0,
+    "gamma": 0.99,
+    "horizon_steps": 1200,
+    "power_ref_w": 150.0,
+    "rate_cap": 50.0,
+    "target_m_s": 0.5,
+    "task_weight": 8.0,
+    "unknown_threshold_n": 0.05
+  },
+  "env": {
+    "abad_joint_names": [
+      "Revolute_14",
+      "Revolute_6",
+      "Revolute_11",
+      "Revolute_17",
+      "Revolute_22",
+      "Revolute_21"
+    ],
+    "abad_max_offset_rad": 0.5235987755982988,
+    "abad_min_offset_rad": -0.20943951023931956,
+    "abad_pos_limit": 0.5235987755982988,
+    "abad_pos_limit_rad": 0.5235987755982988,
+    "abad_pos_scale": 0.5235987755982988,
+    "abad_torque_estimate_damping": 4.0,
+    "abad_torque_estimate_limit": 4.413,
+    "abad_torque_estimate_stiffness": 40.0,
+    "ablation_flags": {
+      "alive": true,
+      "body_contact": true,
+      "energy_per_distance": true,
+      "leg_moving": true,
+      "track_ang_vel": true,
+      "track_lin_vel": true,
+      "tripod_support": true
+    },
+    "action_noise_model": null,
+    "action_space": 6,
+    "add_noise": false,
+    "ang_vel_z_range": [
+      0.0,
+      0.0
+    ],
+    "base_gait_angular_vel": 6.283185307179586,
+    "base_gait_frequency": 1.0,
+    "body_contact_height_threshold": 0.08,
+    "body_contact_sensor": {
+      "class_type": "isaaclab.sensors.contact_sensor.contact_sensor:ContactSensor",
+      "debug_vis": false,
+      "filter_prim_paths_expr": [],
+      "force_threshold": 1.0,
+      "history_length": 3,
+      "max_contact_data_count_per_prim": 4,
+      "prim_path": "{ENV_REGEX_NS}/Robot/test_7/(base_link|top_bottom_connector_[1-7]|motor_holder_[1-7]|left_feet_connect_[1-7])",
+      "track_air_time": true,
+      "track_contact_points": false,
+      "track_friction_forces": false,
+      "track_pose": false,
+      "update_period": 0.0,
+      "visualizer_cfg": {
+        "markers": {
+          "contact": {
+            "activate_contact_sensors": false,
+            "collision_props": null,
+            "copy_from_source": true,
+            "func": "isaaclab.sim.spawners.shapes.shapes:spawn_sphere",
+            "mass_props": null,
+            "physics_material": null,
+            "physics_material_path": "material",
+            "radius": 0.02,
+            "rigid_props": null,
+            "semantic_tags": null,
+            "visible": true,
+            "visual_material": {
+              "diffuse_color": [
+                1.0,
+                0.0,
+                0.0
+              ],
+              "emissive_color": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "func": "isaaclab.sim.spawners.materials.visual_materials:spawn_preview_surface",
+              "metallic": 0.0,
+              "opacity": 1.0,
+              "roughness": 0.5
+            },
+            "visual_material_path": "material"
+          },
+          "no_contact": {
+            "activate_contact_sensors": false,
+            "collision_props": null,
+            "copy_from_source": true,
+            "func": "isaaclab.sim.spawners.shapes.shapes:spawn_sphere",
+            "mass_props": null,
+            "physics_material": null,
+            "physics_material_path": "material",
+            "radius": 0.02,
+            "rigid_props": null,
+            "semantic_tags": null,
+            "visible": false,
+            "visual_material": {
+              "diffuse_color": [
+                0.0,
+                1.0,
+                0.0
+              ],
+              "emissive_color": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "func": "isaaclab.sim.spawners.materials.visual_materials:spawn_preview_surface",
+              "metallic": 0.0,
+              "opacity": 1.0,
+              "roughness": 0.5
+            },
+            "visual_material_path": "material"
+          }
+        },
+        "prim_path": "/Visuals/ContactSensor"
+      }
+    },
+    "body_contact_tilt_threshold": 1.55,
+    "body_names": [
+      "base_link"
+    ],
+    "command_resample_on_timer": false,
+    "command_resample_time": 6.0,
+    "contact_sensor": {
+      "class_type": "isaaclab.sensors.contact_sensor.contact_sensor:ContactSensor",
+      "debug_vis": false,
+      "filter_prim_paths_expr": [],
+      "force_threshold": 1.0,
+      "history_length": 3,
+      "max_contact_data_count_per_prim": 4,
+      "prim_path": "/World/envs/env_.*/Robot/.*",
+      "track_air_time": true,
+      "track_contact_points": false,
+      "track_friction_forces": false,
+      "track_pose": false,
+      "update_period": 0.0,
+      "visualizer_cfg": {
+        "markers": {
+          "contact": {
+            "activate_contact_sensors": false,
+            "collision_props": null,
+            "copy_from_source": true,
+            "func": "isaaclab.sim.spawners.shapes.shapes:spawn_sphere",
+            "mass_props": null,
+            "physics_material": null,
+            "physics_material_path": "material",
+            "radius": 0.02,
+            "rigid_props": null,
+            "semantic_tags": null,
+            "visible": true,
+            "visual_material": {
+              "diffuse_color": [
+                1.0,
+                0.0,
+                0.0
+              ],
+              "emissive_color": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "func": "isaaclab.sim.spawners.materials.visual_materials:spawn_preview_surface",
+              "metallic": 0.0,
+              "opacity": 1.0,
+              "roughness": 0.5
+            },
+            "visual_material_path": "material"
+          },
+          "no_contact": {
+            "activate_contact_sensors": false,
+            "collision_props": null,
+            "copy_from_source": true,
+            "func": "isaaclab.sim.spawners.shapes.shapes:spawn_sphere",
+            "mass_props": null,
+            "physics_material": null,
+            "physics_material_path": "material",
+            "radius": 0.02,
+            "rigid_props": null,
+            "semantic_tags": null,
+            "visible": false,
+            "visual_material": {
+              "diffuse_color": [
+                0.0,
+                1.0,
+                0.0
+              ],
+              "emissive_color": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "func": "isaaclab.sim.spawners.materials.visual_materials:spawn_preview_surface",
+              "metallic": 0.0,
+              "opacity": 1.0,
+              "roughness": 0.5
+            },
+            "visual_material_path": "material"
+          }
+        },
+        "prim_path": "/Visuals/ContactSensor"
+      }
+    },
+    "control_hz": 60,
+    "critic_privileged_observation_space": 80,
+    "curriculum_auto_progress": false,
+    "curriculum_enable": true,
+    "curriculum_stage1_steps": 800000,
+    "curriculum_stage2_steps": 1800000,
+    "curriculum_stage3_steps": 3000000,
+    "curriculum_stage4_steps": 4200000,
+    "curriculum_stage_scales": [
+      0.05
+    ],
+    "damper_damping": 0.25,
+    "damper_joint_names": [
+      "Revolute_5",
+      "Revolute_8",
+      "Revolute_13",
+      "Revolute_25",
+      "Revolute_26",
+      "Revolute_27"
+    ],
+    "damper_stiffness": 60.0,
+    "debug_vis_interval": 1,
+    "decimation": 4,
+    "diag_abad_bias_scale": 0.2,
+    "diag_abad_policy_blend": 0.7,
+    "direction_names": [
+      "\u524d",
+      "\u5de6",
+      "\u53f3",
+      "\u5de6\u524d",
+      "\u53f3\u524d",
+      "\u9006\u6642\u91dd\u65cb\u8f49",
+      "\u9806\u6642\u91dd\u65cb\u8f49"
+    ],
+    "discrete_directions": [
+      [
+        0.4,
+        0.0,
+        0.0
+      ],
+      [
+        0.0,
+        0.3,
+        0.0
+      ],
+      [
+        0.0,
+        -0.3,
+        0.0
+      ],
+      [
+        0.3,
+        0.2,
+        0.0
+      ],
+      [
+        0.3,
+        -0.2,
+        0.0
+      ],
+      [
+        0.0,
+        0.0,
+        0.8
+      ],
+      [
+        0.0,
+        0.0,
+        -0.8
+      ]
+    ],
+    "distillation_enable": false,
+    "domain_randomization_enable": false,
+    "dr_abad_actuator_strength_range": [
+      0.95,
+      1.05
+    ],
+    "dr_fault_apply_to_abad": true,
+    "dr_fault_enable": false,
+    "dr_fault_max_legs": 1,
+    "dr_fault_probability": 0.12,
+    "dr_fault_strength_range": [
+      0.15,
+      0.6
+    ],
+    "dr_friction_range": [
+      0.9,
+      1.1
+    ],
+    "dr_main_actuator_strength_range": [
+      0.95,
+      1.05
+    ],
+    "dr_mass_range": [
+      0.97,
+      1.03
+    ],
+    "dr_obs_latency_enable": false,
+    "dr_obs_latency_steps_range": [
+      0,
+      0
+    ],
+    "dr_obs_noise_bias_enable": false,
+    "dr_obs_noise_enable": false,
+    "dr_push_enable": false,
+    "dr_push_interval_s": 12.0,
+    "dr_push_max_vel_xy": 0.6,
+    "dr_push_max_vel_z": 0.0,
+    "dr_push_probability": 0.5,
+    "dr_randomize_actuator_strength": false,
+    "dr_randomize_friction": false,
+    "dr_randomize_mass": false,
+    "dr_try_physical_material_randomization": false,
+    "draw_debug_vis": false,
+    "drive_bias_vx_ref": 0.45,
+    "drive_bias_wz_ref": 1.0,
+    "enable_body_contact_sensor": true,
+    "enable_foot_contact_sensor": true,
+    "enable_ground_filtered_foot_contact_sensors": true,
+    "energy_command_threshold": 0.05,
+    "energy_distance_eps": 0.0001,
+    "energy_per_distance_max": 500.0,
+    "episode_length_s": 20.0,
+    "events": null,
+    "foot_contact_sensor": {
+      "class_type": "isaaclab.sensors.contact_sensor.contact_sensor:ContactSensor",
+      "debug_vis": false,
+      "filter_prim_paths_expr": [],
+      "force_threshold": 1.0,
+      "history_length": 3,
+      "max_contact_data_count_per_prim": 4,
+      "prim_path": "{ENV_REGEX_NS}/Robot/test_7/(left_feet_[1-3]|right_feet_[1-3])",
+      "track_air_time": true,
+      "track_contact_points": false,
+      "track_friction_forces": false,
+      "track_pose": false,
+      "update_period": 0.0,
+      "visualizer_cfg": {
+        "markers": {
+          "contact": {
+            "activate_contact_sensors": false,
+            "collision_props": null,
+            "copy_from_source": true,
+            "func": "isaaclab.sim.spawners.shapes.shapes:spawn_sphere",
+            "mass_props": null,
+            "physics_material": null,
+            "physics_material_path": "material",
+            "radius": 0.02,
+            "rigid_props": null,
+            "semantic_tags": null,
+            "visible": true,
+            "visual_material": {
+              "diffuse_color": [
+                1.0,
+                0.0,
+                0.0
+              ],
+              "emissive_color": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "func": "isaaclab.sim.spawners.materials.visual_materials:spawn_preview_surface",
+              "metallic": 0.0,
+              "opacity": 1.0,
+              "roughness": 0.5
+            },
+            "visual_material_path": "material"
+          },
+          "no_contact": {
+            "activate_contact_sensors": false,
+            "collision_props": null,
+            "copy_from_source": true,
+            "func": "isaaclab.sim.spawners.shapes.shapes:spawn_sphere",
+            "mass_props": null,
+            "physics_material": null,
+            "physics_material_path": "material",
+            "radius": 0.02,
+            "rigid_props": null,
+            "semantic_tags": null,
+            "visible": false,
+            "visual_material": {
+              "diffuse_color": [
+                0.0,
+                1.0,
+                0.0
+              ],
+              "emissive_color": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "func": "isaaclab.sim.spawners.materials.visual_materials:spawn_preview_surface",
+              "metallic": 0.0,
+              "opacity": 1.0,
+              "roughness": 0.5
+            },
+            "visual_material_path": "material"
+          }
+        },
+        "prim_path": "/Visuals/ContactSensor"
+      }
+    },
+    "forward_antiphase_sigma": 0.35,
+    "forward_drive_action_scale": 0.0,
+    "forward_duty_ema_alpha": 0.05,
+    "forward_duty_sigma": 0.08,
+    "forward_duty_target": 0.65,
+    "forward_overlap_contact_scale": 0.5,
+    "forward_overlap_contact_target": 4.0,
+    "forward_phase_lock_gain": 1.2,
+    "forward_residual_cap_ratio": 0.22,
+    "forward_stance_angle_deg": 60.0,
+    "forward_swing_angle_deg": 300.0,
+    "forward_transition_window": 0.35,
+    "forward_velocity_ratio_cap": 20.0,
+    "forward_velocity_ratio_sigma": 2.0,
+    "friction_range": [
+      0.8,
+      1.2
+    ],
+    "gate_positive_rewards_when_unhealthy": false,
+    "ground_contact_filter_prim_path": "/World/ground/terrain/GroundPlane/CollisionPlane",
+    "ground_filtered_contact_max_data_count_per_prim": 16,
+    "ground_filtered_foot_contact_prim_paths": [
+      "{ENV_REGEX_NS}/Robot/test_7/right_feet_1",
+      "{ENV_REGEX_NS}/Robot/test_7/right_feet_2",
+      "{ENV_REGEX_NS}/Robot/test_7/right_feet_3",
+      "{ENV_REGEX_NS}/Robot/test_7/left_feet_3",
+      "{ENV_REGEX_NS}/Robot/test_7/left_feet_2",
+      "{ENV_REGEX_NS}/Robot/test_7/left_feet_1"
+    ],
+    "history_observation_space": 400,
+    "initial_yaw_range": [
+      -0.2,
+      0.2
+    ],
+    "is_finite_horizon": false,
+    "joint_friction_range": [
+      0.0,
+      0.05
+    ],
+    "lateral_abad_base_amplitude": 0.4,
+    "lateral_abad_max_amplitude": 0.6,
+    "lateral_abad_policy_blend": 0.05,
+    "lateral_contact_pose_tol": 0.18,
+    "lateral_gait_frequency": 0.5,
+    "lateral_go_to_stand_timeout_s": 1.5,
+    "lateral_lock_main_drive": true,
+    "lateral_main_drive_target_pos": 0.0,
+    "lateral_min_abad_amplitude": 0.1,
+    "lateral_min_contact_count": 6.0,
+    "lateral_soft_lock_enable": true,
+    "lateral_soft_lock_velocity": 1.8,
+    "lateral_stand_pos_tol": 0.12,
+    "lateral_timeout_cooldown_steps": 80,
+    "left_leg_indices": [
+      3,
+      4,
+      5
+    ],
+    "leg_direction_multiplier": [
+      -1.0,
+      -1.0,
+      -1.0,
+      1.0,
+      1.0,
+      1.0
+    ],
+    "leg_names": [
+      ".*leg.*",
+      ".*Leg.*"
+    ],
+    "lin_vel_x_range": [
+      0.11,
+      0.21
+    ],
+    "lin_vel_y_range": [
+      0.0,
+      0.0
+    ],
+    "lock_abad_in_forward": true,
+    "lock_main_drive_in_lateral": true,
+    "log_dir": null,
+    "main_drive_continuous_effort_limit_nm": 0.46,
+    "main_drive_joint_names": [
+      "Revolute_15",
+      "Revolute_7",
+      "Revolute_12",
+      "Revolute_18",
+      "Revolute_23",
+      "Revolute_24"
+    ],
+    "main_drive_momentary_effort_limit_nm": 1.76,
+    "main_drive_residual_scale": 1.0,
+    "main_drive_saturation_effort_nm": 2.54,
+    "main_drive_torque_estimate_damping": 1.0,
+    "main_drive_torque_estimate_limit": 1.76,
+    "main_drive_vel_scale": 23.4,
+    "mass_range": [
+      0.9,
+      1.1
+    ],
+    "max_base_height": 0.8,
+    "max_push_vel_xy": 0.6,
+    "max_tilt_magnitude": 1.55,
+    "min_base_height": 0.06,
+    "mode_diagonal_min": 0.1,
+    "mode_forward_min_vx": 0.1,
+    "mode_lateral_min_vy": 0.12,
+    "mode_lin_zero_thresh": 0.08,
+    "mode_yaw_min_wz": 0.15,
+    "mode_yaw_zero_thresh": 0.1,
+    "noise_ang_vel": 0.06,
+    "noise_gravity": 0.02,
+    "noise_joint_pos": 0.005,
+    "noise_joint_vel": 0.4,
+    "noise_level": 0.8,
+    "noise_lin_vel": 0.03,
+    "num_actions": null,
+    "num_observations": null,
+    "num_rerenders_on_reset": 0,
+    "num_states": null,
+    "observation_noise_model": null,
+    "observation_space": 50,
+    "only_positive_rewards": true,
+    "physics_hz": 240,
+    "play_forward_compat_bias_scale": 1.0,
+    "play_forward_compat_enable": false,
+    "play_forward_compat_only_external": true,
+    "play_forward_compat_residual_clip": 0.3,
+    "play_forward_compat_residual_scale": 0.04,
+    "policy_history_length": 9,
+    "push_interval_s": 12.0,
+    "push_robots": false,
+    "randomize_friction": false,
+    "randomize_initial_yaw": false,
+    "randomize_joint_friction": false,
+    "randomize_mass": false,
+    "reference_physics_defaults_enabled": true,
+    "require_stand_before_lateral": true,
+    "rerender_on_reset": false,
+    "rew_scale_abad_action": 0.0,
+    "rew_scale_abad_action_rate": 0.0,
+    "rew_scale_abad_alternation": 1.0,
+    "rew_scale_abad_amplitude": 1.0,
+    "rew_scale_abad_diagonal_use": 0.5,
+    "rew_scale_abad_jitter": -1.0,
+    "rew_scale_abad_smart_use": 0.3,
+    "rew_scale_abad_stability": 0.1,
+    "rew_scale_abad_waste": -0.1,
+    "rew_scale_abad_zero_forward": 0.5,
+    "rew_scale_action_rate": 0.0,
+    "rew_scale_airborne_penalty": -0.5,
+    "rew_scale_alive": 0.5,
+    "rew_scale_ang_vel_xy": -0.01,
+    "rew_scale_base_height": 0.0,
+    "rew_scale_body_contact": -2.0,
+    "rew_scale_collision": -1.0,
+    "rew_scale_dof_vel": 0.0,
+    "rew_scale_drive_acc": 0.0,
+    "rew_scale_duty_cycle_velocity": 0.3,
+    "rew_scale_forward_vel": 1.0,
+    "rew_scale_gait_frequency": 0.2,
+    "rew_scale_gait_sync": 0.2,
+    "rew_scale_high_stance": 0.5,
+    "rew_scale_joint_acc": 0.0,
+    "rew_scale_lateral_alternating_stance": 2.0,
+    "rew_scale_lateral_correct_dir": 8.0,
+    "rew_scale_lateral_drive_lock": 1.0,
+    "rew_scale_lateral_gait_phase": 0.5,
+    "rew_scale_lateral_lift": 1.0,
+    "rew_scale_lateral_low_freq": 0.5,
+    "rew_scale_leg_moving": 2.0,
+    "rew_scale_lin_vel_z": -2.0,
+    "rew_scale_orientation": -0.0,
+    "rew_scale_phase_transition_smooth": 0.0,
+    "rew_scale_rotation_abad_assist": 0.5,
+    "rew_scale_rotation_direction": 0.5,
+    "rew_scale_rotation_slow_penalty": -0.5,
+    "rew_scale_smooth_rotation": 0.0,
+    "rew_scale_sync_jitter": -2.0,
+    "rew_scale_termination": -0.0,
+    "rew_scale_torque": 0.0,
+    "rew_scale_track_ang_vel": 10.0,
+    "rew_scale_track_lin_vel": 15.0,
+    "rew_scale_tripod_alternation": 0.2,
+    "rew_scale_tripod_antiphase": 0.0,
+    "rew_scale_tripod_support": 0.5,
+    "rew_scale_tripod_sync": 0.2,
+    "rew_scale_upright": 0.0,
+    "rew_scale_vel_tracking": 0.5,
+    "rew_scale_z_vel": -0.5,
+    "reward_gate_max_body_tilt": 0.7,
+    "reward_gate_min_base_height": 0.105,
+    "right_leg_indices": [
+      0,
+      1,
+      2
+    ],
+    "robot_cfg": {
+      "actuator_value_resolution_debug_print": false,
+      "actuators": {
+        "abad": {
+          "armature": 0.01,
+          "class_type": "isaaclab.actuators.actuator_pd:ImplicitActuator",
+          "damping": 4.0,
+          "dynamic_friction": 0.3,
+          "effort_limit": null,
+          "effort_limit_sim": 4.413,
+          "friction": 0.35,
+          "joint_names_expr": [
+            "Revolute_14",
+            "Revolute_6",
+            "Revolute_11",
+            "Revolute_17",
+            "Revolute_22",
+            "Revolute_21"
+          ],
+          "stiffness": 40.0,
+          "velocity_limit": null,
+          "velocity_limit_sim": 5.0,
+          "viscous_friction": 0.0
+        },
+        "damper": {
+          "armature": 0.0,
+          "class_type": "isaaclab.actuators.actuator_pd:ImplicitActuator",
+          "damping": 0.0,
+          "dynamic_friction": 0.015,
+          "effort_limit": null,
+          "effort_limit_sim": 1000000000.0,
+          "friction": 0.02,
+          "joint_names_expr": [
+            "Revolute_5",
+            "Revolute_8",
+            "Revolute_13",
+            "Revolute_25",
+            "Revolute_26",
+            "Revolute_27"
+          ],
+          "stiffness": 0.0,
+          "velocity_limit": null,
+          "velocity_limit_sim": 1000000.0,
+          "viscous_friction": 0.0
+        },
+        "main_drive": {
+          "armature": 0.003,
+          "class_type": "isaaclab.actuators.actuator_pd:DCMotor",
+          "damping": 1.0,
+          "dynamic_friction": 0.07,
+          "effort_limit": 1.76,
+          "effort_limit_sim": 1.76,
+          "friction": 0.1,
+          "joint_names_expr": [
+            "Revolute_15",
+            "Revolute_7",
+            "Revolute_12",
+            "Revolute_18",
+            "Revolute_23",
+            "Revolute_24"
+          ],
+          "saturation_effort": 2.54,
+          "stiffness": 0.0,
+          "velocity_limit": 23.4,
+          "velocity_limit_sim": 23.4,
+          "viscous_friction": 0.0
+        }
+      },
+      "articulation_root_prim_path": null,
+      "class_type": "isaaclab.assets.articulation.articulation:Articulation",
+      "collision_group": 0,
+      "debug_vis": false,
+      "init_state": {
+        "ang_vel": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "joint_pos": {
+          "Revolute_11": 0.0,
+          "Revolute_12": 0.3839724354387525,
+          "Revolute_13": -0.7853981633974483,
+          "Revolute_14": 0.0,
+          "Revolute_15": 0.3839724354387525,
+          "Revolute_17": 0.0,
+          "Revolute_18": -0.3839724354387525,
+          "Revolute_21": 0.0,
+          "Revolute_22": 0.0,
+          "Revolute_23": -0.3839724354387525,
+          "Revolute_24": -0.3839724354387525,
+          "Revolute_25": 0.7853981633974483,
+          "Revolute_26": 0.7853981633974483,
+          "Revolute_27": 0.7853981633974483,
+          "Revolute_5": 0.7853981633974483,
+          "Revolute_6": 0.0,
+          "Revolute_7": 0.3839724354387525,
+          "Revolute_8": 0.7853981633974483
+        },
+        "joint_vel": {
+          ".*": 0.0
+        },
+        "lin_vel": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "pos": [
+          0.0,
+          0.0,
+          0.3
+        ],
+        "rot": [
+          0.7071068,
+          0.7071068,
+          0.0,
+          0.0
+        ]
+      },
+      "prim_path": "/World/envs/env_.*/Robot",
+      "soft_joint_pos_limit_factor": 0.9,
+      "spawn": {
+        "activate_contact_sensors": true,
+        "articulation_props": {
+          "articulation_enabled": null,
+          "enabled_self_collisions": true,
+          "fix_root_link": false,
+          "sleep_threshold": null,
+          "solver_position_iteration_count": 16,
+          "solver_velocity_iteration_count": 4,
+          "stabilization_threshold": null
+        },
+        "collision_props": {
+          "collision_enabled": null,
+          "contact_offset": 0.002,
+          "min_torsional_patch_radius": 0.002,
+          "rest_offset": 0.0,
+          "torsional_patch_radius": 0.006
+        },
+        "copy_from_source": true,
+        "deformable_props": null,
+        "fixed_tendons_props": null,
+        "func": "isaaclab.sim.spawners.from_files.from_files:spawn_from_usd",
+        "joint_drive_props": null,
+        "mass_props": null,
+        "rigid_props": {
+          "angular_damping": 0.1,
+          "disable_gravity": false,
+          "enable_gyroscopic_forces": null,
+          "kinematic_enabled": null,
+          "linear_damping": 0.05,
+          "max_angular_velocity": 1145.9155902616465,
+          "max_contact_impulse": null,
+          "max_depenetration_velocity": 1.0,
+          "max_linear_velocity": 10.0,
+          "retain_accelerations": false,
+          "rigid_body_enabled": null,
+          "sleep_threshold": null,
+          "solver_position_iteration_count": null,
+          "solver_velocity_iteration_count": null,
+          "stabilization_threshold": null
+        },
+        "scale": null,
+        "semantic_tags": null,
+        "spatial_tendons_props": null,
+        "usd_path": "/home/lab_user1/Py/RedRHex/RedRhexPhysics.usda",
+        "variants": null,
+        "visible": true,
+        "visual_material": null,
+        "visual_material_path": "material"
+      }
+    },
+    "robot_leg_module_mass_kg": 0.858,
+    "robot_mass_kg": 12.0,
+    "scene": {
+      "clone_in_fabric": false,
+      "env_spacing": 2.5,
+      "filter_collisions": true,
+      "lazy_sensor_update": true,
+      "num_envs": 1024,
+      "replicate_physics": true
+    },
+    "seed": 42,
+    "sim": {
+      "create_stage_in_memory": false,
+      "device": "cuda:0",
+      "dt": 0.004166666666666667,
+      "enable_scene_query_support": false,
+      "gravity": [
+        0.0,
+        0.0,
+        -9.81
+      ],
+      "log_dir": null,
+      "logging_level": "WARNING",
+      "physics_material": {
+        "compliant_contact_damping": 0.0,
+        "compliant_contact_stiffness": 0.0,
+        "dynamic_friction": 1.0,
+        "friction_combine_mode": "max",
+        "func": "isaaclab.sim.spawners.materials.physics_materials:spawn_rigid_body_material",
+        "restitution": 0.0,
+        "restitution_combine_mode": "max",
+        "static_friction": 1.2
+      },
+      "physics_prim_path": "/physicsScene",
+      "physx": {
+        "bounce_threshold_velocity": 0.5,
+        "enable_ccd": false,
+        "enable_enhanced_determinism": false,
+        "enable_external_forces_every_iteration": true,
+        "enable_stabilization": false,
+        "friction_correlation_distance": 0.005,
+        "friction_offset_threshold": 0.01,
+        "gpu_collision_stack_size": 67108864,
+        "gpu_found_lost_aggregate_pairs_capacity": 33554432,
+        "gpu_found_lost_pairs_capacity": 2097152,
+        "gpu_heap_capacity": 67108864,
+        "gpu_max_num_partitions": 8,
+        "gpu_max_particle_contacts": 1048576,
+        "gpu_max_rigid_contact_count": 8388608,
+        "gpu_max_rigid_patch_count": 163840,
+        "gpu_max_soft_body_contacts": 1048576,
+        "gpu_temp_buffer_capacity": 16777216,
+        "gpu_total_aggregate_pairs_capacity": 2097152,
+        "max_position_iteration_count": 255,
+        "max_velocity_iteration_count": 255,
+        "min_position_iteration_count": 1,
+        "min_velocity_iteration_count": 0,
+        "solve_articulation_contact_last": false,
+        "solver_type": 1
+      },
+      "render": {
+        "antialiasing_mode": null,
+        "carb_settings": null,
+        "dlss_mode": null,
+        "dome_light_upper_lower_strategy": null,
+        "enable_ambient_occlusion": null,
+        "enable_direct_lighting": null,
+        "enable_dl_denoiser": null,
+        "enable_dlssg": null,
+        "enable_global_illumination": null,
+        "enable_reflections": null,
+        "enable_shadows": null,
+        "enable_translucency": null,
+        "rendering_mode": null,
+        "samples_per_pixel": null
+      },
+      "render_interval": 4,
+      "save_logs_to_file": true,
+      "use_fabric": true
+    },
+    "sim2real_abad_target_offset_rad": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "sim2real_abad_target_scale": [
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0
+    ],
+    "sim2real_command_delay_steps": 0,
+    "spring_backend": "native",
+    "spring_calibrated": false,
+    "spring_damping_nm_s_per_rad": [
+      0.25,
+      0.25,
+      0.25,
+      0.25,
+      0.25,
+      0.25
+    ],
+    "spring_run_abad_copper_loss_w_per_nm2": 2.83,
+    "spring_run_asset_phase_offset_rad": -0.7853981633974483,
+    "spring_run_clock_lag_governor_soft_rad": 0.35,
+    "spring_run_clock_lag_governor_stop_rad": 0.9,
+    "spring_run_contact_debounce_physics_frames": 2,
+    "spring_run_contact_force_threshold_n": 2.0,
+    "spring_run_contract_id": "redrhex.spring-run-objective.v12",
+    "spring_run_d0_seed_speed_tracking_min": 0.2,
+    "spring_run_effective_stride_m_per_leg_revolution": 0.1285,
+    "spring_run_energy_distance_epsilon_m": 0.001,
+    "spring_run_energy_per_distance_max_j_m": 500.0,
+    "spring_run_excess_vertical_speed_m_s": 1.5,
+    "spring_run_gait_period_s": 0.45,
+    "spring_run_gravity_m_s2": 9.81,
+    "spring_run_main_copper_loss_w_per_nm2": 13.9,
+    "spring_run_phase_command_ladders": {
+      "student_distillation": [
+        [
+          0.5,
+          0.0,
+          0.0
+        ],
+        [
+          0.5,
+          0.0,
+          0.0
+        ],
+        [
+          0.5,
+          0.0,
+          0.0
+        ]
+      ],
+      "teacher_bootstrap": [
+        [
+          0.5,
+          0.0,
+          0.0
+        ],
+        [
+          0.5,
+          0.0,
+          0.0
+        ],
+        [
+          0.5,
+          0.0,
+          0.0
+        ]
+      ],
+      "teacher_efficiency": [
+        [
+          0.5,
+          0.0,
+          0.0
+        ],
+        [
+          0.5,
+          0.0,
+          0.0
+        ],
+        [
+          0.5,
+          0.0,
+          0.0
+        ]
+      ],
+      "teacher_spring": [
+        [
+          0.5,
+          0.0,
+          0.0
+        ],
+        [
+          0.5,
+          0.0,
+          0.0
+        ],
+        [
+          0.5,
+          0.0,
+          0.0
+        ]
+      ]
+    },
+    "spring_run_phase_duty_transition_steps": {
+      "student_distillation": 120,
+      "teacher_bootstrap": 90,
+      "teacher_efficiency": 120,
+      "teacher_spring": 90
+    },
+    "spring_run_phase_energy_scale": {
+      "student_distillation": 1.0,
+      "teacher_bootstrap": 0.0,
+      "teacher_efficiency": 1.0,
+      "teacher_spring": 0.0
+    },
+    "spring_run_phase_gait_period_s": {
+      "student_distillation": 0.45,
+      "teacher_bootstrap": 0.7,
+      "teacher_efficiency": 0.45,
+      "teacher_spring": 0.65
+    },
+    "spring_run_phase_lock_gain_s": 3.0,
+    "spring_run_phase_minimum_reference_fraction": {
+      "student_distillation": 0.25,
+      "teacher_bootstrap": 0.65,
+      "teacher_efficiency": 0.25,
+      "teacher_spring": 0.65
+    },
+    "spring_run_phase_reference_warmup_floor": {
+      "student_distillation": 0.05,
+      "teacher_bootstrap": 0.05,
+      "teacher_efficiency": 0.05,
+      "teacher_spring": 0.05
+    },
+    "spring_run_phase_reference_warmup_steps": {
+      "student_distillation": 90,
+      "teacher_bootstrap": 90,
+      "teacher_efficiency": 90,
+      "teacher_spring": 90
+    },
+    "spring_run_phase_residual_common_mode_weight": {
+      "student_distillation": 1.0,
+      "teacher_bootstrap": 0.05,
+      "teacher_efficiency": 1.0,
+      "teacher_spring": 0.05
+    },
+    "spring_run_phase_residual_fraction": {
+      "student_distillation": 0.6,
+      "teacher_bootstrap": 0.15,
+      "teacher_efficiency": 0.6,
+      "teacher_spring": 0.15
+    },
+    "spring_run_phase_residual_regularization_scale": {
+      "student_distillation": 0.0,
+      "teacher_bootstrap": 0.0,
+      "teacher_efficiency": 0.0,
+      "teacher_spring": 0.0
+    },
+    "spring_run_phase_seed_authority": {
+      "student_distillation": 1.0,
+      "teacher_bootstrap": 1.0,
+      "teacher_efficiency": 1.0,
+      "teacher_spring": 1.0
+    },
+    "spring_run_phase_stance_duration_s": {
+      "student_distillation": 0.17,
+      "teacher_bootstrap": 0.418,
+      "teacher_efficiency": 0.1701,
+      "teacher_spring": 0.3881428571428572
+    },
+    "spring_run_phase_start_duty_factor": {
+      "student_distillation": 0.59,
+      "teacher_bootstrap": 0.65,
+      "teacher_efficiency": 0.59,
+      "teacher_spring": 0.65
+    },
+    "spring_run_phase_start_minimum_reference_fraction": {
+      "student_distillation": 0.25,
+      "teacher_bootstrap": 0.65,
+      "teacher_efficiency": 0.6,
+      "teacher_spring": 0.65
+    },
+    "spring_run_phase_start_residual_fraction": {
+      "student_distillation": 0.6,
+      "teacher_bootstrap": 0.05,
+      "teacher_efficiency": 0.2,
+      "teacher_spring": 0.05
+    },
+    "spring_run_phase_start_seed_authority": {
+      "student_distillation": 1.0,
+      "teacher_bootstrap": 1.0,
+      "teacher_efficiency": 0.9,
+      "teacher_spring": 1.0
+    },
+    "spring_run_reference_velocity_limit_rad_s": 22.5,
+    "spring_run_reference_warmup_floor": 0.4,
+    "spring_run_reference_warmup_steps": 12,
+    "spring_run_reward_scales": {
+      "constrained_specific_resistance": 3.0,
+      "excess_vertical_speed_safety": 0.25,
+      "fall": -10.0,
+      "lateral_velocity_safety": 1.5,
+      "locomotion_viability": 4.0,
+      "tilt_safety": 1.5,
+      "velocity_tracking": 8.0,
+      "velocity_tracking_sigma_m_s": 0.08,
+      "yaw_velocity_safety": 0.75
+    },
+    "spring_run_robot_mass_kg": 12.0,
+    "spring_run_simulation_only": true,
+    "spring_run_specific_resistance_max": 5.0,
+    "spring_run_spring_damping_scale_range": [
+      0.75,
+      1.25
+    ],
+    "spring_run_spring_stiffness_scale_range": [
+      0.85,
+      1.15
+    ],
+    "spring_run_spring_uncertainty_enable": true,
+    "spring_run_stance_duration_s": 0.17,
+    "spring_run_stance_sweep_rad": 0.8901179185171081,
+    "spring_run_touchdown_angle_rad": -0.44505895925855404,
+    "spring_run_touchdown_sync_gain": 0.15,
+    "spring_run_touchdown_sync_window_rad": 0.45,
+    "spring_run_training_clock_offset_range_s": [
+      -0.02,
+      0.02
+    ],
+    "spring_run_training_main_joint_phase_error_range_rad": [
+      -0.02,
+      0.02
+    ],
+    "spring_run_training_phase": "teacher_efficiency",
+    "spring_run_training_phases": [
+      "teacher_bootstrap",
+      "teacher_spring",
+      "teacher_efficiency",
+      "student_distillation"
+    ],
+    "spring_run_training_reset_jitter_kind": "none",
+    "spring_run_training_velocity_tracking_sigma_m_s": 0.04,
+    "spring_run_training_viability_floor": 0.25,
+    "spring_run_viability_energy_effective_min": 0.55,
+    "spring_run_viability_impulse_effective_min": 0.72,
+    "spring_run_viability_max_leg_impulse_share": 0.3,
+    "spring_run_viability_min_elapsed_s": 0.9,
+    "spring_run_viability_min_leg_angular_travel_rad": 3.0,
+    "spring_run_viability_min_leg_impulse_share": 0.04,
+    "spring_run_viability_min_leg_motion_share": 0.07,
+    "spring_run_viability_min_leg_motor_energy_j": 0.01,
+    "spring_run_viability_min_leg_normal_impulse_n_s": 1.0,
+    "spring_run_viability_motion_effective_min": 0.82,
+    "spring_run_viability_speed_tracking_min": 0.8,
+    "spring_run_viability_tripod_alternation_min": 0.5,
+    "spring_run_viability_tripod_coherence_min": 0.6,
+    "spring_run_viability_tripod_dominance_separation_min": 0.6666666666666666,
+    "spring_run_viability_tripod_transition_age_half_periods_max": 1.5,
+    "spring_run_viability_window_s": 1.4,
+    "spring_stiffness_nm_per_rad": [
+      60.0,
+      60.0,
+      60.0,
+      60.0,
+      60.0,
+      60.0
+    ],
+    "stage": 1,
+    "stage1_body_contact_height_threshold": 0.06,
+    "stage1_discrete_directions": [
+      [
+        0.5,
+        0.0,
+        0.0
+      ],
+      [
+        0.5,
+        0.0,
+        0.0
+      ],
+      [
+        0.5,
+        0.0,
+        0.0
+      ]
+    ],
+    "stage1_forward_vx_range": [
+      0.11,
+      0.21
+    ],
+    "stage1_min_base_height": 0.03,
+    "stage1_termination_grace_steps": 0,
+    "stage1_use_discrete_directions": true,
+    "stage2_discrete_directions": [
+      [
+        0.0,
+        0.44,
+        0.0
+      ],
+      [
+        0.0,
+        -0.44,
+        0.0
+      ]
+    ],
+    "stage2_lateral_vy_abs_range": [
+      0.32,
+      0.64
+    ],
+    "stage2_use_discrete_directions": false,
+    "stage3_diag_vx_range": [
+      0.34,
+      0.6
+    ],
+    "stage3_diag_vy_abs_range": [
+      0.28,
+      0.48
+    ],
+    "stage3_discrete_directions": [
+      [
+        0.36,
+        0.3,
+        0.0
+      ],
+      [
+        0.36,
+        -0.3,
+        0.0
+      ],
+      [
+        0.46,
+        0.36,
+        0.0
+      ],
+      [
+        0.46,
+        -0.36,
+        0.0
+      ],
+      [
+        0.54,
+        0.42,
+        0.0
+      ],
+      [
+        0.54,
+        -0.42,
+        0.0
+      ]
+    ],
+    "stage3_use_discrete_directions": true,
+    "stage4_discrete_directions": [
+      [
+        0.0,
+        0.0,
+        0.22
+      ],
+      [
+        0.0,
+        0.0,
+        -0.22
+      ],
+      [
+        0.0,
+        0.0,
+        0.38
+      ],
+      [
+        0.0,
+        0.0,
+        -0.38
+      ],
+      [
+        0.0,
+        0.0,
+        0.54
+      ],
+      [
+        0.0,
+        0.0,
+        -0.54
+      ]
+    ],
+    "stage4_use_discrete_directions": true,
+    "stage4_yaw_wz_abs_range": [
+      0.2,
+      0.62
+    ],
+    "stage5_diag_vx_range": [
+      0.32,
+      0.56
+    ],
+    "stage5_diag_vy_abs_range": [
+      0.26,
+      0.44
+    ],
+    "stage5_discrete_directions": [
+      [
+        0.4,
+        0.0,
+        0.0
+      ],
+      [
+        0.0,
+        0.42,
+        0.0
+      ],
+      [
+        0.0,
+        -0.42,
+        0.0
+      ],
+      [
+        0.4,
+        0.32,
+        0.0
+      ],
+      [
+        0.4,
+        -0.32,
+        0.0
+      ],
+      [
+        0.0,
+        0.0,
+        0.8
+      ],
+      [
+        0.0,
+        0.0,
+        -0.8
+      ]
+    ],
+    "stage5_forward_vx_range": [
+      0.22,
+      0.45
+    ],
+    "stage5_lateral_vy_abs_range": [
+      0.28,
+      0.6
+    ],
+    "stage5_mode_probabilities": [
+      0.28,
+      0.24,
+      0.24,
+      0.24
+    ],
+    "stage5_use_discrete_directions": false,
+    "stage5_yaw_wz_abs_range": [
+      0.28,
+      0.7
+    ],
+    "stage_abad_pos_limit": [
+      0.5235987755982988,
+      0.5235987755982988,
+      0.5235987755982988,
+      0.5235987755982988,
+      0.5235987755982988
+    ],
+    "stage_action_warmup_steps": [
+      0
+    ],
+    "stage_body_contact_height_threshold": [
+      0.06
+    ],
+    "stage_body_contact_tilt_threshold": [
+      1.8
+    ],
+    "stage_diag_abad_bias_scale": [
+      0.18,
+      0.2,
+      0.4,
+      0.24,
+      0.32
+    ],
+    "stage_diag_abad_policy_blend": [
+      0.72,
+      0.72,
+      0.48,
+      0.66,
+      0.58
+    ],
+    "stage_diag_policy_drive_residual_scale": [
+      0.05,
+      0.08,
+      0.16,
+      0.08,
+      0.2
+    ],
+    "stage_diag_reward_multiplier": [
+      0.0
+    ],
+    "stage_drive_vel_scale": [
+      23.4
+    ],
+    "stage_fall_height_threshold": [
+      0.085
+    ],
+    "stage_fall_tilt_threshold": [
+      1.8
+    ],
+    "stage_fault_probability_scale": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "stage_forward_bias_scale": [
+      0.0
+    ],
+    "stage_forward_gait_reward_multiplier": [
+      1.45
+    ],
+    "stage_forward_policy_drive_residual_scale": [
+      1.0
+    ],
+    "stage_forward_residual_cap_ratio": [
+      0.26
+    ],
+    "stage_forward_reward_multiplier": [
+      1.2
+    ],
+    "stage_lateral_abad_base_amplitude": [
+      0.4,
+      0.66,
+      0.54,
+      0.44,
+      0.58
+    ],
+    "stage_lateral_abad_max_amplitude": [
+      0.62,
+      0.95,
+      0.82,
+      0.66,
+      0.86
+    ],
+    "stage_lateral_abad_policy_blend": [
+      0.05,
+      0.26,
+      0.16,
+      0.1,
+      0.18
+    ],
+    "stage_lateral_policy_drive_residual_scale": [
+      0.0,
+      0.42,
+      0.18,
+      0.08,
+      0.3
+    ],
+    "stage_lateral_reward_multiplier": [
+      0.0
+    ],
+    "stage_lateral_soft_lock_velocity": [
+      1.3,
+      2.8,
+      2.0,
+      1.4,
+      2.3
+    ],
+    "stage_lateral_speed_target_ratio": [
+      0.65,
+      0.82,
+      0.78,
+      0.68,
+      0.82
+    ],
+    "stage_main_drive_residual_scale": [
+      1.0
+    ],
+    "stage_max_tilt_magnitude": [
+      1.82
+    ],
+    "stage_min_base_height": [
+      0.03
+    ],
+    "stage_push_probability_scale": [
+      0.0
+    ],
+    "stage_termination_grace_steps": [
+      0
+    ],
+    "stage_yaw_abad_action_scale": [
+      0.38,
+      0.4,
+      0.46,
+      0.36,
+      0.46
+    ],
+    "stage_yaw_abad_policy_blend": [
+      0.85,
+      0.78,
+      0.7,
+      0.42,
+      0.56
+    ],
+    "stage_yaw_abad_stance_bias": [
+      0.06,
+      0.08,
+      0.1,
+      0.11,
+      0.12
+    ],
+    "stage_yaw_drive_bias_scale": [
+      0.9,
+      0.9,
+      1.2,
+      1.3,
+      1.5
+    ],
+    "stage_yaw_hard_brake_scale": [
+      0.34,
+      0.34,
+      0.26,
+      0.16,
+      0.24
+    ],
+    "stage_yaw_hard_brake_tilt": [
+      0.58,
+      0.58,
+      0.52,
+      0.42,
+      0.46
+    ],
+    "stage_yaw_policy_drive_residual_scale": [
+      0.05,
+      0.08,
+      0.12,
+      0.1,
+      0.18
+    ],
+    "stage_yaw_reward_multiplier": [
+      0.0
+    ],
+    "stage_yaw_safe_min_scale": [
+      0.18,
+      0.18,
+      0.2,
+      0.1,
+      0.18
+    ],
+    "stance_duty_cycle": 0.65,
+    "stance_phase_end": 0.5235987755982988,
+    "stance_phase_start": -0.5235987755982988,
+    "stance_velocity_ratio": 0.15,
+    "state_space": 80,
+    "strict_forward_residual_actions": false,
+    "swing_velocity_ratio": 1.5,
+    "target_base_height": 0.1,
+    "target_base_height_forward": 0.12,
+    "teacher_observation_space": 530,
+    "teacher_student_enable": false,
+    "terminate_on_body_contact": true,
+    "termination_grace_steps": 0,
+    "terrain": {
+      "class_type": "isaaclab.terrains.terrain_importer:TerrainImporter",
+      "collision_group": -1,
+      "debug_vis": false,
+      "env_spacing": 2.5,
+      "max_init_terrain_level": 0,
+      "num_envs": 1024,
+      "physics_material": {
+        "compliant_contact_damping": 0.0,
+        "compliant_contact_stiffness": 0.0,
+        "dynamic_friction": 1.0,
+        "friction_combine_mode": "max",
+        "func": "isaaclab.sim.spawners.materials.physics_materials:spawn_rigid_body_material",
+        "restitution": 0.0,
+        "restitution_combine_mode": "max",
+        "static_friction": 1.2
+      },
+      "prim_path": "/World/ground",
+      "terrain_generator": {
+        "border_height": 1.0,
+        "border_width": 3.0,
+        "cache_dir": "/tmp/isaaclab/terrains",
+        "class_type": "isaaclab.terrains.terrain_generator:TerrainGenerator",
+        "color_scheme": "none",
+        "curriculum": true,
+        "difficulty_range": [
+          0.0,
+          0.15
+        ],
+        "horizontal_scale": 0.1,
+        "num_cols": 12,
+        "num_rows": 6,
+        "seed": null,
+        "size": [
+          6.0,
+          6.0
+        ],
+        "slope_threshold": 0.75,
+        "sub_terrains": {
+          "boxes": {
+            "flat_patch_sampling": null,
+            "function": "isaaclab.terrains.trimesh.mesh_terrains:random_grid_terrain",
+            "grid_height_range": [
+              0.02,
+              0.12
+            ],
+            "grid_width": 0.45,
+            "holes": false,
+            "platform_width": 1.5,
+            "proportion": 0.2,
+            "size": [
+              10.0,
+              10.0
+            ]
+          },
+          "flat": {
+            "flat_patch_sampling": null,
+            "function": "isaaclab.terrains.trimesh.mesh_terrains:flat_terrain",
+            "proportion": 0.2,
+            "size": [
+              10.0,
+              10.0
+            ]
+          },
+          "random_rough": {
+            "border_width": 0.25,
+            "downsampled_scale": null,
+            "flat_patch_sampling": null,
+            "function": "isaaclab.terrains.height_field.hf_terrains:random_uniform_terrain",
+            "horizontal_scale": 0.1,
+            "noise_range": [
+              0.01,
+              0.06
+            ],
+            "noise_step": 0.005,
+            "proportion": 0.25,
+            "size": [
+              10.0,
+              10.0
+            ],
+            "slope_threshold": null,
+            "vertical_scale": 0.005
+          },
+          "stairs": {
+            "border_width": 0.25,
+            "flat_patch_sampling": null,
+            "function": "isaaclab.terrains.height_field.hf_terrains:pyramid_stairs_terrain",
+            "horizontal_scale": 0.1,
+            "inverted": false,
+            "platform_width": 1.2,
+            "proportion": 0.2,
+            "size": [
+              10.0,
+              10.0
+            ],
+            "slope_threshold": null,
+            "step_height_range": [
+              0.02,
+              0.12
+            ],
+            "step_width": 0.28,
+            "vertical_scale": 0.005
+          },
+          "wave": {
+            "amplitude_range": [
+              0.01,
+              0.06
+            ],
+            "border_width": 0.25,
+            "flat_patch_sampling": null,
+            "function": "isaaclab.terrains.height_field.hf_terrains:wave_terrain",
+            "horizontal_scale": 0.1,
+            "num_waves": 2,
+            "proportion": 0.15,
+            "size": [
+              10.0,
+              10.0
+            ],
+            "slope_threshold": null,
+            "vertical_scale": 0.005
+          }
+        },
+        "use_cache": false,
+        "vertical_scale": 0.005
+      },
+      "terrain_type": "plane",
+      "usd_path": null,
+      "use_terrain_origins": true,
+      "visual_material": {
+        "diffuse_color": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "emissive_color": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "func": "isaaclab.sim.spawners.materials.visual_materials:spawn_preview_surface",
+        "metallic": 0.0,
+        "opacity": 1.0,
+        "roughness": 0.5
+      }
+    },
+    "terrain_curriculum_enable": false,
+    "terrain_curriculum_levels": [
+      0.0,
+      0.08,
+      0.2,
+      0.35,
+      0.55
+    ],
+    "tracking_sigma": 0.5,
+    "tripod_a_leg_indices": [
+      1,
+      2,
+      4
+    ],
+    "tripod_b_leg_indices": [
+      0,
+      3,
+      5
+    ],
+    "tripod_phase_offset": 3.141592653589793,
+    "ui_window_class_type": "isaaclab.envs.ui.base_env_window:BaseEnvWindow",
+    "use_discrete_directions": true,
+    "use_simplified_rewards": true,
+    "v2_reward_scales": {
+      "axis_suppression": 2.0,
+      "diag_sign_bonus": 0.0,
+      "diag_speed_bonus": 0.0,
+      "diag_wrong_sign_penalty": 0.0,
+      "energy_per_distance": 0.0005,
+      "fall": -8.0,
+      "fall_height_threshold": 0.085,
+      "fall_pitch_threshold": 1.3,
+      "fall_roll_threshold": 1.3,
+      "fall_tilt_threshold": 1.7,
+      "forward_prior_antiphase": 1.2,
+      "forward_prior_coherence": 1.2,
+      "forward_prior_duty": 0.9,
+      "forward_prior_overlap": 0.7,
+      "forward_prior_vel_ratio": 0.9,
+      "forward_progress": 3.0,
+      "height_low_penalty": 1.5,
+      "height_maintain": 1.0,
+      "height_sigma": 0.08,
+      "lateral_drive_soft_penalty": 0.0,
+      "lateral_speed_bonus": 0.0,
+      "lateral_speed_deficit_penalty": 0.0,
+      "lateral_speed_target_ratio": 0.7,
+      "leg_moving": 0.25,
+      "lin_tracking_sigma": 0.3,
+      "mode_specialization": 0.0,
+      "stall_penalty": -3.0,
+      "target_base_height": 0.12,
+      "velocity_tracking": 6.0,
+      "yaw_cheat_min_wz": 0.4,
+      "yaw_cheat_penalty": 0.0,
+      "yaw_cheat_tilt_thresh": 0.3,
+      "yaw_height_penalty": 0.0,
+      "yaw_mode_track_bonus": 0.0,
+      "yaw_roll_pitch_penalty": 0.0,
+      "yaw_slip_cap": 2.0,
+      "yaw_slip_penalty": 0.0,
+      "yaw_spin_bonus": 0.0,
+      "yaw_target_base_height": 0.12,
+      "yaw_tracking_sigma": 0.35
+    },
+    "viewer": {
+      "asset_name": null,
+      "body_name": null,
+      "cam_prim_path": "/OmniverseKit_Persp",
+      "env_index": 0,
+      "eye": [
+        7.5,
+        7.5,
+        7.5
+      ],
+      "lookat": [
+        0.0,
+        0.0,
+        0.0
+      ],
+      "origin_type": "world",
+      "resolution": [
+        960,
+        540
+      ]
+    },
+    "wait_for_textures": true,
+    "xr": null,
+    "yaw_abad_action_scale": 0.55,
+    "yaw_body_pattern_sign": 1.0,
+    "yaw_drive_bias_scale": 2.4,
+    "yaw_safe_min_scale": 0.2,
+    "yaw_stability_tilt_limit": 0.38
+  },
+  "gamma": 0.99,
+  "initial_updates": 0,
+  "initialization": "stage inheritance",
+  "initialize_from": null,
+  "nonpromotable": true,
+  "request": {
+    "path": "/home/lab_user1/Py/RedRHex/logs/spring_run_v13_research/energy_contact_12h_20260913_r01/jobs/D4/attempt_001/request.json",
+    "sha256": "6b6c8c3092502c8f88675b5c176bdc917ca4bfcd6c4ad85a220f774b345cc546"
+  },
+  "reward_variant": "continuous_energy_contact_fixed_v1",
+  "schema": "redrhex.spring-run-v13-energy-contact.v1",
+  "stage": "D4"
+}

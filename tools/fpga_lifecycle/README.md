@@ -1,5 +1,11 @@
 # FPGA console／SSH 生命週期修正交接（2026-09-09）
 
+## 2026-12-04 主馬達接線更新
+
+重接後，依機身標記，主馬達 L1、L2、L3、R1、R2、R3 分別使用 FPGA 的第 3、2、1、6、5、4 路。共用定義位於 `src/fpga_handler.cpp` 的 `ModuleIO`。啟用、方向、PWM、狀態、歸零、encoder、Hall 和計數都使用同一對應。ABAD 有自己的六路命令和回讀。
+
+`main-leg-order.patch` 是給 sbRIO 正式專案 `rinbo_fpga_driver` 的單檔增量，已在工作區保存的正式驅動快照驗證。部署時，在正式專案根目錄先用 `patch --dry-run --forward --fuzz=0 -p1 < main-leg-order.patch` 核對版本，再套用並重建該專案的 `fpga_driver`。本機面板與 sbRIO 驅動分別安裝。下方 9 月的雜湊與測試紀錄對應當時的版本。
+
 ## 交付狀態
 
 本目錄是**尚未部署的修正候選原始碼**。以唯讀取得的 sbRIO 正式 Console v2 為基準，保留另一工作階段的輸入驗證、貼上防護、裝置 mutex 與日誌分流。正式 sbRIO 原始碼、執行檔、bitfile、Orin Bridge 及其他既有工作區修改都未被本次覆寫。

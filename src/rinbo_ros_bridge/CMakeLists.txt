@@ -141,6 +141,9 @@ message(STATUS "connection_grpc_proto: ${CONNECTION_GRPC_PROTO_LIB}")
 message(STATUS "serviceserving_grpc_proto: ${SERVICESERVING_GRPC_PROTO_LIB}")
 
 add_executable(rinbo_ros_bridge src/rinbo_ros_bridge.cpp)
+# Workspace-owned Core header fixes the socket send/queue lock coupling.
+# Keep the installed shared Core headers untouched for unrelated consumers.
+target_include_directories(rinbo_ros_bridge BEFORE PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/transport)
 
 target_link_libraries(rinbo_ros_bridge 
   ${GRPC_PROTO_LIB}
@@ -197,6 +200,8 @@ install(DIRECTORY
 
 if(BUILD_TESTING)
   find_package(ament_cmake_gtest REQUIRED)
+  ament_add_gtest(test_latest_packet test/test_latest_packet.cpp)
+  target_include_directories(test_latest_packet PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/transport)
   ament_add_gtest(test_power_operation_protocol test/test_power_operation_protocol.cpp)
   target_include_directories(test_power_operation_protocol PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
   # Reuse production link libraries; this test main never initializes Core.

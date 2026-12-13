@@ -15,8 +15,8 @@ import tempfile
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
-BASELINE = ROOT / 'config/parameter_baselines/standard_20260909_r15'
-MANIFEST_SHA256 = 'eb75690b53a00c149d202973e37ed7c4751347119fe6d5bae904537186c3ae5f'
+BASELINE = ROOT / 'config/parameter_baselines/standard_20261204_six_legs'
+MANIFEST_SHA256 = '1709db37069992e4798b1a9c9c604a6b30487861d03eb434502cb2cd49e91a7c'
 SITE = Path('/home/jetson/redrhex_site/rinbo_fsm_disabled_leg.yaml')
 SETTINGS = Path('/home/jetson/.local/state/rinbo_control/settings.json')
 BACKUPS = Path('/home/jetson/.local/state/rinbo-control-backups')
@@ -144,9 +144,9 @@ class Standard:
             except (yaml.YAMLError, TypeError, KeyError, ValueError):
                 if revision is None:
                     raise RuntimeError('無法辨識目前 revision。請確認最近編號後，用 --revision 新編號 明確指定；不會直接退回15。')
-                current_revision = self.manifest['original_revision']
-            next_revision = max(current_revision, self.manifest['original_revision']) + 1 if revision is None else revision
-            if next_revision <= max(current_revision, self.manifest['original_revision']) or next_revision > 2**63 - 1:
+                current_revision = self.expected['revision']
+            next_revision = max(current_revision, self.expected['revision']) + 1 if revision is None else revision
+            if next_revision <= max(current_revision, self.expected['revision']) or next_revision > 2**63 - 1:
                 raise RuntimeError('新 revision 必須大於目前與基準編號，且在 int64 範圍內。')
             candidate = yaml.safe_load((self.bundle / 'native.yaml').read_text())
             candidate['revision'] = next_revision

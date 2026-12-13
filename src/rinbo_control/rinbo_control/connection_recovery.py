@@ -14,7 +14,7 @@ import time
 
 from .plans import atomic_json
 
-MOTION_NAMES = ('rinbo_cali', 'rinbo_standing', 'rinbo_tripod', 'rinbo_manual')
+MOTION_NAMES = ('rinbo_cali', 'rinbo_standing', 'rinbo_tripod', 'rinbo_manual', 'rinbo_policy')
 
 
 @contextmanager
@@ -56,7 +56,8 @@ def read_process(pid, proc_root=Path('/proc')):
 
 
 def find_motion(executables, domain, proc_root=Path('/proc')):
-    allowed = {str(Path(p).resolve()) for p in executables}
+    allowed = {name for p in executables
+               for name in (str(Path(p).absolute()), str(Path(p).resolve()))}
     result = []
     for directory in proc_root.iterdir():
         if not directory.name.isdecimal():
@@ -64,15 +65,18 @@ def find_motion(executables, domain, proc_root=Path('/proc')):
         try:
             if directory.stat().st_uid != os.getuid():
                 continue
-            if os.readlink(directory/'exe') not in allowed:
+            # Linux retains an unlinked executable as "path (deleted)".
+            # Match its exact original path, retaining the raw identity for
+            # the pidfd/start-time check immediately before signalling.
+            if os.readlink(directory/'exe').removesuffix(' (deleted)') not in allowed:
                 continue
             process = read_process(int(directory.name), proc_root)
-            if process.exe not in allowed or process.domain != str(domain):
+            if process.exe.removesuffix(' (deleted)') not in allowed or process.domain != str(domain):
                 continue
             args = (directory/'cmdline').read_bytes().split(b'\0')
             if any(flag in args for flag in (b'--help', b'--check-config', b'--check-ready', b'--version')):
                 continue
-            if Path(process.exe).name == 'rinbo_manual' and b'--execute' not in args:
+            if Path(process.exe.removesuffix(' (deleted)')).name == 'rinbo_manual' and b'--execute' not in args:
                 continue  # Plan validation/CSV preview is an offline query.
             result.append(process)
         except (FileNotFoundError, ProcessLookupError):

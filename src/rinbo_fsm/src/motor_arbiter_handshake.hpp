@@ -15,6 +15,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <iomanip>
+#include <functional>
 #include <mutex>
 #include <optional>
 #include <random>
@@ -229,7 +230,7 @@ private:
 // rearm/active acknowledgement rules can be unit tested deterministically.
 class MotorArbiterHandshakeState {
 public:
-    void observe_ready_status(bool ready) {
+    void observe_ready_status(bool ready, bool allow_arming = true) {
         ++status_generation_;
         status_received_ = true;
         ready_status_ = ready;
@@ -239,7 +240,7 @@ public:
             return;
         }
 
-        if (rearm_ack_received_ && ready &&
+        if (rearm_ack_received_ && ready && allow_arming &&
             status_generation_ > rearm_ack_status_generation_) {
             armed_ = true;
         }
@@ -352,6 +353,11 @@ public:
         return last_observed_at_ ? std::chrono::duration<double>(now - *last_observed_at_).count() : -1.0;
     }
 
+    bool fresh_for_phase(const TimePoint& now, double stale_seconds, bool armed) const {
+        return fresh(now, armed ? stale_seconds :
+            std::min(stale_seconds, kMotorArbiterInitialHeartbeatFreshS));
+    }
+
     bool fresh(const TimePoint& now, double stale_seconds) const {
         if (!last_observed_at_ || now < *last_observed_at_) return false;
         return std::chrono::duration<double>(now - *last_observed_at_).count() <=
@@ -362,26 +368,56 @@ private:
     std::optional<TimePoint> last_observed_at_;
 };
 
+// Steady-clock throttling is independent of ROS /clock and wall-clock changes.
+class MotorArbiterHeartbeatNotice {
+public:
+    enum class Event { None, Delayed, Recovered };
+    Event update(const MotorArbiterHeartbeatState& heartbeat,
+                 const MotorArbiterHeartbeatState::TimePoint& now) {
+        if (!heartbeat.received() || heartbeat.age_seconds(now) < 0.0) return Event::None;
+        if (heartbeat.age_seconds(now) > kMotorArbiterHeartbeatWarningS) {
+            if (!last_warning_ || now - *last_warning_ >= std::chrono::seconds(1)) {
+                delayed_ = true;
+                last_warning_ = now;
+                return Event::Delayed;
+            }
+        } else if (delayed_) {
+            delayed_ = false;
+            return Event::Recovered;
+        }
+        return Event::None;
+    }
+private:
+    bool delayed_ = false;
+    std::optional<MotorArbiterHeartbeatState::TimePoint> last_warning_;
+};
+
 // Each FSM uses unique session, rearm, and active-probe frame ids. The bridge
 // echoes every marked probe until the FSM advances, so discovery delay cannot
 // exhaust a fixed ACK retry budget and an old session cannot satisfy this one.
 class MotorArbiterHandshake {
 public:
-    explicit MotorArbiterHandshake(rclcpp::Node& node)
+    using SteadyNow = std::function<MotorArbiterHeartbeatState::TimePoint()>;
+
+    // Clock injection is only a C++ offline-test seam; no ROS/config clock override.
+    explicit MotorArbiterHandshake(
+        rclcpp::Node& node, SteadyNow steady_now = std::chrono::steady_clock::now)
         : node_(node),
+          steady_now_(std::move(steady_now)),
           logger_(node.get_logger()),
           expected_bridge_node_name_(node.declare_parameter<std::string>(
               "safety.motor_arbiter_node_name", "rinbo_ros2_bridge")),
           timeout_seconds_(node.declare_parameter<double>(
               "safety.motor_arbiter_ready_timeout_s", 5.0)),
           heartbeat_stale_seconds_(node.declare_parameter<double>(
-              "safety.motor_arbiter_heartbeat_stale_s", 0.25)),
+              "safety.motor_arbiter_heartbeat_stale_s", kDefaultMotorArbiterHeartbeatStaleS,
+              heartbeat_parameter_descriptor())),
           active_ack_timeout_seconds_(node.declare_parameter<double>(
               "safety.motor_command_ack_timeout_s", 0.25)),
           command_frame_id_(make_command_frame_id(node)),
           rearm_frame_id_(command_frame_id_ + "/rearm"),
           active_probe_frame_id_(command_frame_id_ + "/active-probe"),
-          started_at_(std::chrono::steady_clock::now()) {
+          started_at_(steady_now_()) {
         validate_motor_arbiter_contract(
             expected_bridge_node_name_, timeout_seconds_,
             heartbeat_stale_seconds_, active_ack_timeout_seconds_);
@@ -408,7 +444,8 @@ public:
                     const bool previous_ready = state_.ready_status();
                     const bool previous_armed = state_.armed();
                     const bool previous_faulted = state_.faulted();
-                    state_.observe_ready_status(msg->data);
+                    state_.observe_ready_status(msg->data, heartbeat_state_.fresh_for_phase(
+                        steady_now_(), heartbeat_stale_seconds_, false));
                     changed = first_status || previous_ready != msg->data;
                     became_armed = !previous_armed && state_.armed();
                     became_faulted = !previous_faulted && state_.faulted();
@@ -490,7 +527,7 @@ public:
                    const rclcpp::MessageInfo& info) {
                 // Timestamp callback entry before either synchronous graph
                 // query so their own latency cannot extend heartbeat freshness.
-                const auto observed_at = std::chrono::steady_clock::now();
+                const auto observed_at = steady_now_();
                 std::string issue;
                 if (!publisher_is_unique_bridge(kHeartbeatTopic, info, issue)) {
                     note_untrusted_source(issue);
@@ -505,7 +542,7 @@ public:
                     if (heartbeat_state_.received())
                         heartbeat_max_gap_seconds_ = std::max(heartbeat_max_gap_seconds_, heartbeat_state_.age_seconds(observed_at));
                     heartbeat_validation_seconds_ = std::chrono::duration<double>(
-                        std::chrono::steady_clock::now() - observed_at).count();
+                        steady_now_() - observed_at).count();
                     heartbeat_max_validation_seconds_ = std::max(heartbeat_max_validation_seconds_, heartbeat_validation_seconds_);
                     ++heartbeat_count_;
                     heartbeat_state_.observe(observed_at);
@@ -580,12 +617,12 @@ public:
         return state_.ready_for_output(command_bridge_valid_) &&
             epoch_state_.received() && !epoch_state_.changed() &&
             command_bridge_valid_ &&
-            heartbeat_is_fresh_locked(std::chrono::steady_clock::now());
+            heartbeat_is_fresh_locked(steady_now_());
     }
 
     bool mark_rearm_command_about_to_publish() {
         std::lock_guard<std::mutex> lock(mutex_);
-        const auto now = std::chrono::steady_clock::now();
+        const auto now = steady_now_();
         if (!state_.can_publish_rearm(command_bridge_valid_) ||
             !epoch_state_.received() || epoch_state_.changed() ||
             !command_bridge_valid_ || !heartbeat_is_fresh_locked(now)) {
@@ -603,7 +640,7 @@ public:
     bool mark_active_command_published(
         uint32_t sequence) {
         std::lock_guard<std::mutex> lock(mutex_);
-        const auto now = std::chrono::steady_clock::now();
+        const auto now = steady_now_();
         if (!state_.ready_for_output(command_bridge_valid_) ||
             !epoch_state_.received() || epoch_state_.changed() ||
             !command_bridge_valid_ || !heartbeat_is_fresh_locked(now)) {
@@ -627,12 +664,13 @@ public:
             return reason;
         }
 
-        const auto now = std::chrono::steady_clock::now();
+        const auto now = steady_now_();
         if (state_.armed() && !command_bridge_valid_) {
             return command_bridge_issue_.empty()
                 ? "motor command endpoint is not the unique expected bridge subscriber"
                 : command_bridge_issue_;
         }
+        if (state_.armed()) log_heartbeat_notice_locked(now);
         if (state_.armed() && !heartbeat_is_fresh_locked(now)) {
             return "motor arbiter heartbeat became stale after arming; age_s=" +
                 std::to_string(heartbeat_state_.age_seconds(now)) +
@@ -640,7 +678,9 @@ public:
                 " trusted_count=" + std::to_string(heartbeat_count_) +
                 " max_gap_s=" + std::to_string(heartbeat_max_gap_seconds_) +
                 " graph_validation_s=" + std::to_string(heartbeat_validation_seconds_) +
-                " max_graph_validation_s=" + std::to_string(heartbeat_max_validation_seconds_);
+                " max_graph_validation_s=" + std::to_string(heartbeat_max_validation_seconds_) +
+                " action=" + node_.get_name() + " epoch=" + epoch_state_.boot_id() +
+                ":" + std::to_string(epoch_state_.latch_generation());
         }
         if (state_.active_ack_requested() && !state_.active_output_confirmed()) {
             const double age =
@@ -708,6 +748,14 @@ private:
     static constexpr const char* kEpochTopic = "/rinbo/motor_arbiter_epoch";
     static constexpr const char* kRearmAckTopic = "/rinbo/motor_rearm_ack";
     static constexpr const char* kActiveAckTopic = "/rinbo/motor_active_ack";
+
+    static rcl_interfaces::msg::ParameterDescriptor heartbeat_parameter_descriptor() {
+        rcl_interfaces::msg::ParameterDescriptor descriptor;
+        descriptor.read_only = true;
+        descriptor.description = "Post-arming trusted heartbeat timeout in seconds; finite (0,1]. "
+            "Read at startup from site config. Initial arming freshness stays <=0.250s.";
+        return descriptor;
+    }
 
     static std::string make_command_frame_id(const rclcpp::Node& node) {
         const auto wall_nonce = std::chrono::duration_cast<std::chrono::nanoseconds>(
@@ -825,7 +873,7 @@ private:
 
     bool heartbeat_is_fresh_locked(
         const std::chrono::steady_clock::time_point& now) const {
-        return heartbeat_state_.fresh(now, heartbeat_stale_seconds_);
+        return heartbeat_state_.fresh_for_phase(now, heartbeat_stale_seconds_, state_.armed());
     }
 
     std::string expected_ack_frame_id_locked(const std::string& probe_frame_id) const {
@@ -834,7 +882,24 @@ private:
             "|latch=" + std::to_string(epoch_state_.latch_generation());
     }
 
+    void log_heartbeat_notice_locked(const MotorArbiterHeartbeatState::TimePoint& now) const {
+        const auto event = heartbeat_notice_.update(heartbeat_state_, now);
+        if (event == MotorArbiterHeartbeatNotice::Event::Delayed) {
+            RCLCPP_WARN(logger_,
+                "MOTOR ARBITER HEARTBEAT DELAY: action=%s age_s=%.6f limit_s=%.6f epoch=%s:%u",
+                node_.get_name(), heartbeat_state_.age_seconds(now), heartbeat_stale_seconds_,
+                epoch_state_.boot_id().c_str(), epoch_state_.latch_generation());
+        } else if (event == MotorArbiterHeartbeatNotice::Event::Recovered) {
+            RCLCPP_INFO(logger_,
+                "MOTOR ARBITER HEARTBEAT RECOVERED: action=%s age_s=%.6f limit_s=%.6f epoch=%s:%u",
+                node_.get_name(), heartbeat_state_.age_seconds(now), heartbeat_stale_seconds_,
+                epoch_state_.boot_id().c_str(), epoch_state_.latch_generation());
+        }
+    }
+
     rclcpp::Node& node_;
+    SteadyNow steady_now_;
+    mutable MotorArbiterHeartbeatNotice heartbeat_notice_;
     rclcpp::Logger logger_;
     std::string expected_bridge_node_name_;
     double timeout_seconds_;

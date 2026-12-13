@@ -23,6 +23,7 @@
 #include "rmw/types.h"
 
 #include "NodeHandler.h"
+#include "../../../include/rinbo_diagnostics/execution_timing.hpp"
 #include "Motor.pb.h"
 #include "Power.pb.h"
 #include "power_command_epoch_guard.hpp"
@@ -135,7 +136,9 @@ std::string power_gid_string(const std::vector<uint8_t>& gid) {
     return out.str();
 }
 void publish_power_operation_status() {
-    std::lock_guard<std::mutex> lock(mutex_grpc_power_cmd);
+    rinbo_diagnostics::ExecutionTiming timing("bridge_power_status", "power_mutex");
+    std::unique_lock<std::mutex> lock(mutex_grpc_power_cmd);
+    timing.next("status_format_and_publish");
     if (!power_operation_status_pub) return;
     const auto now=steady_ns();
     using rinbo_ros_bridge::power_json_string;
@@ -163,7 +166,12 @@ void publish_power_operation_status() {
         << ",\"rejected_sequence\":" << power_rejected_sequence
         << ",\"rejected_request_id\":" << power_json_string(p.rejected_id)
         << ",\"rejection_reason\":" << power_json_string(p.rejection_reason) << "}";
-    std_msgs::msg::String msg; msg.data=out.str(); power_operation_status_pub->publish(msg);
+    std_msgs::msg::String msg; msg.data=out.str();
+    // A slow DDS reader must not retain the lock needed by all-off commands
+    // and incoming motor/power feedback. The receipt is a consistent snapshot.
+    lock.unlock();
+    timing.next("dds_publish");
+    power_operation_status_pub->publish(msg);
 }
 std::chrono::steady_clock::time_point last_motor_output_status_time;
 bool motor_output_status_time_valid = false;
@@ -489,6 +497,7 @@ rinbo_msgs::msg::MotorCmdStamped make_all_disabled_command_locked() {
 
 void publish_motor_command_to_grpc_locked(
     const rinbo_msgs::msg::MotorCmdStamped &command) {
+    rinbo_diagnostics::ExecutionTiming timing("bridge_forward_command", "serialize", command.header.seq);
     grpc_motor_cmd.Clear();
     const std::array<motor_msg::LegCmd *, 6> grpc_legs = {
         grpc_motor_cmd.mutable_l1(), grpc_motor_cmd.mutable_l2(),
@@ -524,9 +533,11 @@ void publish_motor_command_to_grpc_locked(
     grpc_motor_cmd.mutable_header()->mutable_stamp()->set_usec(
         (output_stamp_ns % 1000000000LL) / 1000LL);
     if (grpc_motor_cmd_pub != nullptr) {
+        timing.next("core_enqueue");
         grpc_motor_cmd_pub->publish(grpc_motor_cmd);
         // This is a transport handoff, NOT an acknowledgement from the sbRIO.
         // Preserve the source header to correlate with the requested mirror.
+        timing.next("forwarded_monitor");
         publish_command_monitor(motor_forwarded_monitor_pub, command);
     }
 }
@@ -544,10 +555,14 @@ void publish_all_disabled_locked(const std::chrono::steady_clock::time_point &no
 void ros_motor_cmd_cb(
     const rinbo_msgs::msg::MotorCmdStamped::ConstSharedPtr cmd,
     const rclcpp::MessageInfo &message_info) {
+    rinbo_diagnostics::ExecutionTiming timing("bridge_motor_command", "requested_monitor", cmd->header.seq);
     publish_command_monitor(motor_requested_monitor_pub, *cmd);
+    timing.next("publisher_graph");
     const auto publisher_guard = inspect_motor_command_publishers();
+    timing.next("command_mutex");
     const auto receive_time = std::chrono::steady_clock::now();
     std::lock_guard<std::mutex> lock(mutex_grpc_motor_cmd);
+    timing.next("validation_and_forward");
 
     if (software_estop_asserted.load()) {
         latch_motor_safety_locked("software /estop asserted");
@@ -891,7 +906,9 @@ void estop_cb(const std_msgs::msg::Bool::SharedPtr msg) {
 }
 
 void grpc_motor_state_cb(motor_msg::MotorStateStamped state) {
+    rinbo_diagnostics::ExecutionTiming timing("bridge_motor_feedback", "state_mutex", state.header().seq());
     std::lock_guard<std::mutex> lock(mutex_ros_motor_state);
+    timing.next("decode_and_command_mutex");
 
     // core::Subscriber::spinOnce() replays msgs_queue.back() until a newer TCP
     // packet arrives.  Do not turn that local replay into a fresh ROS sample:
@@ -988,14 +1005,18 @@ void grpc_motor_state_cb(motor_msg::MotorStateStamped state) {
             static_cast<uint32_t>(receipt_ns % 1000000000LL);
     }
 
+    timing.next("power_mutex");
     { std::lock_guard<std::mutex> lock(mutex_grpc_power_cmd); power_operation.motor_time=steady_ns(); }
     if (ros_motor_state_pub) {
+        timing.next("dds_publish");
         ros_motor_state_pub->publish(ros_motor_state);
     }
 }
 
 void grpc_power_state_cb(power_msg::PowerStateStamped state) {
+    rinbo_diagnostics::ExecutionTiming timing("bridge_power_feedback", "state_mutex", state.header().seq());
     std::lock_guard<std::mutex> lock(mutex_ros_power_state);
+    timing.next("decode_and_power_mutex");
 
     // See grpc_motor_state_cb(): only a new sbRIO packet may refresh the ROS
     // timestamp.  Exact core queue replays are intentionally suppressed.
@@ -1053,6 +1074,7 @@ void grpc_power_state_cb(power_msg::PowerStateStamped state) {
         power_operation.feedback((state.digital()?1:0) | (state.signal()?2:0) | (state.power()?4:0),steady_ns());
     }
     if (ros_power_state_pub) {
+        timing.next("dds_publish");
         ros_power_state_pub->publish(ros_power_state);
     }
 }
@@ -1243,10 +1265,12 @@ int main(int argc, char **argv) {
     auto previous_loop_start = std::chrono::steady_clock::now();
     int loop_counter = 0;
     while (rclcpp::ok() && bridge_shutdown_requested == 0) {
+        rinbo_diagnostics::ExecutionTiming timing("bridge_loop", "ros_dispatch");
         if (debug_mode) RCLCPP_INFO(rclcpp::get_logger("rinbo_ros2_bridge"), "Loop Count: %d", loop_counter);
 
         const auto loop_start = std::chrono::steady_clock::now();
         executor.spin_some();
+        timing.next("core_dispatch");
         const auto ros_done = std::chrono::steady_clock::now();
         core::spinOnce();
 
@@ -1255,6 +1279,7 @@ int main(int argc, char **argv) {
         const double ros_ms = std::chrono::duration<double, std::milli>(ros_done - loop_start).count();
         const double core_ms = std::chrono::duration<double, std::milli>(loop_time - ros_done).count();
         previous_loop_start = loop_start;
+        timing.next("watchdog_and_status");
         // Diagnostic threshold only: it never changes acceptance or stopping.
         if (gap_ms > 50.0 || ros_ms + core_ms > 50.0)
             RCLCPP_WARN_THROTTLE(node->get_logger(), *node->get_clock(), 1000,
@@ -1300,6 +1325,7 @@ int main(int argc, char **argv) {
         if (debug_mode) RCLCPP_INFO(rclcpp::get_logger("rinbo_ros2_bridge"), " ");
 
         loop_counter++;
+        timing.next("rate_sleep");
         rate.sleep();
     }
     } catch (const std::exception &exc) {

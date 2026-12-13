@@ -10,13 +10,16 @@ import uuid
 
 from .panel_protocol import SOCKET, URGENT, result, target, validate
 from .runtime import Runtime, Cancelled, DEFAULT_SBRIO_IP, DEFAULT_JETSON_IP
+from .calibration_progress import CalibrationProgress
+from .panel_view import STATUS, native_message, operation_detail, report_text
 
 
 class PanelError(RuntimeError):
     def __init__(self, response):
         self.response = response
         self.code = response.get('native_exit_code', response.get('exit_code', 31))
-        super().__init__(response.get('operator_message') or response.get('reason') or '原生操作未完成')
+        super().__init__(native_message(response.get('operator_message') or '') or
+                         response.get('reason') or '原生操作未完成')
 
 
 def exchange(request, endpoint=SOCKET, bootstrap=False):
@@ -70,6 +73,10 @@ class PanelRuntime(Runtime):
 
     def __init__(self, state_dir, progress=print, cancel=lambda: False, *, transport=exchange):
         super().__init__(state_dir, progress, cancel, noninteractive=True)
+        self.choose_recording = None
+        self.record_name = None
+        self.stop_download_notice = ''
+        self.panel_capabilities = set()
         self.transport = transport
         self.request_target = dict(sbrio_ip=DEFAULT_SBRIO_IP, orin_ip=DEFAULT_JETSON_IP,
                                    ros_domain_id=int(os.environ.get('ROS_DOMAIN_ID', '99')))
@@ -79,9 +86,24 @@ class PanelRuntime(Runtime):
         self.event_epoch = None
         self.prepared_plans = {}
         self.manual_completed = False
+        self.last_operation = None
+        self.operation_events = []
+        self.calibration_progress = CalibrationProgress()
+        self.last_progress_line = None
 
     def set_target(self, ip, port, local_ip):
         self.request_target.update(sbrio_ip=ip, orin_ip=local_ip, sbrio_port=port)
+
+    @property
+    def diagnostic_log_path(self):
+        # The persistent server owns process logs, not this terminal client.
+        native_dir = ((self.last_response or {}).get('data') or {}).get('native_log_dir')
+        if native_dir and Path(native_dir).is_dir():
+            return Path(native_dir)
+        # Compatibility with an already-running server that predates this field.
+        # Its event log exists and includes the operation ID and raw error.
+        events = self.state_dir / 'panel-events.log'
+        return events if events.is_file() else self.state_dir
 
     def request(self, action, data=None):
         req = dict(protocol=1, request_id=uuid.uuid4().hex, action=action, stream=False,
@@ -91,7 +113,11 @@ class PanelRuntime(Runtime):
         return req
 
     def read(self, action='CheckConnection'):
-        return self.transport(self.request(action))
+        response=self.transport(self.request(action))
+        if action=='RLStatus':
+            from .policy_models import annotate_status
+            response=annotate_status(response,self.state_dir)
+        return response
 
     def show_events(self, response):
         epoch = response.get('controller_epoch')
@@ -100,26 +126,101 @@ class PanelRuntime(Runtime):
         for event in response.get('events', []):
             if event['sequence'] > self.cursor:
                 self.cursor = event['sequence']
+                if self.pending:
+                    self.operation_events.append(event)
+                    self.operation_events = self.operation_events[-2000:]
                 line = event['line']
+                if event.get('kind')=='RLStart' and 'POLICY TRACE ' in line:
+                    continue  # Full native trace stays in logs; use 24 for a concise live view.
                 # Raw JSON remains in the native operation record. The screen
                 # shows readable progress, never mistakes a power CLI for completion.
-                if not line.startswith(('RSLIP_ACTION_STATUS=', '{')):
+                if line.startswith(('RSLIP_ACTION_STATUS=', '{')):
+                    continue
+                action = (self.pending or {}).get('action')
+                if action in ('Calibration','Standing','Tripod'):
+                    if event.get('kind') != action:
+                        continue
+                    shown = self.calibration_progress.consume(line) if action == 'Calibration' else None
+                    if shown is None:
+                        if not any(token in line for token in ('SAFETY STOP','[ERROR]','State:',
+                            'ALL ', 'STANDING HANDOFF READY','HEALTHY LEGS STANDING','STARTUP','RUNNING')):
+                            continue
+                        if any(token in line for token in ('TRACE','PREFAULT','FAULT_FRAME')):
+                            continue
+                        shown = line
+                    if shown == self.last_progress_line:
+                        continue
+                    self.last_progress_line = shown
+                    self.progress(shown)
+                else:
                     self.progress(line)
 
+    def finished_reply(self, reply):
+        if reply.get('action') in ('RLStatus','RLPrepare'):
+            from .policy_models import annotate_status
+            reply=annotate_status(reply,self.state_dir)
+        self.last_response = self.last_operation = reply
+        self.progress(f'{reply.get("action", "原生操作")}：{STATUS.get(reply["status"], reply["status"])}')
+        from .experiment import STOP_ACTIONS, stop_download_hint
+        if reply.get('action') in STOP_ACTIONS:
+            self.stop_download_notice = stop_download_hint(self.record_name, Path.home()/'rinbo_logs')
+            self.progress(self.stop_download_notice)
+        if reply.get('action') == 'Calibration' and reply['status'] == 'completed':
+            detail = operation_detail(reply, self.operation_events)
+            if detail['calibration_note']:
+                self.progress(detail['calibration_note'])
+        return reply
+
+    def operation_report(self, history=False):
+        logs = self.read('ReadLogs')
+        if logs.get('exit_code'):
+            raise PanelError(logs)
+        return report_text(logs, history=history)
+
     def run_action(self, action, data=None, *, wait=True, cancellable=True):
+        if action=='RLStart':
+            # Read-only compatibility for the already-loaded v7 owner. Repeated
+            # 28 does not re-prepare, reset or send a new handoff request.
+            observed=self.read('RLStatus')
+            current=observed.get('data') or {}
+            if (not observed.get('exit_code') and current.get('motor_authority') and
+                    current.get('state') in ('ready','forward') and
+                    (current.get('native_state') or {}).get('readiness')=='ready'):
+                hint=('Policy 已接管，輸入 forward 送前進命令；不需再次 takeover。' if current['state']=='ready'
+                      else 'Policy 正在執行前進命令；stop-rl 正常停 RL，off 停止並關電。')
+                selected=current.get('selected_model') or {}
+                if current.get('model_sha256') and selected.get('sha256') and selected['sha256']!=current['model_sha256']:
+                    hint='已選新模型，但本次仍使用原模型。先 s 停妥 → 4 站立 → 6 重新接管 → 7 前進。'
+                reply=dict(observed,status='already_satisfied',operator_message=hint,
+                           observation_only=True,requested_action='RLStart',
+                           data=dict(current,completion_scope='existing_native_rl_owner',new_motion_started=False))
+                self.last_response=self.last_operation=reply
+                self.progress(hint)
+                return reply
         req = self.request(action, data)
-        if action not in URGENT:
+        from .experiment import MOTIONS
+        if self.choose_recording and action in MOTIONS and self.choose_recording(action):
+            if 'DiagnosticStatus' not in self.panel_capabilities:
+                raise RuntimeError('常駐服務尚未載入實驗錄製版。可先從 data 手動錄製，或停妥後載入新版服務。')
+            req['record'] = True
+        self.operation_events = []
+        self.calibration_progress = CalibrationProgress()
+        self.last_progress_line = None
+        if wait and action not in URGENT:
             history = self.read('ReadLogs')
             if not history.get('exit_code'):
                 self.event_epoch = history.get('controller_epoch')
                 self.cursor = max((event['sequence'] for event in history.get('events', [])), default=0)
         self.progress(f'原生操作：{action}｜編號 {req["request_id"]}')
-        reply = self.transport(req, bootstrap=action in ('Communications', 'TuneLimits', 'SetLegMask'))
-        self.last_response = reply
+        reply = self.transport(req, bootstrap=action in ('Communications', 'TuneLimits', 'SetLegMask', 'SetTripodRatio'))
+        if action in MOTIONS and not reply.get('exit_code'):
+            self.record_name = action+'-'+req['request_id'] if req.get('record') else None
+            self.stop_download_notice = ''
+        self.last_response = self.last_operation = reply
         if reply.get('exit_code'):
             raise PanelError(reply)
         if not wait or reply['status'] != 'started':
-            return reply
+            return self.finished_reply(reply)
         self.pending = req
         epoch = reply.get('controller_epoch')
         # Each poll is ReadLogs, never a re-submission of a hardware request.
@@ -134,20 +235,19 @@ class PanelRuntime(Runtime):
                 if logs.get('exit_code'):
                     raise PanelError(dict(logs, reason='監看連線中斷；原生操作可能仍在執行。請查看狀態或按停止。'))
                 if epoch and logs.get('controller_epoch') != epoch:
-                    raise PanelError(result(req, 'state_unknown', 31, '原生控制者已重載；不重送動作，請選 5 查看狀態。'))
+                    raise PanelError(result(req, 'state_unknown', 31, '原生控制者已重載；不重送動作，請輸入 status 查看狀態。'))
                 self.show_events(logs)
                 reply = next((item for item in logs.get('operations', [])
                               if item['request_id'] == req['request_id']), None)
                 if reply and reply['status'] not in ('started', 'accepted', 'running', 'native_done'):
-                    self.last_response = reply
+                    self.last_response = self.last_operation = reply
                     if reply.get('exit_code'):
                         raise PanelError(reply)
-                    return reply
-                if action in ('Standing', 'Tripod') and reply and reply['status'] == 'running':
-                    self.last_response = reply
-                    return reply  # show "started", never "completed"
+                    return self.finished_reply(reply)
+                if action == 'Tripod' and reply and reply['status'] == 'running':
+                    return self.finished_reply(reply)  # keep stop menu reachable while walking
                 if time.monotonic() >= deadline:
-                    raise PanelError(result(req, 'state_unknown', 31, '等待操作結果逾時；請選 5 查看或選 4 停止，不會重送動作。'))
+                    raise PanelError(result(req, 'state_unknown', 31, '等待操作結果逾時；請輸入 status 查看或 off 停止並關電，不會重送動作。'))
                 if time.monotonic()-last_notice >= 5:
                     self.progress('原生操作仍在處理；Q 可停止並收尾。')
                     last_notice = time.monotonic()
@@ -163,15 +263,62 @@ class PanelRuntime(Runtime):
         finally:
             self.pending = None
 
-    def panel_status(self):
-        response = self.read()
+    def forward_policy(self, vx=.2, duration=10.):
+        import math
+        if not math.isfinite(vx) or not .1 < vx <= .45 or not math.isfinite(duration) or not 0 < duration <= 120:
+            raise ValueError('前進命令需 0.10 < vx <= 0.45；架空單次 0 < 秒數 <= 120。')
+        status=self.read('RLStatus')
+        data=status.get('data') or {}
+        if status.get('exit_code') or not data.get('motor_authority') or data.get('state')!='ready':
+            raise RuntimeError('先輸入 takeover，等到「接管就緒」再輸入 forward。')
+        session=data['session']
+        self.progress(f'架空前進命令 vx={vx:.2f}，持續 {duration:g} 秒（命令值，不是實測速度）。Q／空白／Esc／Ctrl+C 停止並關電。')
+        start=time.monotonic();next_report=start
+        try:
+            while time.monotonic()-start < duration:
+                if self.cancel():
+                    self.run_action('Stop',cancellable=False)
+                    return
+                sent=time.monotonic()
+                reply=self.transport(self.request('RLCommand',dict(session=session,vx=vx,sent_s=sent)))
+                if reply.get('exit_code'):
+                    raise PanelError(reply)
+                if sent>=next_report:
+                    self.progress(f'RL 前進 {sent-start:.1f}/{duration:g}s｜vx={vx:.2f}｜持續更新中')
+                    next_report=sent+1
+                time.sleep(max(0,.05-(time.monotonic()-sent)))
+        except BaseException:
+            self.run_action('Stop',cancellable=False)
+            raise
+        self.run_action('RLNormalStop',cancellable=False)
+
+    def connection_status(self):
+        """Allow the owner to recover an existing idle transport after DHCP changes."""
+        return self.panel_status(check_connection=True)
+
+    def panel_status(self, *, check_connection=False):
+        if check_connection:
+            response = self.read('CheckConnection')
+        elif not self.panel_capabilities or 'DiagnosticStatus' in self.panel_capabilities:
+            response = self.read('DiagnosticStatus')
+            if response.get('exit_code') and not self.panel_capabilities:
+                old=self.read('TripodStatus')
+                if old.get('controller_version','').startswith('panel-local-v7.5'):
+                    response=self.read()  # preserve the already-running legacy owner's normal menu
+        else:
+            response = self.read()
+        self.panel_capabilities=set(response.get('capabilities', []))
         self.last_response = response
+        info = (response.get('data') or {}).get('discovery') or {}
+        if info.get('ip'):
+            self.set_target(info['ip'],info['port'],info['local_ip'])
         snapshot = dict(bridge_count=0, writers=[], motor_fresh=False, power_fresh=False,
                         sensors_on=False, relay_on=None, voltage=None, legs={})
         snapshot.update(response.get('data') or {})
         snapshot['status_read_deferred'] = (snapshot.get('readiness') == 'starting'
                                            and 'bridge_count' not in (response.get('data') or {}))
         snapshot.update(controller_version=response.get('controller_version', '未啟動'),
+                        controller_epoch=response.get('controller_epoch'),
                         native_features_ready='Manual' in response.get('capabilities', []),
                         controller_target=response.get('controller_target'),
                         active_operation=response.get('active_operation'),
@@ -182,6 +329,25 @@ class PanelRuntime(Runtime):
         return snapshot
 
     status = panel_status
+
+    def wiring_action(self, action, data=None):
+        if action not in self.read().get('capabilities', []):
+            raise RuntimeError('目前的常駐面板尚未載入逐軸測試。設備停妥後需載入新版 rinbo-panel.service。')
+        self.manual_completed = False
+        return self.run_action(action, data)['data']
+
+    def encoder_sample(self):
+        import subprocess
+        import sys
+        result = subprocess.run([sys.executable, '-m', 'rinbo_control.encoder_calibration', '--capture'],
+                                capture_output=True, text=True, timeout=10)
+        try:
+            value = json.loads(result.stdout.strip().splitlines()[-1])
+        except (ValueError, IndexError):
+            raise RuntimeError('Encoder 回讀程序未取得有效結果：'+result.stderr[-400:])
+        if result.returncode or 'error' in value:
+            raise RuntimeError(value.get('error', 'Encoder 回讀未完成'))
+        return value
 
     def reconnect(self, ip, port=50051, local_ip=DEFAULT_JETSON_IP):
         self.set_target(ip, port, local_ip)

@@ -23,6 +23,10 @@ class DecodedMotorCommand:
     safe_action: np.ndarray
     target_main_drive_velocity: np.ndarray
     target_abad_position: np.ndarray
+    # Diagnostic targets before deployment-only rate/absolute limits. They are
+    # never packed as motor commands and do not authorize output.
+    semantic_main_drive_velocity: np.ndarray | None = None
+    semantic_abad_position: np.ndarray | None = None
 
 
 class ActionDecoder:
@@ -557,6 +561,8 @@ class ActionDecoder:
         target_abad_pos *= warmup
         target_abad_pos = np.clip(target_abad_pos, -self.abad_pos_limit, self.abad_pos_limit)
 
+        semantic_main = final_drive_vel.copy()
+        semantic_abad = target_abad_pos.copy()
         max_dv = self.main_drive_slew_rate * max(dt, 0.0)
         final_drive_vel = np.clip(final_drive_vel, self.prev_target_drive_vel - max_dv, self.prev_target_drive_vel + max_dv)
         max_dp = self.abad_slew_rate * max(dt, 0.0)
@@ -574,7 +580,7 @@ class ActionDecoder:
         abad_cmd_pos = self._apply_position_hooks(target_abad_pos, self.abad_sign, self.abad_zero_offset)
         damper_cmd_pos = self._apply_position_hooks(self.init_damper_pos, self.damper_sign, self.damper_zero_offset)
 
-        return self._pack_command(
+        result = self._pack_command(
             main_position=main_cmd_pos,
             main_velocity=main_cmd_vel,
             abad_position=abad_cmd_pos,
@@ -585,6 +591,9 @@ class ActionDecoder:
             target_main_drive_velocity=final_drive_vel,
             target_abad_position=target_abad_pos,
         )
+        result.semantic_main_drive_velocity = semantic_main
+        result.semantic_abad_position = semantic_abad
+        return result
 
     @staticmethod
     def _apply_position_hooks(values: np.ndarray, sign: np.ndarray, offset: np.ndarray) -> np.ndarray:

@@ -606,6 +606,21 @@ class ObservationBuilder:
         self.cmd_vel = cmd
         self.cmd_time = now_s if now_s is not None else _stamp_to_float(msg)
 
+    def external_command_stop_reason(self, now_s: float, timeout_s: float) -> str | None:
+        """External command expiry/zero is a stop request, not a policy input trick."""
+        if self.command_profile != "external_cmd_vel":
+            return None
+        age = None if self.cmd_time is None else now_s - self.cmd_time
+        if age is None or not math.isfinite(age) or age < 0 or age >= timeout_s:
+            self.cmd_vel[:] = 0.0
+            return "external command unavailable or expired"
+        if not np.isfinite(self.cmd_vel).all():
+            self.cmd_vel[:] = 0.0
+            return "external command non-finite"
+        if not np.any(self.cmd_vel):
+            return "external zero command: native output stop required"
+        return None
+
     def set_policy_running(self, running: bool) -> None:
         """Activate a fixed deployment command only while policy output runs.
 

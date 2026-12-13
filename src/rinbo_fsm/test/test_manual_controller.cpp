@@ -78,16 +78,22 @@ TEST_F(ManualControllerTest, StopIsLatchedAndNormalStopPreservesCalibration) {
 
 // A ROS-only mock implements the actual Bridge rule: active ACKs require an
 // enabled main drive (or servo mode). No gRPC, power tool, or hardware is used.
-enum class Fault { None, MotorStale, PowerStale, Estop, Epoch, Heartbeat, Nan, Overspeed, Stuck, StuckVelocity };
+enum class Fault { None, MotorStale, PowerStale, Estop, Epoch, Heartbeat, Nan, Overspeed, Stuck, StuckVelocity, Abad, AbadSwapped, AbadStuck, AbadNoReturn, MainJog, AbadLate, AbadDead };
 class ManualWireTest : public ManualControllerTest, public ::testing::WithParamInterface<Fault> {};
 TEST_P(ManualWireTest, RealRosHandshakeMotionAndFailClosedOutput) {
-    rinbo_config::MotionSession session(rinbo_config::Stage::Manual,path);
-    auto p = plan(); p.duration = 1.0;
+    const bool servo = GetParam()==Fault::Abad || GetParam()==Fault::AbadSwapped ||
+                      GetParam()==Fault::AbadStuck || GetParam()==Fault::AbadNoReturn;
+    std::optional<rinbo_manual::WiringTrial> trial;
+    if (servo || GetParam() == Fault::MainJog || GetParam() == Fault::AbadLate ||
+        GetParam() == Fault::AbadDead)
+        trial = rinbo_manual::WiringTrial::parse("L2", servo ? "delta" : "main", servo ? "20" : "5");
+    rinbo_config::MotionSession session(trial ? rinbo_config::Stage::Wiring : rinbo_config::Stage::Manual,path,{"L2"});
+    auto p = trial ? trial->plan() : plan(); p.duration = 1.0;
     if (GetParam() == Fault::StuckVelocity) {
         p.legs[1].mode = rinbo_manual::Mode::Velocity;
         p.legs[1].speed = 5.0;
     }
-    auto node = std::make_shared<ManualController>(session,p);
+    auto node = std::make_shared<ManualController>(session,p,trial);
     auto bridge = std::make_shared<rclcpp::Node>("rinbo_ros2_bridge");
     const auto durable = rclcpp::QoS(1).reliable().transient_local();
     auto ready = bridge->create_publisher<std_msgs::msg::Bool>("/rinbo/motor_arbiter_ready",durable);
@@ -99,7 +105,9 @@ TEST_P(ManualWireTest, RealRosHandshakeMotionAndFailClosedOutput) {
     auto power = bridge->create_publisher<rinbo_msgs::msg::PowerStateStamped>("/power/state",1);
     auto estop = bridge->create_publisher<std_msgs::msg::Bool>("/estop",10);
     rinbo_msgs::msg::MotorCmdStamped last;
-    bool saw_probe = false, saw_pwm = false, command_seen = false;
+    uint32_t selected_servo = 2000, peak = 2000;
+    bool saw_probe = false, saw_pwm = false, command_seen = false, rearmed = false;
+    int late_samples = 0;
     std::string last_report;
     auto reports = bridge->create_subscription<std_msgs::msg::String>("/rinbo/manual/status",1,
         [&](std_msgs::msg::String::SharedPtr msg) { last_report = msg->data; });
@@ -108,16 +116,29 @@ TEST_P(ManualWireTest, RealRosHandshakeMotionAndFailClosedOutput) {
             last = *cmd; command_seen = true;
             EXPECT_FALSE(cmd->l1.enable); EXPECT_FALSE(cmd->l3.enable);
             EXPECT_FALSE(cmd->r1.enable); EXPECT_FALSE(cmd->r2.enable); EXPECT_FALSE(cmd->r3.enable);
-            EXPECT_EQ(cmd->servo_control_mode,0U); EXPECT_FALSE(cmd->l2.reset_position);
-            EXPECT_LE(cmd->l2.voltage,20.0);
+            EXPECT_FALSE(cmd->l2.reset_position);
+            if (servo) {
+                EXPECT_FALSE(cmd->l2.enable);
+                if (cmd->servo_control_mode == 2) {
+                    selected_servo = cmd->sl2.position_encoder;
+                    EXPECT_GE(selected_servo,2000u); EXPECT_LE(selected_servo,2020u);
+                    for (auto pos : {cmd->sl1,cmd->sl3,cmd->sr1,cmd->sr2,cmd->sr3})
+                        EXPECT_EQ(pos.position_encoder,2000u);
+                    saw_pwm = saw_pwm || selected_servo != 2000;
+                }
+            } else {
+                EXPECT_EQ(cmd->servo_control_mode,0U);
+                EXPECT_LE(cmd->l2.voltage,p.max_pwm);
+            }
             const auto& frame = cmd->header.frame_id;
             auto acknowledgement = cmd->header;
             acknowledgement.frame_id += "|bridge=test-boot|latch=1";
             if (frame.find("/rearm") != std::string::npos) {
                 EXPECT_FALSE(cmd->l2.enable);
                 rearm->publish(acknowledgement);
+                rearmed = true;
             }
-            if (cmd->l2.enable && frame.find("/active-probe") != std::string::npos) {
+            if ((cmd->l2.enable || cmd->servo_control_mode == 2) && frame.find("/active-probe") != std::string::npos) {
                 saw_probe = true; EXPECT_EQ(cmd->l2.voltage,0);
                 active->publish(acknowledgement);
             }
@@ -147,11 +168,35 @@ TEST_P(ManualWireTest, RealRosHandshakeMotionAndFailClosedOutput) {
                 m.l2.position = -q[1]*rinbo_manual::counts_per_degree;
                 if (fault == Fault::Overspeed) m.l2.position -= 20000;
                 if (fault == Fault::Nan) m.l2.position = std::numeric_limits<float>::quiet_NaN();
+                if (trial) {
+                    // Sensors are powered for every wiring trial: ABAD reads real counts.
+                    for (auto channel : {&m.sl1,&m.sl2,&m.sl3,&m.sr1,&m.sr2,&m.sr3})
+                        channel->position_encoder = 2000;
+                }
+                if (GetParam() == Fault::AbadDead)
+                    for (auto channel : {&m.sl1,&m.sl2,&m.sl3,&m.sr1,&m.sr2,&m.sr3})
+                        channel->position_encoder = 0;
+                if (GetParam() == Fault::AbadLate) {
+                    // Field case 2026-12-10: all ABAD 0 until sensor power-up, then
+                    // SR3 reports 0 a few samples after the others before its 991.
+                    if (!rearmed) {
+                        for (auto channel : {&m.sl1,&m.sl2,&m.sl3,&m.sr1,&m.sr2,&m.sr3})
+                            channel->position_encoder = 0;
+                    } else m.sr3.position_encoder = ++late_samples <= 3 ? 0 : 991;
+                }
+                if (servo) {
+                    if (GetParam() == Fault::AbadSwapped) m.sr1.position_encoder = selected_servo;
+                    else if (GetParam() != Fault::AbadStuck) m.sl2.position_encoder = selected_servo;
+                    if (GetParam() == Fault::AbadNoReturn) {
+                        peak = std::max(peak, selected_servo);
+                        m.sl2.position_encoder = peak;
+                    }
+                }
                 motors->publish(m);
             }
             if (fault != Fault::PowerStale) {
                 rinbo_msgs::msg::PowerStateStamped s;
-                s.header.stamp=bridge->now(); s.header.seq=seq; s.power=true; s.v_7=24;
+                s.header.stamp=bridge->now(); s.header.seq=seq; s.power=true; s.digital=s.signal=true; s.v_7=24;
                 power->publish(s);
             }
             if (fault == Fault::Estop) estop->publish(r);
@@ -159,9 +204,25 @@ TEST_P(ManualWireTest, RealRosHandshakeMotionAndFailClosedOutput) {
         executor.spin_some();
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
+    if (GetParam() == Fault::AbadDead) {
+        // Never powered ABAD sensors: no baseline, no active output, clear reason.
+        EXPECT_TRUE(node->finished()); EXPECT_TRUE(node->failed());
+        EXPECT_FALSE(saw_probe); EXPECT_FALSE(saw_pwm);
+        EXPECT_NE(ManualOfflineTestAccess::reason(*node).find("did not settle"),std::string::npos);
+        return;
+    }
     EXPECT_TRUE(command_seen); EXPECT_TRUE(saw_probe); EXPECT_TRUE(saw_pwm);
     EXPECT_TRUE(node->finished());
-    EXPECT_EQ(node->failed(),GetParam()!=Fault::None);
+    EXPECT_EQ(node->failed(),GetParam()!=Fault::None && GetParam()!=Fault::Abad && GetParam()!=Fault::MainJog &&
+                             GetParam()!=Fault::AbadLate) << ManualOfflineTestAccess::reason(*node);
+    EXPECT_EQ(last.servo_control_mode,0u);
+    if (trial) {
+        session.complete();
+        EXPECT_THROW(rinbo_config::check_manual_readiness(session.config(), {"L2"}), std::exception);
+    }
+    if (GetParam()==Fault::AbadSwapped) EXPECT_NE(ManualOfflineTestAccess::reason(*node).find("R1"),std::string::npos);
+    if (GetParam()==Fault::AbadNoReturn) EXPECT_NE(ManualOfflineTestAccess::reason(*node).find("return"),std::string::npos);
+    if (GetParam()==Fault::AbadStuck) EXPECT_NE(ManualOfflineTestAccess::reason(*node).find("target not reached"),std::string::npos);
     EXPECT_FALSE(last.l2.enable); EXPECT_EQ(last.l2.voltage,0);
     if (GetParam() == Fault::Stuck || GetParam() == Fault::StuckVelocity) {
         const auto reason = ManualOfflineTestAccess::reason(*node);
@@ -176,7 +237,8 @@ TEST_P(ManualWireTest, RealRosHandshakeMotionAndFailClosedOutput) {
 }
 INSTANTIATE_TEST_SUITE_P(IsolatedDomain,ManualWireTest,::testing::Values(
     Fault::None,Fault::MotorStale,Fault::PowerStale,Fault::Estop,
-    Fault::Epoch,Fault::Heartbeat,Fault::Nan,Fault::Overspeed,Fault::Stuck,Fault::StuckVelocity));
+    Fault::Epoch,Fault::Heartbeat,Fault::Nan,Fault::Overspeed,Fault::Stuck,Fault::StuckVelocity,
+    Fault::Abad,Fault::AbadSwapped,Fault::AbadStuck,Fault::AbadNoReturn,Fault::MainJog,Fault::AbadLate,Fault::AbadDead));
 
 TEST_F(ManualControllerTest, ExplicitManualProfileOverridesStandingAndKeepsPlanCap) {
     std::filesystem::copy_file(std::filesystem::path(RINBO_FSM_SOURCE_DIR)/"test/fixtures/robot_restore_choices.yaml",path,std::filesystem::copy_options::overwrite_existing);

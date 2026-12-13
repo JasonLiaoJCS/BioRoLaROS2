@@ -12,6 +12,7 @@ import signal
 import socket
 import socketserver
 import sqlite3
+import subprocess
 import struct
 import threading
 import time
@@ -19,13 +20,18 @@ import uuid
 
 from .panel_protocol import ROOT, MAX_REQUEST, MOTION, READONLY, URGENT, ACTIONS, result, validate, target
 from .panel_native import Native, NativeFailure
+from .tripod_monitor import TripodMonitor, STOP as TRIPOD_STOP
+from .plans import friendly_error
 
-VERSION = 'panel-local-v5-20260911'
-STOP_PRIORITY = {'StopMotion': 1, 'Stop': 2, 'EmergencyStop': 3}
+VERSION = 'panel-local-v7.6-experiments-20261204'
+STOP_PRIORITY = {'StopMotion': 1, 'RLNormalStop': 1, 'Stop': 2, 'EmergencyStop': 3}
 
 
 class Controller:
-    def __init__(self, root, factory=Native):
+    def __init__(self, root, factory=Native, discovery=None):
+        self.discovery = discovery
+        self.connected_endpoint = None
+        self.auto_attempt = self.auto_request = None
         self.root = Path(root)
         self.root.mkdir(parents=True, exist_ok=True, mode=0o700)
         self.lock = threading.RLock()
@@ -65,6 +71,21 @@ class Controller:
         self.logger.setLevel(logging.INFO)
         handler = RotatingFileHandler(self.root/'panel-events.log', maxBytes=2_000_000, backupCount=3)
         self.logger.addHandler(handler)
+        self.tripod = TripodMonitor()
+        self.tripod_stop_id = None
+        self.last_tripod = {}
+        for (response,) in self.db.execute("SELECT response FROM requests WHERE json_extract(request,'$.action')='Tripod' ORDER BY rowid DESC"):
+            past = json.loads(response)
+            if past['status'] in ('rejected', 'unsupported'):
+                continue
+            self.tripod.begin(past['request_id'])
+            if not (past.get('data') or {}).get('tripod'):
+                self.tripod.recover_fault_frame(self.root, past)
+            self.tripod.finish(past['status'], past.get('reason', ''))
+            self.last_tripod = (past.get('data') or {}).get('tripod') or self.tripod.snapshot()
+            break
+        from .experiment import MotionRecorder
+        self.recorder=MotionRecorder(self.root,self.emit)
         self.native = factory(self.root, self.emit)
         self.native.finish = self.finish
         self.native.emergency_required = bool(self.emergency_context)
@@ -137,7 +158,7 @@ class Controller:
                     recoverable=bool(latched or emergency), recovery_action=recovery, recovery_steps=steps,
                     action_availability={**{action: ('blocked_emergency' if emergency else
                         'recovery_required' if latched else 'busy' if pending else 'subject_to_native_checks')
-                        for action in ('PowerOn','Calibration','Standing','Tripod','Manual')},
+                        for action in ('PowerOn','Calibration','Standing','Tripod','Manual','WireTest','WireSense')},
                         'Communications': 'busy' if pending else ('requires_emergency_reset' if emergency else 'available'),
                         'ResetEmergency': 'busy' if pending else 'available',
                         **{action:'available' for action in ('Stop','StopMotion','EmergencyStop','CheckConnection','ReadLogs')}},
@@ -151,6 +172,8 @@ class Controller:
     def emit(self, kind, line):
         with self.lock:
             for part in str(line).splitlines():
+                if kind == 'Tripod' and self.tripod.rid == getattr(self.native, 'motion_id', None):
+                    self.tripod.observe(part)
                 self.serial += 1
                 row = dict(sequence=self.serial, epoch=self.epoch, kind=kind, line=part,
                            wall_time_ns=time.time_ns(), monotonic_ns=time.monotonic_ns())
@@ -166,6 +189,10 @@ class Controller:
             # The first failure is authoritative even when later cleanup fails.
             if previous['exit_code'] and previous['status'] not in ('started', 'accepted'):
                 return
+            if req['action'] == 'Tripod' and self.tripod.rid == rid and status not in ('started','running'):
+                self.tripod.finish(status, reason)
+                self.last_tripod = self.tripod.snapshot()
+                data = dict(data or {}, tripod=self.last_tripod)
             value = result(req, status, code if code >= 0 else 31, reason,
                            controller_epoch=self.epoch, native_exit_code=code, data=data,
                            controller_version=VERSION, updated_at_ns=time.time_ns())
@@ -187,7 +214,7 @@ class Controller:
             if success and reset and not other_stops:
                 next_emergency = None
             release = (success and rid not in self.superseded and not other_stops and not next_emergency and
-                       ((owns_latch and (verified_stop or (req['action'] == 'StopMotion' and self.stopmotion_may_clear)))
+                       ((owns_latch and (verified_stop or (req['action'] in ('StopMotion','RLNormalStop') and self.stopmotion_may_clear)))
                         or recovered or reset))
             if release:
                 next_latched, next_context = False, None
@@ -197,6 +224,8 @@ class Controller:
                      else 'stop_not_released'), status)
             readiness = ('backend_unavailable' if req['action'] == 'Stop' and success
                          else ('ready' if req['action'] in ('Communications','ResetEmergency') and success else None))
+            if req['action']=='RLStart' and (data or {}).get('motor_authority') and (data or {}).get('state') in ('ready','forward'):
+                readiness='ready'  # Native.rl_status already verified this live owner and fresh state.
             control = self.control_info(readiness, latched=next_latched, context=next_context,
                                         pending=other_stops, emergency=next_emergency or False)
             if code == 0 and status == 'completed' and req['action'] in ('Communications', 'Stop'):
@@ -209,13 +238,22 @@ class Controller:
                 value['reason'] = '通訊已就緒，已取得本次關電確認；可直接開啟動力。'
             elif code == 0 and reset and release:
                 value['reason'] = '急停復歸完成，通訊已就緒並保持關電；可自行開啟動力。'
-            elif code == 0 and req['action'] == 'StopMotion' and (data or {}).get('no_motion'):
-                value['reason'] = ('目前沒有動作程序；硬體輸出狀態已確認。' if (data or {}).get('verified') else
+            elif code == 0 and req['action'] in ('StopMotion','RLNormalStop') and (data or {}).get('no_motion'):
+                value['reason'] = ('目前沒有動作程序；Bridge 已回報停用輸出。若實體仍轉動，請使用實體急停。' if (data or {}).get('verified') else
                                    '目前沒有動作程序；未連線，硬體輸出狀態尚未確認。')
             message = (value['reason'] if code == 0 else
                        '原生操作未完成：'+reason+'。'+' '.join(control['recovery_steps']))
+            if (data or {}).get('operator_hint') and not next_latched and not next_emergency:
+                message=data['operator_hint']
+            if code != 0 and 'opposite encoder travel:' in reason:
+                message = friendly_error(reason) + ' 重連通訊不會修正此異常，請先停止並關電。'
+                if next_latched or next_emergency:
+                    message += ' ' + ' '.join(control['recovery_steps'])
             value['operator_message'] = message
             value['data'] = dict(data or {}, control=control, operator_message=message, native_reason=reason)
+            native_runtime = getattr(self.native, 'runtime', None)
+            if native_runtime is not None:
+                value['data']['native_log_dir'] = str(native_runtime.log_dir)
             aliases = []
             if status not in ('started', 'accepted', 'running', 'holding', 'native_done'):
                 for alias in self.aliases.get(rid, []):
@@ -248,9 +286,12 @@ class Controller:
             self.latched, self.latch_context, self.emergency_context = next_latched, next_context, next_emergency
             self.native.emergency_required = bool(next_emergency)
             if success and verified_stop:
+                self.connected_endpoint = None
                 self.closed_session = {'operation_id': rid, 'controller_epoch': self.epoch,
                                        'scope': 'native_session_closed', 'hardware_confirmation': 'historical_only',
                                        'target': list(target(req))}
+            if status not in ('running','ready','holding','native_done','started','accepted'):
+                self.recorder.finished(rid)
             kind = req['action'] if req['action'] in MOTION else 'GUI'
             self.emit(kind, 'RSLIP_ACTION_STATUS='+json.dumps(dict(kind=kind, **value), ensure_ascii=False))
             if status not in ('started', 'accepted', 'running', 'holding', 'native_done'):
@@ -258,15 +299,139 @@ class Controller:
                 for alias, alias_value in aliases:
                     self.emit('GUI', 'RSLIP_ACTION_STATUS='+json.dumps(dict(kind='GUI', **alias_value), ensure_ascii=False))
 
+    def network_status(self, req, snapshot):
+        port = req.get('sbrio_port', 50051)
+        connected = self.connected_endpoint
+        live = (connected and snapshot.get('motor_fresh') and snapshot.get('power_fresh')
+                and connected['ip'])
+        info = self.discovery.poll(port, live=live, save=not connected)
+        if req['action']=='DiagnosticStatus' or not connected or info.get('state') != 'ready':
+            return info
+        fields = ('ip','local_ip','interface','port')
+        destination = tuple(info[k] for k in fields)
+        if destination == tuple(connected[k] for k in fields):
+            return info
+        if self.latched or self.emergency_context or getattr(self.native, 'motion', None):
+            return dict(info, message='已找到新位址，等待現有動作停止或保護狀態解除')
+        if not self.active and not self.urgent_pending and destination != self.auto_attempt:
+            request = dict(req, action='Communications', request_id=uuid.uuid4().hex,
+                           sbrio_ip=info['ip'], orin_ip=info['local_ip'])
+            self.auto_request = request['request_id']
+            admitted = self.submit(request)
+            if admitted['status']=='started':
+                self.auto_attempt = destination
+        message = ('正用新位址恢復通訊' if self.active == self.auto_request else
+                   '已找到新位址，通訊尚未恢復；可按 1 重試')
+        return dict(info, message=message)
+
+    def control_request(self, req):
+        # Stop always addresses the current owner, including during discovery.
+        bound = self.native.target
+        if req['action'] not in URGENT:
+            endpoint = self.connected_endpoint
+            if not endpoint or not self.discovery.current(endpoint):
+                raise NativeFailure('通訊目標尚未確認或網路已切換；請先建立通訊。')
+            if not bound or bound[:2] != (endpoint['ip'], endpoint['local_ip']):
+                raise NativeFailure('控制端尚未綁定已驗證的 sbRIO；請先建立通訊。')
+        if bound:
+            return dict(req, sbrio_ip=bound[0], orin_ip=bound[1],
+                        sbrio_port=bound[3] if len(bound)>3 else 50051)
+        return req
+
+    def connect_verified(self, req):
+        action = req['action']
+        automatic = req['request_id'] == self.auto_request
+        port = req.get('sbrio_port',50051)
+        self.emit('GUI', '正在核對 sbRIO 身分與目前路由')
+        endpoint = self.discovery.resolve(port, self.native.cancel.is_set)
+        def connect(info):
+            effective = dict(req, sbrio_ip=info['ip'], orin_ip=info['local_ip'])
+            self.emit('GUI', f"已辨識 sbRIO {info['ip']}，由 {info['interface']} 建立通訊")
+            self.native.prepare_endpoint(effective)
+            with self.lock:
+                self.native.check_cancel()
+                self.native.bind(effective)
+                with self.db:
+                    self.db.execute("INSERT OR REPLACE INTO metadata VALUES ('target', ?)",
+                                    (json.dumps(self.native.target),))
+            if automatic:
+                return self.native.reconnect_transport(effective)
+            return self.native.execute(effective)
+        try:
+            data = connect(endpoint)
+        except (RuntimeError,OSError) as first:
+            self.native.check_cancel()
+            if action != 'Communications' or automatic:
+                raise
+            self.discovery.invalidate()
+            replacement = self.discovery.resolve(port, self.native.cancel.is_set)
+            if (replacement['ip'],replacement['local_ip']) == (endpoint['ip'],endpoint['local_ip']):
+                raise first
+            endpoint = replacement
+            data = connect(endpoint)
+        self.discovery.connected(endpoint)
+        with self.lock:
+            self.connected_endpoint = endpoint
+            self.auto_attempt = None
+        return dict(data,effective_target=endpoint)
+
     def submit(self, req):
         validate(req)
+        # Model preparation can take seconds; never hold the stop admission lock
+        # or bind a hardware target while performing CPU-only inference.
+        if req['action'] == 'RLCommand':
+            with self.lock:
+                if self.active or self.urgent_pending or self.latched or self.emergency_context:
+                    return result(req, 'rejected', 20, 'RL command blocked by native stop/busy state')
+                try:
+                    data = self.native.rl_command(self.control_request(req) if self.discovery else req)
+                    return result(req, 'completed', data=data, controller_epoch=self.epoch, controller_version=VERSION)
+                except (OSError, ValueError, NativeFailure) as exc:
+                    return result(req, 'rejected', 20, str(exc))
+        if req['action'] in ('RLPrepare', 'RLStatus'):
+            from .rl_operations import operate, workspace_root
+            try:
+                with self.lock:
+                    native_snapshot = self.observed_status()
+                status, code, data = operate(req['action'], workspace_root(), native_snapshot)
+                with self.lock:
+                    data.update(self.native.rl_status())
+            except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
+                return result(req, 'failed', 20, str(exc), controller_version=VERSION)
+            return result(req, status, code, data.get('first_fault') or '',
+                          controller_epoch=self.epoch, controller_version=VERSION, data=data)
         with self.lock:
+            if req['action']=='RLNormalStop' and self.native.motion_kind!='RLStart':
+                starting_rl=self.active and any(row.get('request_id')==self.active and row.get('action')=='RLStart'
+                                               for row in self.operations())
+                if not starting_rl:
+                    return result(req,'already_satisfied',data={'stop_scope':'no RL owner; other motion unchanged'},
+                                  controller_version=VERSION,controller_epoch=self.epoch)
+            if req['action'] == 'TripodStatus':
+                view = self.tripod.snapshot() if self.tripod.active else self.last_tripod or self.tripod.snapshot()
+                with self.recorder.lock:
+                    recording=self.recorder.recent.get(view.get('operation_id'))
+                if recording: view=dict(view,recording=recording)
+                if self.tripod_stop_id:
+                    row = self.db.execute('SELECT response FROM requests WHERE id=?',(self.tripod_stop_id,)).fetchone()
+                    if row:
+                        stop = json.loads(row[0])
+                        view = dict(view, stop=dict(action=stop['action'], status=stop['status'],
+                                                    reason=stop.get('reason','')))
+                return result(req, 'completed', data=view, controller_epoch=self.epoch, controller_version=VERSION)
             if req['action'] == 'ReadLogs':
                 return result(req, 'completed', controller_epoch=self.epoch,
                               controller_version=VERSION, events=list(self.events), operations=self.operations(),
                               emergency_latched=bool(self.emergency_context), stop_blocked=self.latched, latch=self.latch_context)
-            if req['action'] == 'CheckConnection':
+            if req['action'] in ('CheckConnection','DiagnosticStatus'):
                 snapshot = self.observed_status()
+                if self.discovery:
+                    snapshot = dict(snapshot, discovery=self.network_status(req, snapshot))
+                    info = snapshot['discovery']
+                    if self.native.target and (info.get('state') != 'ready' or not self.connected_endpoint or
+                            (info.get('ip'),info.get('local_ip')) != self.native.target[:2] or
+                            self.connected_endpoint['ip'] != info.get('ip')):
+                        snapshot['readiness'] = 'backend_unavailable'
                 control = self.control_info(snapshot.get('readiness'))
                 return result(req, 'completed', controller_epoch=self.epoch,
                               controller_version=VERSION, capabilities=sorted(ACTIONS-{'FpgaConsole','PhysicalCleanup'}),
@@ -280,6 +445,8 @@ class Controller:
                     return result(req, 'rejected', 20, 'request_id_conflict')
                 return dict(json.loads(row[1]), replayed=True)
             action = req['action']
+            if self.discovery and action in URGENT and self.native.target:
+                req = self.control_request(req)
             if (action == 'Stop' and self.closed_session and
                     self.closed_session.get('target') == list(target(req)) and not self.latched and
                     not self.active and not self.urgent_pending and self.native.session_quiescent()):
@@ -302,7 +469,7 @@ class Controller:
             leader = next((rid for rid, pending in self.urgent_requests.items()
                            if rid not in self.superseded and
                            (pending['action'] == action or
-                            (action == 'StopMotion' and pending['action'] in ('Stop','EmergencyStop')))), None)
+                            (action in ('StopMotion','RLNormalStop') and pending['action'] in ('Stop','EmergencyStop')))), None)
             if leader is not None:
                 if target(req) != target(self.urgent_requests[leader]):
                     return result(req, 'rejected', 20, 'target_changed: stop must use original target')
@@ -322,6 +489,23 @@ class Controller:
                     self.aliases.setdefault(leader, []).append(req['request_id'])
                 self.emit('GUI', 'RSLIP_ACTION_STATUS='+json.dumps(dict(kind='GUI', **answer)))
                 return answer
+            if self.discovery and action == 'Communications' and self.active and not self.urgent_pending:
+                row = self.db.execute('SELECT request,response FROM requests WHERE id=?',(self.active,)).fetchone()
+                if row:
+                    leader_req, leader_response = map(json.loads,row)
+                    if (leader_req['action']=='Communications' and leader_response['status']=='started'
+                            and req.get('sbrio_port',50051)==leader_req.get('sbrio_port',50051)
+                            and req['ros_domain_id']==leader_req['ros_domain_id']):
+                        answer = dict(leader_response, request_id=req['request_id'], operation_id=req['request_id'],
+                                      coalesced_with=self.active)
+                        with self.db:
+                            self.db.execute('INSERT INTO requests VALUES (?,?,?)',(req['request_id'],encoded,json.dumps(answer)))
+                        self.aliases.setdefault(self.active,[]).append(req['request_id'])
+                        return answer
+            if action=='Tripod' and self.tripod.active and (req.get('data') or {})!=self.tripod.selection:
+                return result(req,'rejected',20,'目前已有其他步態，請先正常停止。')
+            if action == 'Tripod' and self.tripod.active:
+                return result(req, 'already_satisfied', reason='Tripod 已在執行', controller_version=VERSION)
             if action in ('FpgaConsole', 'PhysicalCleanup'):
                 answer = result(req, 'unsupported', 21, 'manual handoff required; physical power is not inferred')
             elif (self.urgent_pending or self.active) and action not in URGENT:
@@ -332,7 +516,7 @@ class Controller:
                                 emergency_latched=True, control=control,
                                 data={'control':control,'recovery_action':'ResetEmergency',
                                       'recovery_steps':control['recovery_steps']})
-            elif self.latched and action not in URGENT | {'Communications','ResetEmergency','TuneLimits','SetLegMask'}:
+            elif self.latched and action not in URGENT | {'Communications','ResetEmergency','TuneLimits','SetLegMask','SetTripodRatio'}:
                 control = self.control_info(self.observed_status().get('readiness'))
                 answer = result(req, 'rejected', 20, ' '.join(control['recovery_steps']),
                                 emergency_latched=bool(self.emergency_context), control=control,
@@ -340,7 +524,10 @@ class Controller:
                                       'recovery_steps': control['recovery_steps']})
             else:
                 try:
-                    if action not in ('TuneLimits','SetLegMask') or self.native.target is not None:
+                    resolve_in_worker = self.discovery and action in ('Communications','ResetEmergency')
+                    if self.discovery and not resolve_in_worker and action not in ('TuneLimits','SetLegMask','SetTripodRatio'):
+                        req = self.control_request(req)
+                    if not resolve_in_worker and (action not in ('TuneLimits','SetLegMask','SetTripodRatio') or self.native.target is not None):
                         self.native.bind(req)
                     if self.native.target is not None:
                         self.db.execute("INSERT OR REPLACE INTO metadata VALUES ('target', ?)",
@@ -353,7 +540,7 @@ class Controller:
             # Commit admission and its stop latch together, before side effects.
             with self.db:
                 self.db.execute('INSERT INTO requests VALUES (?,?,?)', (req['request_id'], encoded, json.dumps(answer)))
-                if answer['status'] == 'started' and action not in ('Stop','StopMotion','TuneLimits','SetLegMask'):
+                if answer['status'] == 'started' and action not in ('Stop','StopMotion','RLNormalStop','TuneLimits','SetLegMask','SetTripodRatio'):
                     self.db.execute("DELETE FROM metadata WHERE key='closed_session'")
                 if answer['status'] == 'started' and action == 'EmergencyStop':
                     emergency = self.latch_record(req['request_id'], action, 'explicit_emergency_stop', 'in_progress')
@@ -363,7 +550,7 @@ class Controller:
                     context = self.latch_record(req['request_id'], action, 'stop_requested', 'in_progress')
                     self.db.execute("INSERT OR REPLACE INTO metadata VALUES ('latch', '1')")
                     self.db.execute("INSERT OR REPLACE INTO metadata VALUES ('latch_context', ?)", (json.dumps(context),))
-            if answer['status'] == 'started' and action not in ('Stop','StopMotion','TuneLimits','SetLegMask'):
+            if answer['status'] == 'started' and action not in ('Stop','StopMotion','RLNormalStop','TuneLimits','SetLegMask','SetTripodRatio'):
                 self.closed_session = None
             if answer['status'] == 'started' and action == 'EmergencyStop':
                 self.emergency_context = emergency
@@ -372,7 +559,14 @@ class Controller:
                 self.latched, self.latch_context = True, context
             if answer['status'] != 'started':
                 return answer
+            if action == 'Tripod':
+                self.tripod_stop_id = None
+                self.tripod.begin(req['request_id'],req.get('data'))
             if action in URGENT:
+                if action in TRIPOD_STOP:
+                    self.tripod_stop_id = req['request_id']
+                if self.tripod.active and action in TRIPOD_STOP:
+                    self.tripod.requested = TRIPOD_STOP[action]
                 self.urgent_pending += 1
                 self.urgent_kind = action
                 for older, pending in self.urgent_requests.items():
@@ -391,7 +585,7 @@ class Controller:
     def preempt(self, req):
         failure = None
         off_result = None
-        if req['action'] != 'StopMotion':
+        if req['action'] not in ('StopMotion','RLNormalStop'):
             try:
                 off_result = self.native.urgent_off(req['request_id'], emergency=req['action'] == 'EmergencyStop')
             except Exception as exc:
@@ -466,6 +660,12 @@ class Controller:
                             raise NativeFailure('已由新的停止要求接手', 40, {'initial_off_failure': initial})
                         self.native.cancel.clear()
                     try:
+                        if self.discovery:
+                            # The immediate all-off lane already ran. Only bootstrap
+                            # another transport after checking the physical peer.
+                            endpoint = self.discovery.resolve(req.get('sbrio_port',50051), self.native.cancel.is_set)
+                            req = dict(req, sbrio_ip=endpoint['ip'], orin_ip=endpoint['local_ip'])
+                            self.native.prepare_endpoint(req)
                         off_result = self.native.recover_stop(req)
                         off_failure = None
                     except Exception as recovery_error:
@@ -487,7 +687,13 @@ class Controller:
                     detail.update(motion_stop=motion_result, verified_off=None, power_state='unknown',
                                   native_owned_services_cleanup='not_attempted', recovery_action='Communications')
                     raise NativeFailure(str(off_failure), getattr(off_failure, 'code', 31), detail)
-                data = self.native.execute(req)
+                if req.get('record'):
+                    self.recorder.start(req)
+                    self.native.check_cancel()
+                if self.discovery and action in ('Communications','ResetEmergency'):
+                    data = self.connect_verified(req)
+                else:
+                    data = self.native.execute(req)
                 execution_data = data
                 if rid in self.superseded:
                     raise NativeFailure('superseded_by_higher_priority_stop', 40,
@@ -521,7 +727,7 @@ class Controller:
                         self.emergency_context = emergency
                         self.native.emergency_required = True
                     if not self.urgent_pending and (action in ('Communications','ResetEmergency') or
-                            (action in ('PowerOn','Manual','SetLegMask') and (code in (30,31) or (data or {}).get('command_sent') is True))):
+                            (action in ('PowerOn','Manual','WireTest','WireSense','SetLegMask') and (code in (30,31) or (data or {}).get('command_sent') is True))):
                         self.set_latch(True, rid, action, str(exc), status)
                 with self.lock:
                     self.finish(rid, status, code, str(exc), data)
@@ -606,7 +812,8 @@ def main(argv=None):
         raise SystemExit('native_console_busy: robot.sh already owns Runtime; exit that console before starting GUI controller')
     path = root/'panel.sock'
     path.unlink(missing_ok=True)
-    controller = Controller(root)
+    from .sbrio_discovery import Discovery
+    controller = Controller(root, discovery=Discovery(root))
     server = Server(str(path), Handler)
     server.controller = controller
     def terminate(signum, frame):
@@ -620,6 +827,7 @@ def main(argv=None):
     try:
         server.serve_forever(poll_interval=.2)
     finally:
+        controller.discovery.close()
         controller.shutdown.set()
         controller.worker.join(130)
         if controller.native.target is not None:

@@ -572,3 +572,40 @@ TEST_F(TripodMultiLegTest, OptionalSlewOffStillStopsOnInvalidFeedbackAndEstop) {
         for(float pwm:Access::debug(f).limited_pwm) EXPECT_EQ(pwm,0);
     }
 }
+
+TEST_F(TripodMultiLegTest, SingleDriveUsesOnlySelectedMainWithoutPersistingMask) {
+    fixture(0,true);
+    for (int i=0;i<6;++i) {
+        rinbo_config::MotionSession session(rinbo_config::Stage::Tripod,path);
+        PIDController node(session,rinbo_fsm::DisabledLegs::kLegNames[i]);
+        const auto endpoint=Access::endpoint(node);
+        for (int j=0;j<6;++j) EXPECT_EQ(std::isfinite(endpoint[j]),i==j);
+        EXPECT_TRUE(session.config().disabled_legs().empty());
+        Access::boundary(node);
+        EXPECT_TRUE(Access::running(node));
+    }
+}
+
+TEST(FileCyclePlayback, WrapAndStandingAlignmentAreContinuousOnAllSixLegs) {
+    rinbo_fsm::FileCycle c;
+    c.period=1.;c.speed=.1;
+    rinbo_fsm::FileCycle::Row a{}, b{};
+    b[0]=.5;
+    for (int i=0;i<6;++i) {
+        c.standing[i]=.1*i; c.scales[i]=i<3?1000:-1000;
+        a[1+i]=.25*i; b[1+i]=a[1+i]+M_PI;
+        a[7+i]=b[7+i]=2*M_PI;
+    }
+    c.rows={a,b};
+    for (int i=0;i<6;++i) {
+        const double origin=12345;
+        auto end=rinbo_fsm::tripod::startup(8,8,origin,c.alignment(i));
+        const auto start=c.sample(i,0,0,origin);
+        EXPECT_NEAR(end.position,start.position,1e-9);
+        EXPECT_DOUBLE_EQ(start.velocity,0);
+        const auto before=c.sample(i,.999999,.1,origin),after=c.sample(i,1,.1,origin);
+        EXPECT_NEAR(before.position,after.position,.01);
+        EXPECT_NEAR(after.position-start.position,2*M_PI*c.scales[i],1e-8);
+        EXPECT_NEAR(after.velocity,.1*2*M_PI*c.scales[i],1e-9);
+    }
+}

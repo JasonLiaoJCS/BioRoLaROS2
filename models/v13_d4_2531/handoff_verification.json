@@ -1,0 +1,11 @@
+{
+  "onnx_parity_cases": 323,
+  "onnx_runtime_cpu": "passed",
+  "history_packing_and_invalid_input_checks": "passed",
+  "source_bindings": "passed",
+  "documentation_validation_all": 348,
+  "documentation_unit_tests": 90,
+  "strict_bilingual_site_build": "passed",
+  "git_diff_check": "passed",
+  "hardware_tested": false
+}

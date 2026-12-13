@@ -139,10 +139,10 @@ ParamMap defaults(const std::string& node) {
     put("safety.power_state_source_max_age_s", 0.35);
     put("safety.motor_arbiter_node_name", std::string("rinbo_ros2_bridge"));
     put("safety.motor_arbiter_ready_timeout_s", 5.0);
-    put("safety.motor_arbiter_heartbeat_stale_s", 0.25);
+    put("safety.motor_arbiter_heartbeat_stale_s", rinbo_fsm::kDefaultMotorArbiterHeartbeatStaleS);
     put("safety.motor_command_ack_timeout_s", 0.25);
     put("safety.stop_on_power_stale", true);
-    put("safety.stop_on_current_limit", true);
+    put("safety.stop_on_current_limit", false);
     put("safety.stop_on_bus_current_limit", false);
     put("safety.require_power_relay", true);
     put("safety.power_bus_voltage_channel", int64_t(7));
@@ -161,8 +161,8 @@ ParamMap defaults(const std::string& node) {
         put("velocity_filter_time_constant_s", 0.005);
         put("slowdown_step", 0.002); put("stop_servo_control_mode", int64_t(0));
         put("shutdown.slowdown_duration_s", 2.0); put("shutdown.timeout_s", 5.0);
-        put("safety.enabled", true); put("safety.stop_on_voltage_sag", true);
-        put("safety.stop_on_over_voltage", true); put("safety.stop_on_position_error", true);
+        put("safety.enabled", true); put("safety.stop_on_voltage_sag", false);
+        put("safety.stop_on_over_voltage", false); put("safety.stop_on_position_error", true);
         put("safety.enable_pwm_slew_limit", false);
         put("safety.max_position_error_counts", 9000.0);
         put("safety.position_error_trip_seconds", 0.5);
@@ -171,7 +171,7 @@ ParamMap defaults(const std::string& node) {
         put("safety.motor_state_required_after_seconds", 2.0);
         put("safety.position_error_trip_samples", int64_t(10));
     } else {
-        put("safety.power_guard_enabled", true); put("safety.stop_on_voltage", true);
+        put("safety.power_guard_enabled", true); put("safety.stop_on_voltage", false);
         put("safety.hall_search_timeout_s", 30.0);
         put("safety.motor_state_timeout_s", 0.25);
         put("safety.motor_state_required_after_s", 2.0);
@@ -611,7 +611,7 @@ void RobotConfig::print_status(std::ostream& out, const std::string& node) const
 
 void assert_no_motion_processes(const std::string& proc_root) {
     const std::set<std::string> writers{
-        "rinbo_cali", "rinbo_standing", "rinbo_tripod", "rinbo_sin_sweep", "rinbo_manual",
+        "rinbo_cali", "rinbo_standing", "rinbo_tripod", "rinbo_sin_sweep", "rinbo_manual", "rinbo_policy",
         "redrhex_rl_controller", "rl_controller_node", "lowlevel_bridge_node", "motor_command_tool", "rinbo_motor_command",
         "biorola_servo_probe", "biorola_bringup_plan", "biorola_fault_diag", "rinbo_bringup_check",
         "rinbo_power_tool", "biorola_power_tool", "rinbo_leg_mask"};
@@ -713,6 +713,48 @@ bool update_motion_effort(const std::string& path, const rinbo_fsm::MotionEffort
     invalidate_all(config);
     atomic_write(path, std::string(emit.c_str()) + "\n");
     return true;
+}
+
+
+std::string set_motor_arbiter_heartbeat_timeout(const std::string& path, double seconds,
+                                              bool dry_run, const std::string& proc_root) {
+    rinbo_fsm::validate_bounded_timeout(seconds,
+        rinbo_fsm::kHardMaxMotorArbiterHeartbeatStaleS,
+        "safety.motor_arbiter_heartbeat_stale_s");
+    std::unique_ptr<PathLock> lock;
+    if (!dry_run) {
+        lock = std::make_unique<PathLock>(path + ".lock", true);
+        assert_no_motion_processes(proc_root);
+    }
+    const auto config = RobotConfig::load(path);
+    const auto original = read_file(path);
+    if (sha256(original) != config.hash()) fail("Configuration changed; retry");
+    auto document = YAML::Load(original);
+    bool changed = false;
+    for (const auto& node : kNodes) {
+        auto safety = document["parameters"][node]["safety"];
+        const auto old = safety["motor_arbiter_heartbeat_stale_s"];
+        changed = changed || !old || old.as<double>() != seconds;
+        safety["motor_arbiter_heartbeat_stale_s"] = seconds;
+    }
+    if (changed && config.revision() == std::numeric_limits<int64_t>::max())
+        fail("Configuration revision exhausted");
+    const auto revision = config.revision() + (changed ? 1 : 0);
+    document["revision"] = revision;
+    YAML::Emitter emit; emit << document;
+    if (!emit.good()) fail("Cannot serialize heartbeat timeout");
+    const auto bytes = std::string(emit.c_str()) + "\n";
+    if (changed && !dry_run) {
+        invalidate_all(config);
+        atomic_write(path, bytes);
+    }
+    std::ostringstream out;
+    out << "{\"dry_run\":" << (dry_run ? "true" : "false")
+        << ",\"changed\":" << (changed ? "true" : "false")
+        << ",\"heartbeat_stale_s\":" << seconds
+        << ",\"revision\":" << revision
+        << ",\"hash\":" << quote_json(changed ? sha256(bytes) : config.hash()) << '}';
+    return out.str();
 }
 
 
@@ -965,14 +1007,15 @@ MotionSession::MotionSession(Stage stage, const std::string& path,
     : config_lock_(path + ".lock", false), action_lock_(path + ".motion.lock", true),
       config_(RobotConfig::load(path)), stage_(stage) {
     if (config_.enabled_legs().empty()) fail("没有可測試腿 / no testable legs: all six legs are disabled; refusing motion");
-    if (!selected.empty() && stage_ != Stage::Calibration && stage_ != Stage::Manual)
+    if (!selected.empty() && stage_ != Stage::Calibration && stage_ != Stage::Manual && stage_ != Stage::Wiring)
         fail("Selected legs are supported only for calibration and manual control");
     active_legs_ = motion_legs(config_, selected);
     scoped_ = !selected.empty();
-    if (stage_ != Stage::Calibration) require_receipt(config_, Stage::Calibration, active_legs_);
-    if (stage_ == Stage::Tripod) require_receipt(config_, Stage::Standing);
-    if (stage_ == Stage::Calibration) invalidate_all(config_);
-    else if (stage_ == Stage::Standing || stage_ == Stage::Manual) {
+    if (stage_ == Stage::Wiring && selected.size() != 1) fail("Wiring trial requires exactly one leg");
+    if (stage_ != Stage::Calibration && stage_ != Stage::Wiring) require_receipt(config_, Stage::Calibration, active_legs_);
+    if (stage_ == Stage::Tripod || stage_ == Stage::Policy) require_receipt(config_, Stage::Standing);
+    if (stage_ == Stage::Calibration || stage_ == Stage::Wiring) invalidate_all(config_);
+    else if (stage_ == Stage::Standing || stage_ == Stage::Manual || stage_ == Stage::Policy) {
         remove_receipt(config_, Stage::Standing); sync_directory(config_.path());
     }
 }
@@ -982,7 +1025,7 @@ void MotionSession::complete() {
     if (current.hash() != config_.hash() || current.revision() != config_.revision()) {
         invalidate(); fail("Effective configuration changed during motion; result rejected. Repeat Calibration -> Standing");
     }
-    if (stage_ == Stage::Tripod || stage_ == Stage::Manual) return;
+    if (stage_ == Stage::Tripod || stage_ == Stage::Manual || stage_ == Stage::Policy || stage_ == Stage::Wiring) return;
     const std::string label = stage_ == Stage::Calibration ? "Calibration" : "Standing";
     std::ostringstream receipt;
     receipt << "{\"schema_version\":" << (stage_ == Stage::Calibration ? 2 : 1)

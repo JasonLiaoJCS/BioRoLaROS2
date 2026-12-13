@@ -245,6 +245,27 @@ def load_settings(path):
 
 
 def friendly_error(text):
+    switched = re.search(r'unexpected encoder movement: ([LR][123]) main_deg=([-0-9.]+) ABAD_counts=([-0-9.]+)', text)
+    if switched:
+        return (f'非預期通道 {switched[1]} 在動，已停止。該腳主馬達位移 {float(switched[2]):+.2f}°，'
+                f'ABAD 位移 {float(switched[3]):+g} 刻度。請目視核對馬達線與 encoder 線。')
+    unsettled = re.search(r'ABAD encoder readings did not settle before wiring trial: (S[LR][123])=(\d+)( \(all ABAD channels read 0\))?', text)
+    if unsettled:
+        if unsettled[3]:
+            return '6 路側擺（ABAD）回讀全為 0，未開始試動，馬達沒有動。請確認感測器已供電，用「counts」查看後再試。'
+        return (f'{unsettled[1]} 回讀 5 秒內仍在變動（目前 {unsettled[2]} 刻度），未開始試動，馬達沒有動。'
+                '請用「counts」確認讀值穩定，再檢查該路 encoder 接線。')
+    abad = re.search(r'ABAD target not reached: target=(\d+) actual=(\d+)', text)
+    if abad:
+        return f'ABAD 未到位，已停止。目標 {abad[1]} 刻度，實際 {abad[2]} 刻度。'
+    for marker, detail in (
+        ('ABAD target must be', '目標須距目前 ABAD 位置 3～200 刻度。用「counts」查看目前位置。'),
+        ('selected main encoder moved in opposite direction', '主腳回讀方向相反，已停止。'),
+        ('selected ABAD encoder outside trial travel', 'ABAD 回讀方向相反或超出本次行程，已停止。'),
+        ('ABAD did not return to start', 'ABAD 未回到起點，請查看實體位置及回讀。'),
+        ('ABAD encoder readback invalid', 'ABAD 回讀全零或超出刻度範圍，請檢查供電與接線。')):
+        if marker in text:
+            return detail
     opposite = re.search(r'opposite encoder travel: ([LR][123])\b', text)
     if opposite:
         return (f'{opposite[1]} 的編碼器回讀朝預期相反方向移動，已停止。'

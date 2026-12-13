@@ -92,6 +92,7 @@ protected:
     uint32_t sequence = 0;
     std::string ack_suffix;
     bool send_ack = true;
+    std::optional<MotorArbiterHeartbeatState::TimePoint> simulated_now;
 
     void SetUp() override {
         bridge = std::make_shared<rclcpp::Node>("rinbo_ros2_bridge");
@@ -117,7 +118,9 @@ protected:
                 if (msg->header.frame_id == handshake->active_probe_frame_id()) active_ack->publish(ack);
             });
         add_recorder();
-        handshake = std::make_unique<MotorArbiterHandshake>(*controller);
+        handshake = std::make_unique<MotorArbiterHandshake>(*controller, [this] {
+            return simulated_now.value_or(std::chrono::steady_clock::now());
+        });
         executor.add_node(bridge); executor.add_node(controller); executor.add_node(recorder);
     }
     void TearDown() override {
@@ -149,7 +152,112 @@ protected:
         return predicate();
     }
     void arm() { ASSERT_TRUE(until([&] { return handshake->ready_for_output(); }, 2, true)); }
+    void drain() {
+        for (int i = 0; i < 20; ++i) { executor.spin_some(); std::this_thread::sleep_for(2ms); }
+    }
+    void freeze_fresh_heartbeat() {
+        simulated_now = std::chrono::steady_clock::now();
+        tick(); drain();  // receive the final trusted sample at the simulated instant
+    }
 };
+
+TEST_F(RecorderHandshake, ArmedHeartbeatDelayRecoveryAndStopUseSameGate) {
+    arm();
+    freeze_fresh_heartbeat();
+    EXPECT_TRUE(handshake->ready_for_output());
+    EXPECT_FALSE(handshake->violation());
+    *simulated_now += 250ms;
+    EXPECT_TRUE(handshake->ready_for_output());
+    EXPECT_FALSE(handshake->violation());
+    *simulated_now += 1ms;
+    testing::internal::CaptureStderr();
+    for (int i = 0; i < 20; ++i) {
+        EXPECT_TRUE(handshake->ready_for_output());
+        EXPECT_FALSE(handshake->violation());
+    }
+    auto logs = testing::internal::GetCapturedStderr();
+    EXPECT_NE(logs.find("HEARTBEAT DELAY: action=rinbo_cali age_s=0.251000 limit_s=1.000000 epoch=test-boot:7"), std::string::npos);
+    EXPECT_EQ(logs.find("HEARTBEAT DELAY"), logs.rfind("HEARTBEAT DELAY"));
+    *simulated_now += 449ms;
+    EXPECT_TRUE(handshake->ready_for_output());
+    // Active-command publication uses the same post-arming threshold.
+    EXPECT_TRUE(handshake->mark_active_command_published(++sequence));
+    Header ack; ack.seq = sequence;
+    ack.frame_id = handshake->active_probe_frame_id() + "|bridge=test-boot|latch=7";
+    active_ack->publish(ack); drain();
+    ASSERT_TRUE(handshake->active_output_confirmed());
+    heartbeat->publish(std_msgs::msg::Empty{}); drain();
+    testing::internal::CaptureStderr();
+    EXPECT_FALSE(handshake->violation());
+    EXPECT_FALSE(handshake->violation());
+    logs = testing::internal::GetCapturedStderr();
+    EXPECT_NE(logs.find("HEARTBEAT RECOVERED: action=rinbo_cali age_s=0.000000 limit_s=1.000000 epoch=test-boot:7"), std::string::npos);
+    EXPECT_EQ(logs.find("HEARTBEAT RECOVERED"), logs.rfind("HEARTBEAT RECOVERED"));
+    *simulated_now += 1000ms;
+    EXPECT_TRUE(handshake->ready_for_output());
+    EXPECT_FALSE(handshake->violation());
+    *simulated_now += 1ms;
+    EXPECT_FALSE(handshake->ready_for_output());
+    const auto reason = handshake->violation();
+    ASSERT_TRUE(reason);
+    EXPECT_NE(reason->find("stale after arming; age_s=1.001000 limit_s=1.000000"), std::string::npos);
+}
+
+TEST_F(RecorderHandshake, ReadinessRevocationDuringGraceStopsWithoutHeartbeat) {
+    arm(); freeze_fresh_heartbeat();
+    *simulated_now += 300ms;
+    ASSERT_TRUE(handshake->ready_for_output());
+    std_msgs::msg::Bool r; r.data = false; ready->publish(r); drain();
+    ASSERT_TRUE(handshake->violation());
+    EXPECT_NE(handshake->violation()->find("revoked"), std::string::npos);
+    EXPECT_FALSE(handshake->ready_for_output());
+    r.data = true; ready->publish(r); drain();
+    EXPECT_TRUE(handshake->violation());
+}
+
+TEST_F(RecorderHandshake, LatchEpochChangeDuringGraceStopsWithoutHeartbeat) {
+    arm(); freeze_fresh_heartbeat();
+    *simulated_now += 300ms;
+    ASSERT_TRUE(handshake->ready_for_output());
+    Header e; e.frame_id = "test-boot"; e.seq = ++generation; epoch->publish(e); drain();
+    ASSERT_TRUE(handshake->violation());
+    EXPECT_NE(handshake->violation()->find("epoch changed"), std::string::npos);
+    EXPECT_FALSE(handshake->ready_for_output());
+}
+
+TEST_F(RecorderHandshake, BootChangeDuringGraceStopsWithoutHeartbeat) {
+    arm(); freeze_fresh_heartbeat();
+    *simulated_now += 300ms;
+    Header e; e.frame_id = "new-boot"; e.seq = generation; epoch->publish(e); drain();
+    ASSERT_TRUE(handshake->violation());
+    EXPECT_NE(handshake->violation()->find("epoch changed"), std::string::npos);
+    EXPECT_FALSE(handshake->ready_for_output());
+}
+
+TEST_F(RecorderHandshake, ActiveAckStillTimesOutAt250msWithFreshHeartbeat) {
+    arm(); freeze_fresh_heartbeat();
+    ASSERT_TRUE(handshake->mark_active_command_published(++sequence));
+    *simulated_now += 251ms;
+    heartbeat->publish(std_msgs::msg::Empty{}); drain();
+    ASSERT_TRUE(handshake->violation());
+    EXPECT_NE(handshake->violation()->find("correlated active motor command"), std::string::npos);
+}
+
+TEST_F(RecorderHandshake, InitialArmingStillRequires250msFreshHeartbeat) {
+    send_ack = false;
+    ASSERT_TRUE(until([&] { return sequence > 0; }, .5, true));
+    freeze_fresh_heartbeat();
+    Header ack; ack.seq = sequence;
+    ack.frame_id = handshake->rearm_frame_id() + "|bridge=test-boot|latch=7";
+    rearm_ack->publish(ack); drain();
+    *simulated_now += 300ms;
+    std_msgs::msg::Bool r; r.data = true; ready->publish(r); drain();
+    EXPECT_FALSE(handshake->ready_for_output());
+    EXPECT_FALSE(handshake->mark_rearm_command_about_to_publish());
+    heartbeat->publish(std_msgs::msg::Empty{}); drain();
+    ready->publish(r); drain();
+    EXPECT_TRUE(handshake->ready_for_output());
+}
 
 TEST_F(RecorderHandshake, RecorderJoinLeaveAndRearmKeepBridgePinned) {
     arm();

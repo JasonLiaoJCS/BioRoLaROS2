@@ -145,6 +145,61 @@ TEST(MotorArbiterHeartbeatStateTest, GraphQueryDelayCannotExtendCallbackEntryFre
     EXPECT_DOUBLE_EQ(heartbeat.age_seconds(graph_query_finished), 0.3);
 }
 
+TEST(MotorArbiterHeartbeatStateTest, ArmedToleranceDoesNotRelaxInitialFreshness) {
+    using namespace std::chrono_literals;
+    MotorArbiterHeartbeatState heartbeat;
+    const MotorArbiterHeartbeatState::TimePoint start {};
+    EXPECT_FALSE(heartbeat.fresh_for_phase(start, 1.0, true));
+    heartbeat.observe(start);
+    for (const auto age : {0ms, 50ms, 250ms}) {
+        EXPECT_TRUE(heartbeat.fresh_for_phase(start + age, 1.0, false));
+        EXPECT_TRUE(heartbeat.fresh_for_phase(start + age, 1.0, true));
+    }
+    for (const auto age : {251ms, 300ms, 999ms, 1000ms}) {
+        EXPECT_FALSE(heartbeat.fresh_for_phase(start + age, 1.0, false));
+        EXPECT_TRUE(heartbeat.fresh_for_phase(start + age, 1.0, true));
+    }
+    EXPECT_FALSE(heartbeat.fresh_for_phase(start + 1001ms, 1.0, true));
+    EXPECT_FALSE(heartbeat.fresh_for_phase(start + 251ms, 0.25, true));
+    EXPECT_FALSE(heartbeat.fresh_for_phase(start - 1ms, 1.0, true));
+    heartbeat.observe(start + 700ms);
+    EXPECT_TRUE(heartbeat.fresh_for_phase(start + 750ms, 1.0, true));
+    EXPECT_DOUBLE_EQ(heartbeat.age_seconds(start + 750ms), .05);
+}
+
+TEST(MotorArbiterHeartbeatStateTest, WarningIsThrottledAndRecoveryOccursOnce) {
+    using namespace std::chrono_literals;
+    using Notice = rinbo_fsm::MotorArbiterHeartbeatNotice;
+    MotorArbiterHeartbeatState heartbeat;
+    Notice notice;
+    const MotorArbiterHeartbeatState::TimePoint start {};
+    EXPECT_EQ(notice.update(heartbeat, start), Notice::Event::None);
+    heartbeat.observe(start);
+    EXPECT_EQ(notice.update(heartbeat, start + 250ms), Notice::Event::None);
+    EXPECT_EQ(notice.update(heartbeat, start + 251ms), Notice::Event::Delayed);
+    for (int ms = 252; ms < 1251; ++ms)
+        EXPECT_EQ(notice.update(heartbeat, start + std::chrono::milliseconds(ms)), Notice::Event::None);
+    EXPECT_EQ(notice.update(heartbeat, start + 1251ms), Notice::Event::Delayed);
+    heartbeat.observe(start + 1300ms);
+    EXPECT_EQ(notice.update(heartbeat, start + 1300ms), Notice::Event::Recovered);
+    EXPECT_EQ(notice.update(heartbeat, start + 1300ms), Notice::Event::None);
+    // Repeated short delays inside the throttle window do not spam recovery logs.
+    EXPECT_EQ(notice.update(heartbeat, start + 1600ms), Notice::Event::None);
+    heartbeat.observe(start + 1600ms);
+    EXPECT_EQ(notice.update(heartbeat, start + 1600ms), Notice::Event::None);
+}
+
+TEST(MotorArbiterHeartbeatStateTest, TimeoutContractRejectsNonfiniteNonpositiveAndAboveOne) {
+    for (double value : {0.0, -1.0, 1.001, std::numeric_limits<double>::infinity(),
+                         -std::numeric_limits<double>::infinity(), std::numeric_limits<double>::quiet_NaN()}) {
+        EXPECT_THROW(rinbo_fsm::validate_motor_arbiter_contract("rinbo_ros2_bridge", 5., value, .25), std::invalid_argument);
+    }
+    for (double value : {.1, .25, 1.0})
+        EXPECT_NO_THROW(rinbo_fsm::validate_motor_arbiter_contract("rinbo_ros2_bridge", 5., value, .25));
+    EXPECT_THROW(rinbo_fsm::validate_motor_arbiter_contract("rinbo_ros2_bridge", 5., 1., 1.), std::invalid_argument);
+    EXPECT_THROW(rinbo_fsm::validate_motor_arbiter_contract("rinbo_ros2_bridge", 20., 1., .25), std::invalid_argument);
+}
+
 TEST(MotorArbiterEpochStateTest, SameEpochIsStable) {
     MotorArbiterEpochState epoch;
     EXPECT_FALSE(epoch.observe("bridge-boot-a", 7U));
@@ -348,6 +403,25 @@ protected:
     }
 };
 
+TEST_F(RinboPowerGuardTest, ArbiterConstructorRejectsInvalidHeartbeatParameter) {
+    for (double value : {0., -1., 1.001, std::numeric_limits<double>::infinity(),
+                         -std::numeric_limits<double>::infinity(), std::numeric_limits<double>::quiet_NaN()}) {
+        rclcpp::NodeOptions options;
+        options.parameter_overrides({rclcpp::Parameter("safety.motor_arbiter_heartbeat_stale_s", value)});
+        auto node = std::make_shared<rclcpp::Node>("arbiter_invalid_config", options);
+        EXPECT_THROW(rinbo_fsm::MotorArbiterHandshake guard(*node), std::invalid_argument);
+    }
+}
+
+TEST_F(RinboPowerGuardTest, ArbiterHeartbeatIsStartupOnlyAndCannotAcceptInvalidLiveValue) {
+    auto node = std::make_shared<rclcpp::Node>("arbiter_startup_config");
+    rinbo_fsm::MotorArbiterHandshake guard(*node);
+    EXPECT_DOUBLE_EQ(node->get_parameter("safety.motor_arbiter_heartbeat_stale_s").as_double(), 1.);
+    for (double value : {0., -1., .25, std::numeric_limits<double>::quiet_NaN()})
+        EXPECT_FALSE(node->set_parameter(rclcpp::Parameter("safety.motor_arbiter_heartbeat_stale_s", value)).successful);
+    EXPECT_DOUBLE_EQ(node->get_parameter("safety.motor_arbiter_heartbeat_stale_s").as_double(), 1.);
+}
+
 TEST_F(RinboPowerGuardTest, FreshInitialRelayOffRemainsSafeWait) {
     auto node = std::make_shared<rclcpp::Node>("power_guard_initial_wait_test");
     rinbo_fsm::RinboPowerGuard guard(*node);
@@ -420,6 +494,7 @@ TEST_F(RinboPowerGuardTest, BackwardSafetyClockIsFailSafe) {
 TEST_F(RinboPowerGuardTest, DisabledLegCurrentChannelIsTheOnlyPerLegExemption) {
     rclcpp::NodeOptions options;
     options.parameter_overrides({
+        rclcpp::Parameter("safety.stop_on_current_limit", true),
         rclcpp::Parameter("safety.current_trip_samples", 1)});
     auto node = std::make_shared<rclcpp::Node>(
         "power_guard_disabled_leg_test", options);
@@ -492,20 +567,27 @@ rinbo_fsm::PowerSafetyContract valid_power_contract() {
 }
 
 TEST(SafetyInvariantsTest, CorePowerGuardsCannotBeDisabled) {
-    for (int field = 0; field < 6; ++field) {
+    for (int field = 0; field < 3; ++field) {
         auto contract = valid_power_contract();
         switch (field) {
             case 0: contract.enabled = false; break;
             case 1: contract.stop_on_power_stale = false; break;
-            case 2: contract.stop_on_voltage_sag = false; break;
-            case 3: contract.stop_on_over_voltage = false; break;
-            case 4: contract.stop_on_current_limit = false; break;
-            case 5: contract.require_power_relay = false; break;
+            case 2: contract.require_power_relay = false; break;
         }
         EXPECT_THROW(
             rinbo_fsm::validate_power_safety_contract(contract, "test"),
             std::invalid_argument);
     }
+}
+
+// ESCON drivers protect current/voltage; software voltage and current stops
+// are optional and may be switched off (user decision 2026-12-04).
+TEST(SafetyInvariantsTest, VoltageAndCurrentStopsAreOptional) {
+    auto contract = valid_power_contract();
+    contract.stop_on_voltage_sag = false;
+    contract.stop_on_over_voltage = false;
+    contract.stop_on_current_limit = false;
+    EXPECT_NO_THROW(rinbo_fsm::validate_power_safety_contract(contract, "test"));
 }
 
 TEST(SafetyInvariantsTest, PowerEnvelopeAndMappingRemainBounded) {
@@ -517,16 +599,23 @@ TEST(SafetyInvariantsTest, PowerEnvelopeAndMappingRemainBounded) {
 
     auto contract = valid_power_contract();
     EXPECT_NO_THROW(rinbo_fsm::validate_power_safety_contract(contract, "test"));
-    contract.min_bus_voltage = 17.999;
+    // No fixed 18-42V / 10A / 30A envelope any more; only sane values.
+    contract.min_bus_voltage = 5.0;
+    contract.max_bus_voltage = 60.0;
+    contract.max_leg_current = 50.0;
+    contract.max_bus_current = 200.0;
+    EXPECT_NO_THROW(rinbo_fsm::validate_power_safety_contract(contract, "test"));
+    contract = valid_power_contract();
+    contract.min_bus_voltage = 0.0;
     expect_rejected(contract);
     contract = valid_power_contract();
-    contract.max_bus_voltage = 42.001;
+    contract.max_bus_voltage = contract.min_bus_voltage;
     expect_rejected(contract);
     contract = valid_power_contract();
-    contract.max_leg_current = 10.001;
+    contract.max_leg_current = 0.0;
     expect_rejected(contract);
     contract = valid_power_contract();
-    contract.max_bus_current = 30.001;
+    contract.max_bus_current = 0.0;
     expect_rejected(contract);
     contract = valid_power_contract();
     contract.stale_seconds = 0.501;
@@ -629,7 +718,7 @@ TEST(SafetyInvariantsTest, MotorArbiterIdentityAndTimeoutsAreHardBounded) {
         std::invalid_argument);
     EXPECT_THROW(
         rinbo_fsm::validate_motor_arbiter_contract(
-            "rinbo_ros2_bridge", 5.0, 0.251, 0.25),
+            "rinbo_ros2_bridge", 5.0, 1.001, 0.25),
         std::invalid_argument);
     EXPECT_THROW(
         rinbo_fsm::validate_motor_arbiter_contract(
@@ -641,7 +730,9 @@ TEST(SafetyInvariantsTest, MotorArbiterIdentityAndTimeoutsAreHardBounded) {
 
 TEST_F(RinboPowerGuardTest, RunningOutputToleratesTransientButPersistentCurrentStillTrips) {
     rclcpp::NodeOptions options;
-    options.parameter_overrides({rclcpp::Parameter("safety.current_trip_samples", 3)});
+    options.parameter_overrides({
+        rclcpp::Parameter("safety.stop_on_current_limit", true),
+        rclcpp::Parameter("safety.current_trip_samples", 3)});
     auto node = std::make_shared<rclcpp::Node>("power_transient_test", options);
     rinbo_fsm::RinboPowerGuard guard(*node);
     auto sample = power_sample(true, 36.0);
@@ -659,4 +750,19 @@ TEST_F(RinboPowerGuardTest, RunningOutputToleratesTransientButPersistentCurrentS
     for (int n = 0; n < 3; ++n) guard.update(sample, 1.04 + n * .01);
     EXPECT_FALSE(guard.ready_for_output(1.06));
     EXPECT_TRUE(guard.violation(1.06, 0).has_value());
+}
+
+TEST_F(RinboPowerGuardTest, DefaultGuardDoesNotStopOnVoltageOrCurrent) {
+    auto node = std::make_shared<rclcpp::Node>("power_guard_default_no_va_limit_test");
+    rinbo_fsm::RinboPowerGuard guard(*node);
+    auto sample = power_sample(true, 15.0);
+    guard.update(sample, 1.0);
+    ASSERT_TRUE(guard.ready_for_output(1.0));
+    sample.v_7 = 12.0;
+    sample.i_2 = 25.0;
+    for (int n = 1; n <= 30; ++n) guard.update(sample, 1.0 + n * 0.01);
+    EXPECT_TRUE(guard.ready_for_output(1.30));
+    EXPECT_FALSE(guard.violation(1.30, 0.0).has_value());
+    // Relay/stale protection is unchanged.
+    EXPECT_TRUE(guard.violation(1.30 + 0.6, 0.0).has_value());
 }

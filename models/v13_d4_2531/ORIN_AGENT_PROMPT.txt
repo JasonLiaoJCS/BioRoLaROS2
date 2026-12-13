@@ -1,0 +1,10 @@
+請協助在 Orin 整合本包的 V13 D4-2531 學生，先閱讀 spec.zh-TW.md 與 manifest.json。
+1. 先執行 python preview.py --bundle . --self-test；只做 CPU 推論，不發布馬達命令。
+2. 查明本機控制器、感測器 topic、時間戳與馬達橋接。此模型是450輸入、6個限幅動作及6個已解碼速度輸出；不可接入既有56/280維或sensor V2介面，亦不可繞過就緒檢查。
+3. 回報機身線速度估計、IMU座標、驅動/ABAD編碼器零點/正反向/齒輪比的對應。原生機體座標不是FLU；正規化已在模型內。
+4. 依 source_reference 與 resolved_config.json 移植並驗證接地同步、相位落後調節、起步轉換與歷史狀態。時鐘不是固定0.45秒正弦波；缺少感測不可補零假裝等價。
+5. 執行不帶馬達輸出的感測回放/推論、時鐘對照、過期資料與急停/心跳檢查；回報明確已通過與缺少的項目，再依現有實機流程分階段測試。
+模型沒有實機驗證，hardware_ready=false；學生在模擬仍會短暫過低。急停須模型外覆寫為零速度，網路動作零代表11.25 rad/s，並不是停止。
+不修改或移除既有急停、電流限制、看門狗或策略/馬達獨立enable。暫不重新訓練、不變更原始模型。
+
+Integrate this V13 D4-2531 bundle using the English spec if preferred. First run the CPU self-test with no motor transport, inventory the real sensors/controller, verify the450/6 interface, calibrated native-frame features, eight-frame history and contact-aware clock, and report readiness gaps. Do not equate export parity with hardware readiness or bypass existing bring-up protections.

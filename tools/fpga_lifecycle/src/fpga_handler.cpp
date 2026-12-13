@@ -1,6 +1,18 @@
 #include <fpga_handler.hpp>
 #include "driver_lifecycle.hpp"
 
+#include <utility>
+
+namespace {
+// FPGA main channels 1..6 are wired to L3, L2, L1, R3, R2, R1.
+// Call once per main register bank so all clients index it as L1..R3.
+template <typename Register>
+void order_main_registers_by_leg(Register (&bank)[6]) {
+    std::swap(bank[0], bank[2]);  // Left front/rear
+    std::swap(bank[3], bank[5]);  // Right front/rear
+}
+}
+
 ModuleIO::ModuleIO(NiFpga_Status _status, NiFpga_Session _fpga_session){
 
     status_ = _status;
@@ -69,6 +81,15 @@ ModuleIO::ModuleIO(NiFpga_Status _status, NiFpga_Session _fpga_session){
     r_tc_[3] = NiFpga_FPGA_POWER_RS485_v2_IndicatorU32_tickscount4;
     r_tc_[4] = NiFpga_FPGA_POWER_RS485_v2_IndicatorU32_tickscount5;
     r_tc_[5] = NiFpga_FPGA_POWER_RS485_v2_IndicatorU32_tickscount6;
+
+    order_main_registers_by_leg(r_en_);
+    order_main_registers_by_leg(r_dir_);
+    order_main_registers_by_leg(r_iv_);
+    order_main_registers_by_leg(r_state_);
+    order_main_registers_by_leg(r_rp_);
+    order_main_registers_by_leg(r_ep_);
+    order_main_registers_by_leg(r_he_);
+    order_main_registers_by_leg(r_tc_);
 
     r_cm_ = NiFpga_FPGA_POWER_RS485_v2_ControlU16_Controlmode;
     r_position_bus_[0] = NiFpga_FPGA_POWER_RS485_v2_ControlU16_L1PositionBus1;

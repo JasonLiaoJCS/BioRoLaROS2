@@ -1288,6 +1288,14 @@ class RedRhexRLControllerNode(Node):
         if output_ack_required and not output_ack_ready:
             safety_result.reasons.append("low-level output enable acknowledgement lost")
             safety_result.ok = False
+        if (self.state_machine.state == RedRhexState.POLICY_RUN or
+                (self.state_machine.state == RedRhexState.POLICY_READY and self.enable_policy)):
+            command_stop = self.observation_builder.external_command_stop_reason(
+                now_s, self.safety_filter.cmd_timeout_s
+            )
+            if command_stop:
+                safety_result.reasons.append(command_stop)
+                safety_result.ok = False
         ignore_waiting_timeouts = self.state_machine.state in (RedRhexState.BOOT, RedRhexState.SENSOR_CHECK)
         if not safety_result.ok and not ignore_waiting_timeouts:
             self._drop_enable_latches("; ".join(safety_result.reasons[:3]))
@@ -1487,7 +1495,7 @@ class RedRhexRLControllerNode(Node):
             )
 
         actual_motor_enable = self._publish_motor_command(decoded)
-        if actual_motor_enable:
+        if actual_motor_enable and self.observation_builder.abad_feedback_source == "commanded":
             self.observation_builder.update_commanded_abad_position(decoded.target_abad_position, now_s)
         if single_observation_for_pub is not None:
             self.obs_pub.publish(

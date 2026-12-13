@@ -1,5 +1,7 @@
 # RedRHex ROS 2 Policy Controller
 
+> 2026-09-11 指定 `972cbaa…` legacy56／12 encoder 任務，請先讀[本次診斷、encoder-only候選與啟用限制](../../../docs/SIM2REAL_ENCODER_ONLY_20260911.md)。以下舊rig profile／fixed-forward／INIT_STAND／速度換PWM流程不適用這次原生Standing交接；本次尚未開放實機RL。
+
 這個 package 負責把真機 feedback 組成 policy observation、執行 ONNX、解碼 action，並經安全狀態機發布 `/redrhex/motor_commands`。
 
 ## 現場操作文件

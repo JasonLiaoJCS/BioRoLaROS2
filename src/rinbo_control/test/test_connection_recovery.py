@@ -64,6 +64,19 @@ def test_normal_sigint_stops_only_selected_process_and_logs_identity(fake_motion
     assert [event['event'] for event in data['events']] == ['SIGINT', 'exited']
 
 
+def test_replaced_executable_remains_stoppable_by_exact_identity(fake_motion, tmp_path):
+    executable, start = fake_motion
+    selected, other = start(), start(domain='232')
+    executable.unlink()
+    matches = recovery.find_motion([executable], '231')
+    assert [p.pid for p in matches] == [selected.pid]
+    assert matches[0].exe.endswith(' (deleted)')
+    assert not recovery.find_motion([tmp_path/'unrelated'], '231')
+    recovery.stop_motion(matches, tmp_path, lambda _:None)
+    assert selected.wait(timeout=1) == -2
+    assert other.poll() is None
+
+
 def test_reused_identity_cannot_signal_live_process(fake_motion, tmp_path):
     _, start = fake_motion
     child = start()

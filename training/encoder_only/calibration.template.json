@@ -1,0 +1,105 @@
+{
+  "revision": null,
+  "evidence": null,
+  "velocity_filter_s": 0.005,
+  "max_sample_gap_s": 0.25,
+  "max_source_age_s": 0.1,
+  "channels": [
+    {
+      "field": "r1",
+      "zero_counts": null,
+      "rad_per_count": null,
+      "sign": null,
+      "counter_period_counts": null,
+      "max_abs_velocity_rad_s": null
+    },
+    {
+      "field": "r2",
+      "zero_counts": null,
+      "rad_per_count": null,
+      "sign": null,
+      "counter_period_counts": null,
+      "max_abs_velocity_rad_s": null
+    },
+    {
+      "field": "r3",
+      "zero_counts": null,
+      "rad_per_count": null,
+      "sign": null,
+      "counter_period_counts": null,
+      "max_abs_velocity_rad_s": null
+    },
+    {
+      "field": "l1",
+      "zero_counts": null,
+      "rad_per_count": null,
+      "sign": null,
+      "counter_period_counts": null,
+      "max_abs_velocity_rad_s": null
+    },
+    {
+      "field": "l2",
+      "zero_counts": null,
+      "rad_per_count": null,
+      "sign": null,
+      "counter_period_counts": null,
+      "max_abs_velocity_rad_s": null
+    },
+    {
+      "field": "l3",
+      "zero_counts": null,
+      "rad_per_count": null,
+      "sign": null,
+      "counter_period_counts": null,
+      "max_abs_velocity_rad_s": null
+    },
+    {
+      "field": "sr1",
+      "zero_counts": null,
+      "rad_per_count": null,
+      "sign": null,
+      "counter_period_counts": null,
+      "max_abs_velocity_rad_s": null
+    },
+    {
+      "field": "sr2",
+      "zero_counts": null,
+      "rad_per_count": null,
+      "sign": null,
+      "counter_period_counts": null,
+      "max_abs_velocity_rad_s": null
+    },
+    {
+      "field": "sr3",
+      "zero_counts": null,
+      "rad_per_count": null,
+      "sign": null,
+      "counter_period_counts": null,
+      "max_abs_velocity_rad_s": null
+    },
+    {
+      "field": "sl1",
+      "zero_counts": null,
+      "rad_per_count": null,
+      "sign": null,
+      "counter_period_counts": null,
+      "max_abs_velocity_rad_s": null
+    },
+    {
+      "field": "sl2",
+      "zero_counts": null,
+      "rad_per_count": null,
+      "sign": null,
+      "counter_period_counts": null,
+      "max_abs_velocity_rad_s": null
+    },
+    {
+      "field": "sl3",
+      "zero_counts": null,
+      "rad_per_count": null,
+      "sign": null,
+      "counter_period_counts": null,
+      "max_abs_velocity_rad_s": null
+    }
+  ]
+}

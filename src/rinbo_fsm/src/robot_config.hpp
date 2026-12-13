@@ -16,7 +16,7 @@ namespace rinbo_fsm { struct MotionEffort; }
 namespace rinbo_config {
 inline constexpr const char* kConfigPath =
     "/home/jetson/redrhex_site/rinbo_fsm_disabled_leg.yaml";
-enum class Stage { Calibration, Standing, Tripod, Manual };
+enum class Stage { Calibration, Standing, Tripod, Manual, Policy, Wiring };
 
 class PathLock {
 public:
@@ -56,6 +56,10 @@ void assert_no_motion_processes(const std::string& proc_root = "/proc");
 bool update_disabled_legs(const std::string& path, const std::string& operation,
                          const std::vector<std::string>& names);
 bool update_motion_effort(const std::string& path, const rinbo_fsm::MotionEffort& effort);
+// Applies only post-arming heartbeat freshness, all users of the shared contract.
+// Materializes defaults so revision/hash and prerequisite invalidation remain explicit.
+std::string set_motor_arbiter_heartbeat_timeout(const std::string& path, double seconds,
+    bool dry_run = false, const std::string& proc_root = "/proc");
 // Tripod-only operator tuning. Preview never writes or requires motion to stop.
 // Applying carries forward ONLY receipts valid for the unchanged Calibration /
 // Standing configuration and current boot. proc_root injection is for offline tests.

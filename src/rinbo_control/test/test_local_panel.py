@@ -51,6 +51,15 @@ def test_two_terminals_share_owner_and_close_does_not_stop_it(pair, tmp_path):
     assert sum(r['action'] == 'Communications' for r in sent) == 1
 
 
+def test_diagnostic_and_connection_pages_request_different_checks(pair):
+    client, controller, sent, _ = pair
+    client.panel_status()
+    client.connection_status()
+    client.panel_status()
+    assert [req['action'] for req in sent] == ['DiagnosticStatus', 'CheckConnection', 'DiagnosticStatus']
+    assert controller.native.events == []
+
+
 def test_repeated_on_and_final_stop_complete_without_resending(pair):
     client, c, sent, _ = pair
     client.run_action('Communications')
@@ -238,11 +247,11 @@ def test_terminal_menu_dispatch_preserves_manual_editor_and_stop_choices(tmp_pat
         calls.append(kind)
         return dict(status='running' if kind == 'Tripod' else 'completed',exit_code=0)
     runtime.run_action = action
-    inputs = iter(['2','2','1','5','3','16','17','18','19','20','21','22','b'])
+    inputs = iter(['m1','2','1','5','3','2','3','4','5','s','e','reset','b'])
     monkeypatch.setattr(builtins,'input',lambda _:next(inputs))
     menu(runtime, {}, tmp_path/'settings.json')
     assert calls == ['PowerOn','Calibration','Standing','Tripod','StopMotion','EmergencyStop','ResetEmergency']
-    assert '已啟動，尚未完成' in capsys.readouterr().out
+    assert '動作已啟動' in capsys.readouterr().out
     assert json.loads((tmp_path/'settings.json').read_text())['plan']['legs']['L2']['move_deg'] == 5
 
 
@@ -253,7 +262,13 @@ def test_explicit_zero_stops_but_b_only_detaches(tmp_path, monkeypatch):
     monkeypatch.setattr(builtins,'input',lambda _:'b')
     menu(runtime, {}, tmp_path/'settings.json')
     assert calls == []
-    monkeypatch.setattr(builtins,'input',lambda _:'0')
+    # 0 asks first; anything but y cancels without cutting power.
+    inputs = iter(['0', 'n', 'b'])
+    monkeypatch.setattr(builtins,'input',lambda _:next(inputs))
+    menu(runtime, {}, tmp_path/'settings.json')
+    assert calls == []
+    inputs = iter(['0', 'y'])
+    monkeypatch.setattr(builtins,'input',lambda _:next(inputs))
     menu(runtime, {}, tmp_path/'settings.json')
     assert calls == ['Stop']
 
@@ -351,12 +366,12 @@ def test_complete_new_demo_menu_never_accesses_devices(tmp_path, monkeypatch, ca
     monkeypatch.setattr(subprocess,'run',forbidden)
     monkeypatch.setattr(subprocess,'Popen',forbidden)
     monkeypatch.setattr(socket,'socket',forbidden)
-    values = iter(['1','16','17','18','19','20','21','22','4','b'])
+    values = iter(['1','2','3','4','5','s','e','reset','x','b'])
     monkeypatch.setattr(builtins,'input',lambda _:next(values))
     runtime = DemoPanelRuntime(tmp_path)
     menu(runtime,{},tmp_path/'settings.json',demo=True)
     assert not runtime.relay and not runtime.emergency
-    assert '22 急停復歸' in capsys.readouterr().out
+    assert 'reset 復歸' in capsys.readouterr().out
     assert not list(tmp_path.rglob('*.calibration.json'))
 
 

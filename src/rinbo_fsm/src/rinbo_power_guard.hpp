@@ -29,8 +29,8 @@ public:
         : disabled_legs_(disabled_legs) {
         enabled_ = node.declare_parameter<bool>("safety.power_guard_enabled", true);
         stop_on_stale_ = node.declare_parameter<bool>("safety.stop_on_power_stale", true);
-        stop_on_voltage_ = node.declare_parameter<bool>("safety.stop_on_voltage", true);
-        stop_on_leg_current_ = node.declare_parameter<bool>("safety.stop_on_current_limit", true);
+        stop_on_voltage_ = node.declare_parameter<bool>("safety.stop_on_voltage", false);
+        stop_on_leg_current_ = node.declare_parameter<bool>("safety.stop_on_current_limit", false);
         stop_on_bus_current_ = node.declare_parameter<bool>("safety.stop_on_bus_current_limit", false);
         require_power_relay_ = node.declare_parameter<bool>("safety.require_power_relay", true);
         bus_channel_ = node.declare_parameter<int>("safety.power_bus_voltage_channel", 7);
@@ -171,9 +171,6 @@ public:
             return "power relay is off after output was armed";
         }
         if (!valid_) return "invalid NaN/Inf in /power/state";
-        if (max_leg_current_observed_ > kHardMaxLegCurrentA) {
-            return "hard leg current exceeds 10A";
-        }
         if (stop_on_voltage_ && undervoltage_count_ >= voltage_trip_samples_) {
             std::ostringstream out;
             out << "bus undervoltage ch" << bus_channel_ << "=" << bus_voltage_
@@ -230,8 +227,8 @@ public:
 private:
     bool enabled_ = true;
     bool stop_on_stale_ = true;
-    bool stop_on_voltage_ = true;
-    bool stop_on_leg_current_ = true;
+    bool stop_on_voltage_ = false;
+    bool stop_on_leg_current_ = false;
     bool stop_on_bus_current_ = false;
     bool require_power_relay_ = true;
     bool received_ = false;

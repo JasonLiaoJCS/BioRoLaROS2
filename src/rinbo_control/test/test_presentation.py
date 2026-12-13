@@ -94,3 +94,37 @@ def test_feedforward_note_uses_independent_manual_profile_without_changing_plan(
     assert plan['max_pwm'] == 80
     plan = quick_plan('pwm 500', plan)
     assert effort_note(plan, site) == ''
+
+
+def test_not_ready_link_names_the_connect_key_beside_it():
+    from rinbo_control.panel_view import native_dashboard
+    site = dict(disabled_legs=[])
+    for width in (80, 40):
+        main = native_dashboard(site, {}, '未完成：請先建立通訊。', width=width).split('\n')[1]
+        wire = native_dashboard(site, {}, '', width=width, page='wire').split('\n')[1]
+        assert '未就緒' in main and '1]' in main and 'connect' not in main
+        assert 'connect]' in wire
+    ready = native_dashboard(site, dict(motor_fresh=True, power_fresh=True), '', width=80)
+    assert '建立通訊' not in ready.split('\n')[1]
+
+
+def test_next_step_hint_stays_visible_beside_last_result():
+    from rinbo_control.panel_view import cell_width, native_dashboard
+    site = dict(disabled_legs=[])
+    off = dict(motor_fresh=True, power_fresh=True, relay_on=False)
+    for width in (80, 40):
+        for page in ('main', 'gait'):
+            text = native_dashboard(site, off, '未完成：請先建立通訊。', width=width, page=page)
+            assert '[last]' in text and '2 開啟動力' in text
+            assert text.count('動力已關閉') == 1
+            assert all(cell_width(line) <= width for line in text.split('\n'))
+    # alert already prints the hint at the top: never duplicate it
+    latched = native_dashboard(site, dict(emergency_latched=True), '已急停', width=80)
+    assert latched.count('急停鎖定') == 1 and '[last]' in latched
+    # other pages keep only the last result line
+    assert '開啟動力' not in native_dashboard(site, off, '完成', width=80, page='settings')
+    # a pending wire observation shows only the observation prompt
+    wire = native_dashboard(site, off, 'L1 主腳 向前', width=80, page='wire', wire_pending=True)
+    assert '目視相符' in wire and '開啟動力' not in wire
+    main_pending = native_dashboard(site, off, '觀察中', width=80, wire_pending=True)
+    assert '開啟動力' not in main_pending

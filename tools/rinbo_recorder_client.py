@@ -77,6 +77,7 @@ def main(argv=None):
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('action',choices=['start','stop','status','export','version'])
     parser.add_argument('--name')
+    parser.add_argument('--if-run-dir',help='stop only this recorder run')
     parser.add_argument('--domain',type=int,default=99)
     parser.add_argument('--timeout',type=float,default=8)
     parser.add_argument('--request-id',default=None)
@@ -129,6 +130,7 @@ def main(argv=None):
             raise RuntimeError('recorder_not_unique: no control request sent')
         request=SetParametersAtomically.Request()
         values=dict(action=args.action,request_id=rid)
+        if args.if_run_dir is not None: values['if_run_dir']=args.if_run_dir
         if args.name is not None:values['name']=args.name
         request.parameters=[Parameter(name=k,value=ParameterValue(type=4,string_value=v)) for k,v in values.items()]
         future=client.call_async(request)

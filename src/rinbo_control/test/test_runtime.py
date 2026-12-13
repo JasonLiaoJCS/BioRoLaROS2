@@ -379,3 +379,25 @@ def test_calibration_reason_distinguishes_power_coverage_and_reuse(tmp_path):
     assert not h.needs_calibration('plan') and '不重新尋零' in h.calibration_reason
     status['power_fresh'] = False
     assert h.needs_calibration('plan') and '新回讀' in h.calibration_reason
+
+
+@pytest.mark.parametrize('reply', ['WIRE_RESULT 0 90 89.5', None])
+def test_wiring_uses_only_requested_axis_without_homing_and_requires_readback(tmp_path, reply):
+    h = Harness(tmp_path)
+    original = h._run
+    def run(package, name, *args, **kwargs):
+        if name == 'rinbo_manual':
+            assert args == ('--wire', 'L3', 'main', '90', 'current', '--execute')
+            h.events.append('wire')
+            return reply
+        return original(package, name, *args, **kwargs)
+    h._run = run
+    wire = ('L3', 'main', '90', 'current')
+    if reply:
+        assert h.execute(wire, 'current', False, wiring=True)['actual'] == 89.5
+        assert h.events[-2:] == ['motor-safe', 'sensors']
+    else:
+        with pytest.raises(RuntimeError, match='回讀'):
+            h.execute(wire, 'current', False, wiring=True)
+        assert h.events[-1] == 'off'
+    assert 'calibration' not in h.events and not h.valid

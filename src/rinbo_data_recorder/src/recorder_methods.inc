@@ -52,7 +52,7 @@
             std::map<std::string,std::string> values;
             for(const auto& p:request->parameters) {
                 if(p.value.type!=4 || values.count(p.name) ||
-                   (p.name!="action" && p.name!="name" && p.name!="request_id"))
+                   (p.name!="action" && p.name!="name" && p.name!="request_id" && p.name!="if_run_dir"))
                     throw std::runtime_error("invalid control parameter");
                 values[p.name]=p.value.string_value;
             }
@@ -61,6 +61,8 @@
             // Serialized service request contains both action and name. Legacy
             // filename messages cannot interleave with this callback.
             bool was_recording=recording_;
+            if(values.count("if_run_dir") && (action!="stop" || values["if_run_dir"]!=active_run_dir_.string()))
+                throw std::runtime_error("recorder run changed; original stop skipped");
             if(action=="start") {
                 if(values["name"].empty() || values["name"].size()>128) throw std::runtime_error("name required, maximum 128 characters");
                 start_recording(values["name"]);

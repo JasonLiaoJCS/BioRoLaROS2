@@ -8,7 +8,7 @@
 
 **重要參數已固定：修改控制程式前先讀 [重要參數基準](docs/IMPORTANT_PARAMETER_BASELINE.md)。** 內含全部標準值、差異檢查與快速恢復指令；協作規則見 [AGENTS.md](AGENTS.md)。
 
-**日常調整與單腳測試：執行 `./robot.sh` 開 Control Panel。** 查看[簡明教學](docs/control_panel_zh_TW.md)，連線、腳的屏蔽管理、動作設定與停止都能從選單操作。
+**執行 `./robot.sh` 開啟機器人操作台。** 主畫面操作通訊、動力、校正、站立與步態。輸入 `tools` 可用錄製、監看、感測器與模型工具，或用 `/關鍵字` 找指令。[操作說明書](docs/ROBOT_TERMINAL_QUICKSTART.md)
 
 **不知道要看哪份教學，先開 [三大工作入口](docs/README.md)。**
 

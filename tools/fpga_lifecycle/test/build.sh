@@ -3,6 +3,11 @@ set -eu
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 out=${1:?Usage: build.sh output-directory}
 mkdir -p "$out"
+# Check the driver's register bindings without linking NI or touching hardware.
+g++ -std=c++14 -ffunction-sections -fdata-sections -Wl,--gc-sections \
+    -I"$root/test/fake" -I"$root/include" -I"$root/test/vendor" \
+    "$root/test/leg_registers.cpp" "$root/src/fpga_handler.cpp" -o "$out/leg_registers"
+"$out/leg_registers"
 # All three production translation units are compiled. NI and gRPC are mocked.
 # vendor curses headers were read from sbRIO; use local libcurses runtime.
 g++ -std=c++14 -O1 -g -pthread \

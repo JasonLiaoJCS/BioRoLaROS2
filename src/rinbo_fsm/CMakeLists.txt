@@ -27,6 +27,11 @@ add_executable(rinbo_manual src/rinbo_manual.cpp)
 target_link_libraries(rinbo_manual robot_config)
 ament_target_dependencies(rinbo_manual rclcpp rcl_interfaces rinbo_msgs std_msgs)
 
+add_executable(rinbo_policy src/rinbo_policy.cpp)
+target_link_libraries(rinbo_policy robot_config)
+target_compile_definitions(rinbo_policy PRIVATE RINBO_POLICY_WORKER="${CMAKE_CURRENT_SOURCE_DIR}/../../tools/sim2real/native_worker.py")
+ament_target_dependencies(rinbo_policy rclcpp rcl_interfaces rinbo_msgs std_msgs)
+
 add_executable(rinbo_cali src/rinbo_cali.cpp)
 target_link_libraries(rinbo_cali robot_config)
 ament_target_dependencies(rinbo_cali
@@ -66,6 +71,7 @@ install(TARGETS
   rinbo_sin_sweep
   rinbo_legs
   rinbo_manual
+  rinbo_policy
   DESTINATION lib/${PROJECT_NAME}
 )
 
@@ -117,7 +123,7 @@ if(BUILD_TESTING)
       -DPROGRAM=$<TARGET_FILE:rinbo_sin_sweep>
       -P ${CMAKE_CURRENT_SOURCE_DIR}/test/assert_sin_sweep_retired.cmake
   )
-  foreach(config_test robot_config cali_multileg standing_multileg tripod_multileg manual_motion manual_controller control_velocity motion_effort)
+  foreach(config_test robot_config cali_multileg standing_multileg tripod_multileg manual_motion manual_controller control_velocity motion_effort policy_target policy_controller)
     ament_add_gtest(test_${config_test}
       test/test_${config_test}.cpp
       ENV ROS_DOMAIN_ID=231 ROS_LOCALHOST_ONLY=1
@@ -132,6 +138,7 @@ if(BUILD_TESTING)
       rclcpp rcl_interfaces rinbo_msgs std_msgs
     )
   endforeach()
+  add_custom_target(policy_verification_build DEPENDS rinbo_policy test_policy_controller test_policy_target test_robot_config)
 endif()
 
 ament_package()

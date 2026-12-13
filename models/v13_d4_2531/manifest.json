@@ -1,0 +1,189 @@
+{
+  "abad_joint_names": [
+    "Revolute_14",
+    "Revolute_6",
+    "Revolute_11",
+    "Revolute_17",
+    "Revolute_22",
+    "Revolute_21"
+  ],
+  "abad_position_observation_scale_rad": 0.5235987755982988,
+  "abad_rest_rad": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0
+  ],
+  "blocking_unknowns": [
+    "Orin controller compatibility",
+    "linear velocity estimator",
+    "native frame and motor calibration",
+    "contact-aware gait clock reproduction",
+    "hardware readiness procedure"
+  ],
+  "checkpoint": {
+    "path": "/home/lab_user1/Py/RedRHex/logs/spring_run_v13_research/energy_contact_12h_20260913_r01/jobs/D4/attempt_001/model_002531.pt",
+    "sha256": "628c7463b3781ca8f3f93524806b2518e4e978a7bf0a69f78aa95f90c3e03bc6"
+  },
+  "clock_requires": [
+    "main drive joint positions in simulator convention",
+    "six-foot contact estimate",
+    "startup/transition/governor state"
+  ],
+  "control_hz": 60,
+  "direction_signs": [
+    -1.0,
+    -1.0,
+    -1.0,
+    1.0,
+    1.0,
+    1.0
+  ],
+  "evaluation_limits": "Final student had no detected body-ground contact in 16 reused 20-second scenarios but all16 crossed low-height threshold; no hardware test.",
+  "export_versions": {
+    "onnx": "1.21.0",
+    "torch": "2.7.0+cu128"
+  },
+  "hardware_ready": false,
+  "history": {
+    "frame_size": 50,
+    "order": "newest first; excludes current",
+    "previous_frames": 8,
+    "reset": "zeros"
+  },
+  "input": {
+    "dtype": "float32",
+    "name": "observation",
+    "shape": [
+      1,
+      450
+    ]
+  },
+  "joint_names": [
+    "Revolute_15",
+    "Revolute_7",
+    "Revolute_12",
+    "Revolute_18",
+    "Revolute_23",
+    "Revolute_24"
+  ],
+  "leg_order": [
+    "RM",
+    "RF",
+    "RR",
+    "LR",
+    "LM",
+    "LF"
+  ],
+  "main_velocity_observation_scale_rad_s": 23.4,
+  "model": {
+    "path": "/home/lab_user1/Py/RedRHex/logs/spring_run_v13_research/energy_contact_12h_20260913_r01/student_onnx_handoff_20260914/student_D4_2531.onnx",
+    "sha256": "e10135365ca40d895adb09ee469621f82a8862d399b77e28df4382637a7b9d90"
+  },
+  "native_body_frame_from_flu": "[x,y,z]_native = [x,z,-y]_FLU; verify actual sensor mounting",
+  "nominal_command": [
+    0.5,
+    0.0,
+    0.0
+  ],
+  "nonpromotable": true,
+  "normalization_embedded": true,
+  "normalization_epsilon": 0.01,
+  "onnx_ir_version": 8,
+  "onnx_opset": 17,
+  "outputs": [
+    {
+      "name": "actions",
+      "range": [
+        -1,
+        1
+      ],
+      "shape": [
+        1,
+        6
+      ]
+    },
+    {
+      "name": "drive_velocity_rad_s",
+      "range": [
+        -22.5,
+        22.5
+      ],
+      "shape": [
+        1,
+        6
+      ]
+    }
+  ],
+  "parity_scope": "Original CPU RSL-RL actor versus exported graph: synthetic/normalizer-distribution cases. No recorded exact policy-input stream was available.",
+  "production_acceptance_eligible": false,
+  "root_initial_quaternion_wxyz": [
+    0.7071068,
+    0.7071068,
+    0.0,
+    0.0
+  ],
+  "schema": "redrhex.v13.student-handoff.v1",
+  "source_bindings": [
+    {
+      "path": "/home/lab_user1/Py/RedRHex/tools/sim2real/export_v13_student_handoff.py",
+      "sha256": "eb6070b475d8115b020600543bc6652fd22b6c49ed732cf74561749b6ef39708"
+    },
+    {
+      "path": "/home/lab_user1/Py/RedRHex/logs/spring_run_v13_research/energy_contact_12h_20260913_r01/jobs/D4_evaluation/attempt_001/request.json",
+      "sha256": "9ff668dc128df635c2f31a91154f1dd744b9eb373134b53a23498f12cdddb148"
+    },
+    {
+      "path": "/home/lab_user1/Py/RedRHex/logs/spring_run_v13_research/energy_contact_12h_20260913_r01/jobs/D4/attempt_001/model_002531.pt",
+      "sha256": "628c7463b3781ca8f3f93524806b2518e4e978a7bf0a69f78aa95f90c3e03bc6"
+    },
+    {
+      "path": "/home/lab_user1/Py/RedRHex/logs/spring_run_v13_research/energy_contact_12h_20260913_r01/jobs/D4/attempt_001/resolved_config.json",
+      "sha256": "5f56887e30a6440df5f54ddd563b6ad2a0bd910a70040a5201ff95af864d4d8b"
+    },
+    {
+      "path": "/home/lab_user1/Py/RedRHex/scripts/rsl_rl/spring_run_v13/environment.py",
+      "sha256": "688a50051cf8a94f9c82fd073fdbc7e7e27d37d1cffdff2a70d0944415bb0d29"
+    },
+    {
+      "path": "/home/lab_user1/Py/RedRHex/scripts/rsl_rl/spring_run_v13/protocol.py",
+      "sha256": "8c0a25ca16754080425596e34eb9b6b5570cfe9d218d3e4ead51a01951c84286"
+    },
+    {
+      "path": "/home/lab_user1/Py/RedRHex/source/RedRhex/RedRhex/tasks/direct/redrhex/redrhex_spring_run_v2_env.py",
+      "sha256": "189656af84bc24fc679d80cbbd13a7029f566ebed42403e3a0abd2f537def66e"
+    },
+    {
+      "path": "/home/lab_user1/Py/RedRHex/source/RedRhex/RedRhex/tasks/direct/redrhex/redrhex_env.py",
+      "sha256": "24f96f8a3bc6396c46f1019ea32c59539b275d733f0038f1f5d9588ee5f1e5b8"
+    },
+    {
+      "path": "/home/lab_user1/Py/RedRHex/source/RedRhex/RedRhex/tasks/direct/redrhex/spring_run_v2_objective.py",
+      "sha256": "ebe2bfe56e0c11dcd218325696c45a790ac43bd9d6ab1f0e5c11902b87531377"
+    }
+  ],
+  "student_updates": 2531,
+  "training_hours_approx": 3,
+  "preview_source": {
+    "path": "tools/sim2real/v13_student_preview.py",
+    "sha256": "b9388db27ad84f71def68dfc12af7362727b056494792ac2c4770ed829219c60"
+  },
+  "onnx_validation": {
+    "passed": true,
+    "cases": 323,
+    "max_abs_error": {
+      "actions": 1.2785196304321289e-05,
+      "drive_velocity_rad_s": 4.8160552978515625e-05
+    },
+    "history_and_input_checks_passed": true,
+    "provider": "CPUExecutionProvider",
+    "hardware_tested": false,
+    "hardware_ready": false
+  },
+  "docs_impact": {
+    "scope": "operator",
+    "reason": "New V13 ONNX handoff contract, distinct from legacy and sensor V2 controllers; paired reference and operator portal."
+  }
+}

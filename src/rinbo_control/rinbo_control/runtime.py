@@ -284,7 +284,7 @@ class Runtime:
         return Child(self.command(package, name, *args), self.env,
                      self.log_dir/f'{self.serial:02d}-{name}.log')
 
-    def connect(self, ip, port=50051, local_ip=DEFAULT_JETSON_IP, *, verify_feedback=True, recover_owned_bridge=False):
+    def connect(self, ip, port=50051, local_ip=DEFAULT_JETSON_IP, *, verify_feedback=True, recover_owned_bridge=False, start_remote=True):
         self.connected_target = None
         ip, local_ip = ipv4(ip), ipv4(local_ip)
         self.progress(f'檢查 sbRIO {ip}:{port} …')
@@ -292,11 +292,12 @@ class Runtime:
         if source != local_ip:
             raise RuntimeError(f'目前路由使用 Jetson {source}，設定卻是 {local_ip}；請先確認網卡／位址設定')
         self.progress(f'Jetson 網路位址正確：{source}')
-        if self.remote is None:
-            from .sbrio import RemoteServices
-            self.remote = RemoteServices(self.state_dir, self.progress, self.log_dir, noninteractive=self.noninteractive)
-        self.progress('依 v6.6 檢查／啟動 sbRIO core 與 FPGA（不上電）…')
-        self.remote.start(ip, port)
+        if start_remote:
+            if self.remote is None:
+                from .sbrio import RemoteServices
+                self.remote = RemoteServices(self.state_dir, self.progress, self.log_dir, noninteractive=self.noninteractive)
+            self.progress('依 v6.6 檢查／啟動 sbRIO core 與 FPGA（不上電）…')
+            self.remote.start(ip, port)
         result = tcp_probe(ip, port, 2)
         atomic_json(self.log_dir/f'connection-{time.time_ns()}.json',
                     dict(sbrio_ip=ip, port=port, jetson_ip=source, **result))
@@ -521,7 +522,7 @@ class Runtime:
                     child.reader.join(timeout=1)
                     if code != 0 or until_calibrated or child.fatal.is_set():
                         raise RuntimeError(friendly_error(child.tail or f'{name} 提前結束，代碼 {code}'))
-                    return
+                    return child.tail
                 if time.monotonic() > deadline:
                     raise RuntimeError(f'{name} 等待逾時，已要求停止')
                 if self.bridge and self.bridge.process.poll() is not None:
@@ -538,7 +539,7 @@ class Runtime:
         if mode == 'off':
             self.power_touched = False
 
-    def execute(self, path, site_hash, calibrate):
+    def execute(self, path, site_hash, calibrate, *, wiring=False):
         """Review precedes entry; preflight is inert, powered failures go off."""
         # A preflight rejection has not started this action. In particular,
         # don't power off another controller just because this panel retained
@@ -551,7 +552,7 @@ class Runtime:
         success = False
         try:
             status = self.status()
-            if not calibrate and self.needs_calibration(path):
+            if not wiring and not calibrate and self.needs_calibration(path):
                 raise RuntimeError('校正／感測器狀態已改變，請重新確認操作')
             self.progress('【2／5 電源】確認感測器供電，再確認馬達電源。')
             if not status['sensors_on']:
@@ -575,16 +576,19 @@ class Runtime:
             else:
                 self.progress('開啟馬達電源，等待連續 3 筆電壓／電流確認 …')
                 self.power('relay')
-            epoch = self.probe().sensor_epoch if calibrate else self.calibration_epoch
+            epoch = self.probe().sensor_epoch if calibrate or wiring else self.calibration_epoch
             if calibrate:
                 self.progress('【3／5 校正】只校正本次選中的腳；其他主馬達不參與，也不等待它們的零點。')
                 self._run('rinbo_fsm', 'rinbo_cali', '--plan', path,
                           timeout=calibration_timeout, until_calibrated=True)
                 self.idle()
                 self.probe().wait_motor_disabled(self.cancel)
+            elif wiring:
+                self.calibration_epoch = None
+                self.progress('【3／5 接線】以目前位置為起點，直接試指定的軸。')
             else:
                 self.progress('【3／5 校正】沿用已確認的校正，不重新尋零。')
-            if not self.calibration_ready(path):
+            if not wiring and not self.calibration_ready(path):
                 raise RuntimeError('校正完成紀錄未通過檢查，停止操作')
             status = self.status()
             if (epoch != self.probe().sensor_epoch or
@@ -593,12 +597,19 @@ class Runtime:
             if calibrate:
                 self.calibration_epoch = epoch
             self.progress('【4／5 動作】開始執行設定的動作。按 Q、空白鍵、Esc 或 Ctrl+C 可停止。')
-            self._run('rinbo_fsm', 'rinbo_manual', '--plan', path, '--execute', timeout=600)
+            measurement = None
+            if wiring:
+                from .wiring import parse_measurement
+                tail = self._run('rinbo_fsm', 'rinbo_manual', '--wire', *path, '--execute', timeout=90)
+                measurement = parse_measurement(tail)
+            else:
+                self._run('rinbo_fsm', 'rinbo_manual', '--plan', path, '--execute', timeout=600)
             self.probe().wait_motor_disabled(self.cancel)
             self.progress('【5／5 收尾】動作結束，正在關閉馬達電源 …')
             self.power('sensors', cancellable=False)
             self.progress('馬達電源已關閉。感測器保持開啟，方便下一次操作。')
             success = True
+            return measurement
         finally:
             if not success and self.power_touched:
                 self.safe_off()

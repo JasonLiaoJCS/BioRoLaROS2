@@ -1,3 +1,4 @@
+#include "file_cycle.hpp"
 #include "motion_effort.hpp"
 #include "tripod_reference.hpp"
 #include <deque>
@@ -45,10 +46,32 @@ void signal_handler(int signum) {
 class PIDController : public rclcpp::Node {
     friend struct TripodOfflineTestAccess;
 public:
-    explicit PIDController(rinbo_config::MotionSession& session)
+    explicit PIDController(rinbo_config::MotionSession& session, const std::string& leg="",
+                           rinbo_fsm::FileCycle cycle={})
         : Node("rinbo_tripod_rslip", session.config().node_options("rinbo_tripod_rslip")),
-          motion_session_(session) {
+          motion_session_(session), file_cycle_(std::move(cycle)) {
         disabled_legs_ = rinbo_fsm::DisabledLegs::load(*this);
+        if (!file_cycle_.rows.empty()) {
+            for (const auto& parameter : session.config().parameters("rinbo_standing")) {
+                if (parameter.get_name() == "safety.position_tolerance_counts")
+                    file_alignment_tolerance_ = parameter.as_double();
+                if (parameter.get_name() == "safety.rotate_timeout_s")
+                    file_alignment_timeout_ = parameter.as_double();
+            }
+            if (!(file_alignment_tolerance_ > 0 && file_alignment_timeout_ > 0))
+                throw std::runtime_error("Missing Standing alignment criteria");
+        }
+        if (!leg.empty()) {
+            auto selected = rinbo_fsm::DisabledLegs::from_names({leg});
+            std::vector<std::string> inactive;
+            for (int i=0;i<6;++i) {
+                if (selected.contains(i) && disabled_legs_.contains(i))
+                    throw std::runtime_error("Selected main drive is disabled at this site");
+                if (!selected.contains(i)) inactive.push_back(disabled_legs_.kLegNames[i]);
+            }
+            single_main_ = true;
+            disabled_legs_ = rinbo_fsm::DisabledLegs::from_names(inactive);
+        }
         if (disabled_legs_.healthy_count() == 0)
             throw std::runtime_error("没有可測試腿: all six main drives are disabled");
         effort_ = rinbo_fsm::load_motion_effort(*this, {0.38, 0.003, 0.005});
@@ -261,9 +284,9 @@ private:
 
     struct SafetyConfig {
         bool enabled = true;
-        bool stop_on_voltage_sag = true;
-        bool stop_on_over_voltage = true;
-        bool stop_on_current_limit = true;
+        bool stop_on_voltage_sag = false;
+        bool stop_on_over_voltage = false;
+        bool stop_on_current_limit = false;
         bool stop_on_bus_current_limit = false;
         bool require_power_relay = true;
         bool stop_on_power_stale = true;
@@ -463,9 +486,9 @@ private:
     
     void load_safety_parameters() {
         safety_.enabled = this->declare_parameter<bool>("safety.enabled", true);
-        safety_.stop_on_voltage_sag = this->declare_parameter<bool>("safety.stop_on_voltage_sag", true);
-        safety_.stop_on_over_voltage = this->declare_parameter<bool>("safety.stop_on_over_voltage", true);
-        safety_.stop_on_current_limit = this->declare_parameter<bool>("safety.stop_on_current_limit", true);
+        safety_.stop_on_voltage_sag = this->declare_parameter<bool>("safety.stop_on_voltage_sag", false);
+        safety_.stop_on_over_voltage = this->declare_parameter<bool>("safety.stop_on_over_voltage", false);
+        safety_.stop_on_current_limit = this->declare_parameter<bool>("safety.stop_on_current_limit", false);
         safety_.stop_on_bus_current_limit = this->declare_parameter<bool>("safety.stop_on_bus_current_limit", false);
         safety_.require_power_relay = this->declare_parameter<bool>("safety.require_power_relay", true);
         safety_.stop_on_power_stale = this->declare_parameter<bool>("safety.stop_on_power_stale", true);
@@ -646,6 +669,8 @@ private:
             cmd.servo_control_mode = 0;
         }
         rinbo_fsm::enforce_disabled_leg_commands(cmd, disabled_legs_);
+        if (single_main_ && cmd.servo_control_mode == 2 && motor_handshake_->active_output_confirmed())
+            cmd.servo_control_mode = 0;
         int64_t stamp_ns = this->now().nanoseconds();
         if (stamp_ns <= last_motor_command_stamp_ns_) {
             stamp_ns = last_motor_command_stamp_ns_ + 1;
@@ -1134,7 +1159,7 @@ private:
     void handle_motion_sample(const rinbo_msgs::msg::MotorStateStamped::SharedPtr& msg,
                               const std::array<float, 6>& positions,
                               rclcpp::Time now_time) {
-        const std::array<bool, 6> is_group_b = {true, false, true, false, true, false};
+        const std::array<bool, 6> is_group_b = {!single_main_, false, !single_main_, false, !single_main_, false};
         double dt = (now_time - prev_time_).seconds();
         if (!std::isfinite(dt) || dt <= 0) {
             trigger_safety_stop("non-positive motion sample interval");
@@ -1172,7 +1197,7 @@ private:
                     }
                     const auto reference = rinbo_fsm::tripod::startup(
                         startup_time_, startup_duration_, initial_positions_[i],
-                        theta_home_*rad_to_counts_);
+                        file_cycle_.rows.empty()?theta_home_*rad_to_counts_:file_cycle_.alignment(i));
                     const double target_pos = reference.position;
                     const double target_vel = reference.velocity;
 
@@ -1191,6 +1216,14 @@ private:
                 bool startup_aligned = true;
                 for (int i = 0; i < 6; ++i) {
                     if (disabled_legs_.contains(i)) continue;
+                    if (!file_cycle_.rows.empty() && std::fabs(pos_errors[i]) > file_alignment_tolerance_) {
+                        startup_aligned = false;
+                        if (startup_time_ >= startup_duration_ + file_alignment_timeout_) {
+                            trigger_safety_stop(std::string("mixed606 alignment timeout: ") + leg_name(i));
+                            update_previous_samples(positions, now_time);
+                            return;
+                        }
+                    }
                     startup_aligned = startup_aligned && std::isfinite(pos_errors[i]) &&
                         (!safety_.stop_on_position_error ||
                          std::fabs(pos_errors[i]) <= safety_.max_position_error_counts);
@@ -1222,6 +1255,26 @@ private:
             }
             
             case State::RUNNING: {
+                if (!file_cycle_.rows.empty()) {
+                    playback_elapsed_ += dt;
+                    // Linear rate ramp after rest-to-rest Standing alignment.
+                    const double ramp = startup_duration_;
+                    const double t = playback_elapsed_;
+                    const double rate = file_cycle_.speed * std::min(1., t/ramp);
+                    tau_ = file_cycle_.speed * (t<ramp ? t*t/(2*ramp) : t-ramp/2);
+                    current_ratio_ = 1./rate;
+                    group_b_started_ = group_b_active = true;
+                    for (int i=0;i<6;++i) {
+                        if (disabled_legs_.contains(i)) continue;
+                        const auto ref=file_cycle_.sample(i,tau_,rate,initial_positions_[i]);
+                        target_positions[i]=ref.position;
+                        target_velocities[i]=ref.velocity;
+                        pos_errors[i]=target_positions[i]-positions[i];
+                        raw_pwms[i]=effort_.command(pos_errors[i],ref.velocity,control_velocity_[i]);
+                        pwms[i]=std::clamp(raw_pwms[i],-max_pwm_,max_pwm_);
+                    }
+                    break;
+                }
                 // ratio_step retains its historic nominal 1 kHz units, but
                 // scheduling jitter must not change the acceleration rate.
                 current_ratio_ = std::max(target_ratio_,
@@ -1233,7 +1286,7 @@ private:
                 int n = static_cast<int>(std::floor(tau_ / period_));
                 
                 // Group B 啟動
-                group_b_active = (tau_ >= t_center_ + phase_offset_B_);
+                group_b_active = single_main_ || (tau_ >= t_center_ + phase_offset_B_);
                 
                 if (group_b_active && !group_b_started_) {
                     // Waiting Group B is disabled and may have moved. Restore
@@ -1506,7 +1559,7 @@ private:
             // A disconnected encoder can report UINT32 sentinels. This valid
             // neutral target is still actionable on a connected servo: the
             // protocol has no per-servo disable. Isolation must be physical.
-            return disabled_legs_.contains(index)
+            return !single_main_ && disabled_legs_.contains(index)
                 ? servo_targets_[index] : current_positions[index];
         };
         cmd.sl1.position_encoder = target(0);
@@ -1684,6 +1737,11 @@ private:
     std::array<double, 6> position_error_since_s_ {};
     rinbo_config::MotionSession& motion_session_;
     rinbo_fsm::DisabledLegs disabled_legs_;
+    rinbo_fsm::FileCycle file_cycle_;
+    double file_alignment_tolerance_ = 0;
+    double file_alignment_timeout_ = 0;
+    bool single_main_=false;
+    double playback_elapsed_=0;
     std::string safety_stop_reason_;
 #ifdef RINBO_FSM_OFFLINE_TEST
     bool simulate_stop_publication_failure_ = false;
@@ -1727,12 +1785,16 @@ int main(int argc, char* argv[]) {
         return 0;
     }
     try {
+        std::string leg, plan;
+        if (argc==3 && std::string(argv[1])=="--single-leg") { leg=argv[2]; if (leg.empty()) throw std::invalid_argument("Missing leg"); argc=1; }
+        else if (argc==3 && std::string(argv[1])=="--cycle-plan") { plan=argv[2]; if (plan.empty()) throw std::invalid_argument("Missing cycle plan"); argc=1; }
         if (rinbo_config::check_config_cli(argc, argv, "rinbo_tripod_rslip")) return 0;
         rinbo_config::MotionSession session(rinbo_config::Stage::Tripod, argc, argv);
         session.config().print_status(std::cout, "rinbo_tripod_rslip");
         rclcpp::init(argc, argv);
         signal(SIGINT, signal_handler);
-        auto node = std::make_shared<PIDController>(session);
+        auto cycle=plan.empty()?rinbo_fsm::FileCycle{}:rinbo_fsm::FileCycle::load(plan,session.config().hash());
+        auto node = std::make_shared<PIDController>(session,leg,std::move(cycle));
         try {
             rclcpp::spin(node);
         } catch (const std::exception& error) {

@@ -2,7 +2,11 @@
 
 **重要資料。這是使用者於2026-09-09選定並要求保護的標準設定。後續修程式、改介面、重建或部署時，不得順便調整這些基礎參數。**
 
-基準名稱：`standard_20260909_r15`。原始現場revision **15**，SHA256 `5866b8ee7bb6a7733c0757fb0d7dd35995a1f78e3a5ec4defe6507c130c13129`。這表示已確認的設定與離線驗證版本，不表示已取得硬體規格或量得最佳PID。
+現行基準為 `standard_20261204_six_legs`。2026-12-04 使用者確認六腳皆可使用，新版以空屏蔿名單取代舊版的 L3 屏蔽。新版範本 revision 為 16，現場 revision 獨立遞增。其餘參數、來源及執行檔的比對依據沿用[上一版](../config/parameter_baselines/standard_20260909_r15/manifest.json)。
+
+**現場長期例外（2026-12-04）**　使用者指定電流與電壓僅供監看、錄製，原生控制依電流與電壓數值觸發的停機維持關閉。舊版基準保留當時的停機設定，`restore --apply` 會重新啟用其中的開關。此基準只適合用 `check` 或 `restore` 預覽這項差異，不能整份套回現場。這項決定記在[工作區協作規則](../AGENTS.md)。
+
+舊版原始現場 revision **15**，SHA256 `5866b8ee7bb6a7733c0757fb0d7dd35995a1f78e3a5ec4defe6507c130c13129`。這表示已確認的設定與離線驗證版本，不表示已取得硬體規格或量得最佳PID。
 
 ## 先看主要數值
 
@@ -14,11 +18,11 @@
 | Manual 逐腳 | 0.35 | 0.002 | 0.02 | 0 | 0.005秒 | 現場500，再取與計畫上限的較小值 |
 | Tripod | 0.38 | 0.003 | 0.005 | 0 | 0.005秒 | 3300，額外slew關閉 |
 
-- 原生L3屏蔽，`supported_leg_test`。不因恢復其他舊版數字而解除L3。
+- 原生六腳可用，`disabled_legs: []`，使用 `supported_leg_test`。
 - Calibration：servo定位60秒、Hall搜尋60秒、停穩／reset等待各15秒；低速<500counts/s持續0.3秒，再確認歸零|raw counts|≤100。伺服目標依L1,L2,L3,R1,R2,R3順序為 `[740,2565,3283,1944,2071,989]`，容差100。
 - Standing：半圈參考180°、最高36°/s、平滑加減速，約5.5秒；位置誤差<1000counts（約6.51°）即可完成。`settle_time_s=0`表示不要求低速與連續停穩；速度欄位500仍保存但此模式不使用。尋Hall／轉半圈各60秒；保持失位>12000counts（約78.13°）停止。
 - Manual：位置／速度／相位／相對動作、原有平滑對齊；對齊與收尾誤差≤2°、速度≤5°/s；追蹤誤差>12000counts停止，訊息必須使用真實門檻；PWM slew為250/s。計畫時間1～60秒、速度／加速度1～90，預設計畫PWM80。
-- Tripod：8秒起步、起始ratio8、目標1、ratio_step=-0.0002（按dt/0.001換算，名目每秒減0.2）；起步後和Group B啟動各以實際位置重設基準；8→1約35秒，到1後持續RUNNING直到停止。A=R1,L2,R3；B=L1,R2,L3，保留L3屏蔽與多圈位置。
+- Tripod：8秒起步、起始ratio8、目標1、ratio_step=-0.0002（按dt/0.001換算，名目每秒減0.2）；起步後和Group B啟動各以實際位置重設基準；8→1約35秒，到1後持續RUNNING直到停止。A=R1,L2,R3；B=L1,R2,L3，六腳皆納入，多圈位置計算沿用原設定。
 - Tripod正常停止：2秒減速、5秒期限；`slowdown_step=0.002`是保留的舊欄位，不能將它誤當成新版減速的實際計時方法。
 - Tripod有限位置誤差只警告；軟9000counts、10筆且0.5秒、硬18000counts在啟用stop模式時才造成停止。無效回饋仍停止。slew欄位250/s仍存檔但開關false，並未限制Tripod輸出。
 - Calibration／Standing／Manual使用55296counts/rev；Tripod使用54984.83。Cali/Standing正向的原始counts左減右增；Tripod保留其相反慣例與配套命令方向。不要自行統一；硬體比例仍缺型號、齒比、一圈量測證据。
@@ -83,10 +87,10 @@ python3 tools/parameter_baseline.py restore --include-plan --apply
 
 ## 副本與程式固定值
 
-[基準目錄](../config/parameter_baselines/standard_20260909_r15/manifest.json)包含原始YAML、完整有效值、明寫預設值的標準YAML、可選動作計畫、20份重要來源快照、4份僅供參考的RL profile。工具先驗證固定manifest及副本SHA256；基準副本被意外修改時拒絕使用。
+[基準目錄](../config/parameter_baselines/standard_20261204_six_legs/manifest.json)包含原始YAML、完整有效值、明寫預設值的標準YAML、可選動作計畫、20份重要來源快照、4份僅供參考的RL profile。工具先驗證固定manifest及副本SHA256；基準副本被意外修改時拒絕使用。
 
-- [完整標準YAML](../config/parameter_baselines/standard_20260909_r15/native.yaml)
-- [完整有效參數JSON](../config/parameter_baselines/standard_20260909_r15/effective.json)
+- [完整標準YAML](../config/parameter_baselines/standard_20261204_six_legs/native.yaml)
+- [完整有效參數JSON](../config/parameter_baselines/standard_20261204_six_legs/effective.json)
 - [原始revision15檔案](../config/parameter_baselines/standard_20260909_r15/site-original.yaml)
 - [92項選擇與理由](restore_choices_20260909_zh_TW.md)
 
@@ -153,7 +157,7 @@ rinbo_ros2_bridge:
     power_command_max_age_ms: 200
 ```
 
-RL/Sim2Real的4份profile僅為參考快照，沒有被批准為硬體標準，不會自動restore。它們可能屏蔽L1或沒有屏蔽，不能直接當成原生L3設定。齒比、encoder比例、ABAD1000counts/rad、模型契約與IMU型號未確認的事項仍需現場資料，不可因存在快照就認定已校準。
+RL/Sim2Real的4份profile僅為參考快照，沒有被批准為硬體標準，不會自動restore。它們可能屏蔽L1或沒有屏蔽，原生六腳標準獨立管理。齒比、encoder比例、ABAD1000counts/rad、模型契約與IMU型號未確認的事項仍需現場資料，不可因存在快照就認定已校準。
 
 ## 完整原生標準設定
 
@@ -162,9 +166,8 @@ RL/Sim2Real的4份profile僅為參考快照，沒有被批准為硬體標準，�
 ```yaml
 # IMPORTANT: fixed standard, not the live site file. All effective defaults pinned.
 schema_version: 1
-revision: 15
-disabled_legs:
-- L3
+revision: 16
+disabled_legs: []
 test_mode: supported_leg_test
 parameters:
   rinbo_cali:
@@ -338,7 +341,7 @@ parameters:
 }
 ```
 
-## 建立時的驗證
+## 2026-09-09 舊版建立時的驗證
 
 10項檔案層離線測試通過，另以正式C++設定驗證器對暫存設定完成一次誤改→恢復→讀回比對（revision19→20，Standing PWM123→500）。本機真實設定、原生執行檔與控制器來源均未改動，沒有執行真實恢復或動作。完整紀錄見[驗證結果](diagnostics/parameter_baseline_20260909/verification.json)。
 

@@ -1,0 +1,6 @@
+{
+  "commit": "7b2761ebff750313e4df7cc1a3bab1544a87e097",
+  "path": "source/RedRhex/RedRhex/tasks/direct/redrhex/agents/sensor_v2/models.py",
+  "source_sha256": "8ffef1953f5fdc0fa53d7e393588c4d4f7a282db39b58ef9f4e4be3269839a40",
+  "reuse": "generic normalizer and causal TCN only; distinct 30-channel actor"
+}

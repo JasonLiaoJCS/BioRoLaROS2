@@ -45,10 +45,11 @@ class Fixture:
                       '-p',f'lock_file:={path}/recorder.lock']
         self.p=subprocess.Popen(self.command,stdout=self.log,stderr=subprocess.STDOUT,preexec_fn=limit if limited else None)
         assert self.client.wait_for_service(timeout_sec=6)
-    def call(self,action,name=None):
+    def call(self,action,name=None,expected=None):
         from rcl_interfaces.msg import Parameter,ParameterValue
         values=dict(action=action,request_id=uuid.uuid4().hex)
         if name is not None:values['name']=name
+        if expected is not None:values['if_run_dir']=expected
         request=self.service_type.Request(parameters=[Parameter(name=k,value=ParameterValue(type=4,string_value=v)) for k,v in values.items()])
         f=self.client.call_async(request);self.ros.spin_until_future_complete(self.node,f,timeout_sec=4)
         assert f.done(),self.log.name
@@ -175,7 +176,7 @@ def test_noninteractive_client_export_does_not_stop(recorder):
 
 def test_real_power_guard_trigger_to_events_csv(recorder):
     r=recorder;r.call('start','native_protection')
-    fixture=Path('/tmp/rinbo-fsm-recorder-v2-build/recorder_safety_fixture')
+    fixture=Path(os.environ.get('RINBO_RECORDER_SAFETY_FIXTURE','/tmp/rinbo-fsm-recorder-v2-build/recorder_safety_fixture'))
     assert fixture.exists(),'build real safety fixture first'
     process=subprocess.run([str(fixture)],text=True,capture_output=True,timeout=8)
     assert process.returncode==0,process.stderr
@@ -187,3 +188,11 @@ def test_real_power_guard_trigger_to_events_csv(recorder):
                and d['disabled_legs'][2] for d in detail)
     assert not r.node.get_publishers_info_by_topic('/motor/command')
     assert not r.node.get_publishers_info_by_topic('/power/command')
+
+def test_old_operation_cannot_close_a_new_run(recorder):
+    first=recorder.call('start','first')
+    assert recorder.call('stop',expected=first['run_dir'])['files_closed']
+    second=recorder.call('start','second')
+    denied=recorder.call('stop',expected=first['run_dir'])
+    assert denied['exit_code'] and denied['recording'] and denied['run_dir']==second['run_dir']
+    assert recorder.call('stop',expected=second['run_dir'])['files_closed']

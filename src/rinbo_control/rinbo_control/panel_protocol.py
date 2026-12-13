@@ -2,15 +2,17 @@
 import base64
 import ipaddress
 import json
+import math
 import re
 from pathlib import Path
 
 ACTIONS = {'Communications', 'PowerOn', 'Calibration', 'Standing', 'Tripod',
            'StopMotion', 'Stop', 'EmergencyStop', 'ResetEmergency', 'CheckConnection', 'ReadLogs',
-           'FpgaConsole', 'PhysicalCleanup', 'Manual', 'TuneLimits', 'SetLegMask'}
-READONLY = {'CheckConnection', 'ReadLogs'}
-URGENT = {'Stop', 'EmergencyStop', 'StopMotion'}
-MOTION = {'Calibration', 'Standing', 'Tripod'}
+           'FpgaConsole', 'PhysicalCleanup', 'Manual', 'WireTest', 'WireSense', 'TuneLimits', 'SetLegMask',
+           'DiagnosticStatus', 'TripodStatus', 'SetTripodRatio', 'RLPrepare', 'RLStatus', 'RLStart', 'RLNormalStop', 'RLCommand'}
+READONLY = {'CheckConnection', 'ReadLogs', 'TripodStatus', 'DiagnosticStatus'}
+URGENT = {'Stop', 'EmergencyStop', 'StopMotion', 'RLNormalStop'}
+MOTION = {'Calibration', 'Standing', 'Tripod', 'RLStart'}
 ROOT = Path.home()/'.local/state/rinbo_control'
 SOCKET = ROOT/'panel.sock'
 MAX_REQUEST = 8192
@@ -19,7 +21,7 @@ MAX_REQUEST = 8192
 def validate(request):
     if not isinstance(request, dict):
         raise ValueError('request must be an object')
-    allowed = {'protocol', 'request_id', 'action', 'sbrio_ip', 'orin_ip', 'ros_domain_id', 'stream', 'sbrio_port', 'data'}
+    allowed = {'protocol', 'request_id', 'action', 'sbrio_ip', 'orin_ip', 'ros_domain_id', 'stream', 'sbrio_port', 'data','record'}
     if set(request)-allowed:
         raise ValueError('unknown fields; credentials and commands are not accepted')
     if type(request.get('protocol')) is not int or request['protocol'] != 1:
@@ -40,20 +42,43 @@ def validate(request):
     if type(port) is not int or not 1 <= port <= 65535:
         raise ValueError('sbrio_port must be integer 1..65535')
     action, data = request['action'], request.get('data')
-    fields = {'Manual': {'plan', 'site_hash'},
+    if 'record' in request:
+        from .experiment import MOTIONS
+        if type(request['record']) is not bool or action not in MOTIONS: raise ValueError('invalid record option')
+    if action=='Tripod' and data is not None:
+        if not isinstance(data,dict): raise ValueError('invalid gait selection')
+        if set(data)=={'leg'} and data['leg'] in ('L1','L2','L3','R1','R2','R3'): return request
+        if (set(data)=={'cycle','speed'} and data['cycle'] in ('mixed606','mixed606-cad') and type(data['speed']) in (int,float)
+                and 0<data['speed']<=1): return request
+        raise ValueError('invalid gait selection')
+    fields = {'WireTest': {'leg', 'kind', 'value', 'site_hash'},
+              'Manual': {'plan', 'site_hash'},
               'TuneLimits': {'stage', 'updates', 'dry_run', 'revision'},
-              'SetLegMask': {'operation', 'names'}}
+              'SetTripodRatio': {'target_ratio'},
+              'SetLegMask': {'operation', 'names'},
+              'RLCommand': {'session', 'vx', 'sent_s'}}
     if action in fields:
         if not isinstance(data, dict) or set(data) != fields[action]:
             raise ValueError('invalid '+action+' data')
-        if action == 'Manual':
+        if action == 'RLCommand':
+            if (not isinstance(data['session'], str) or not re.fullmatch('[0-9a-f]{32}', data['session'])
+                    or any(type(data[k]) not in (int,float) or not math.isfinite(data[k]) for k in ('vx','sent_s'))
+                    or not (data['vx'] == 0 or .1 < data['vx'] <= .45) or data['sent_s'] <= 0):
+                raise ValueError('invalid RL command: session, monotonic time, vx=0 or 0.10 < vx <= 0.45')
+        elif action == 'SetTripodRatio':
+            value = data['target_ratio']
+            if type(value) not in (int, float) or not math.isfinite(value) or value <= 0:
+                raise ValueError('T ratio 必須是大於零的有限數值')
+        elif action == 'WireTest':
+            from .wiring import validate_trial
+            validate_trial(data)
+        elif action == 'Manual':
             from .plans import validate_plan
             validate_plan(data['plan'])
             if not isinstance(data['site_hash'], str) or len(data['site_hash']) > 128:
                 raise ValueError('invalid site_hash')
         elif action == 'TuneLimits':
             from .motion_limits import FIELDS
-            import math
             if (data['stage'] not in FIELDS or not isinstance(data['updates'], dict)
                     or not data['updates'] or set(data['updates'])-set(FIELDS[data['stage']])
                     or type(data['dry_run']) is not bool or type(data['revision']) is not int):

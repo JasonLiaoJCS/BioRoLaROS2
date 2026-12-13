@@ -457,6 +457,7 @@ TEST_F(RosSafetyTest, FortyHertzMotorBacklogResumesAtNewestSampleOnly) {
 TEST_F(RosSafetyTest, PowerLatestSafeDropsBacklogThenPersistentFaultTripsAndStales) {
     rclcpp::NodeOptions subscriber_options;
     subscriber_options.parameter_overrides({
+        rclcpp::Parameter("safety.stop_on_current_limit", true),
         rclcpp::Parameter("safety.current_trip_samples", 3)});
     auto publisher_node = std::make_shared<rclcpp::Node>(
         "latest_power_state_publisher_test");
@@ -464,6 +465,7 @@ TEST_F(RosSafetyTest, PowerLatestSafeDropsBacklogThenPersistentFaultTripsAndStal
         "latest_power_state_subscriber_test", subscriber_options);
     rinbo_fsm::RinboPowerGuard guard(*subscriber_node);
     rinbo_fsm::TripodPowerPolicyConfig tripod_config;
+    tripod_config.stop_on_current_limit = true;
     tripod_config.current_trip_samples = 3;
     rinbo_fsm::TripodPowerPolicy tripod_policy(tripod_config);
     const auto node_start_time = subscriber_node->now();
@@ -1093,8 +1095,9 @@ TEST(FsmSourceContractTest, AllFsmsShareLatestQosAndDisabledLegSafetyContract) {
 
 }  // namespace
 
-TEST(TripodPowerPolicyTest, ArmedOutputUsesDebounceAndHardCurrentStillStopsImmediately) {
+TEST(TripodPowerPolicyTest, ArmedOutputUsesDebounceAndHasNoHardCurrentStop) {
     rinbo_fsm::TripodPowerPolicyConfig config;
+    config.stop_on_current_limit = true;
     config.current_trip_samples = 3;
     rinbo_fsm::TripodPowerPolicy policy(config);
     policy.observe({1000000000LL, true, true, 36.0, 0.0, 0.0});
@@ -1107,6 +1110,18 @@ TEST(TripodPowerPolicyTest, ArmedOutputUsesDebounceAndHardCurrentStillStopsImmed
     EXPECT_FALSE(policy.ready_for_output(1030000000LL));
     policy.observe({1040000000LL, true, true, 36.0, 0.0, 0.0});
     EXPECT_TRUE(policy.ready_for_output(1040000000LL));
+    // The former fixed 10A immediate stop is removed (ESCON protects current).
     policy.observe({1050000000LL, true, true, 36.0, 10.1, 0.0});
-    EXPECT_FALSE(policy.ready_for_output(1050000000LL));
+    EXPECT_TRUE(policy.ready_for_output(1050000000LL));
+}
+
+TEST(TripodPowerPolicyTest, DefaultConfigDoesNotStopOnVoltageOrCurrent) {
+    const rinbo_fsm::TripodPowerPolicyConfig config;
+    rinbo_fsm::TripodPowerPolicy policy(config);
+    policy.observe({1000000000LL, true, true, 15.0, 0.0, 0.0});
+    ASSERT_TRUE(policy.ready_for_output(1000000000LL));
+    for (int n = 1; n <= 30; ++n)
+        policy.observe({1000000000LL + n * 10000000LL, true, true, 12.0, 25.0, 40.0});
+    EXPECT_TRUE(policy.ready_for_output(1300000000LL));
+    EXPECT_FALSE(policy.violation(1300000000LL, 0).has_value());
 }

@@ -11,10 +11,10 @@ namespace rinbo_fsm {
 // These are hard deployment limits, not tunable defaults.  Site YAML may make
 // a guard stricter, but it may not disable it, delay it, or remap telemetry so
 // that a healthy leg is no longer supervised.
-inline constexpr double kHardMinBusVoltageV = 18.0;
-inline constexpr double kHardMaxBusVoltageV = 42.0;
-inline constexpr double kHardMaxLegCurrentA = 10.0;
-inline constexpr double kHardMaxBusCurrentA = 30.0;
+// Bus voltage and leg/bus current are not limited in software: the ESCON
+// motor drivers enforce their own current/voltage protection and brake the
+// motors themselves (user decision 2026-12-04). The stop_on_* flags remain
+// as optional, default-off checks.
 inline constexpr double kHardMaxPowerStaleS = 0.5;
 inline constexpr double kHardMaxPowerRequiredAfterS = 2.0;
 inline constexpr int kHardMaxVoltageTripSamples = 5;
@@ -30,7 +30,11 @@ inline constexpr double kHardMaxPwm = 500.0;
 // Tripod operator-selected raw FPGA command ceiling; Calibration/Standing/Manual have a separate 500 ceiling.
 inline constexpr double kHardMaxTripodPwm = 3300.0;
 inline constexpr double kHardMaxMotorArbiterReadyTimeoutS = 5.0;
-inline constexpr double kHardMaxMotorArbiterHeartbeatStaleS = 0.25;
+inline constexpr double kHardMaxMotorArbiterHeartbeatStaleS = 1.0;
+// Initial handshake freshness and delayed-heartbeat warnings keep the old 250 ms boundary.
+inline constexpr double kMotorArbiterInitialHeartbeatFreshS = 0.25;
+inline constexpr double kMotorArbiterHeartbeatWarningS = 0.25;
+inline constexpr double kDefaultMotorArbiterHeartbeatStaleS = 1.0;
 inline constexpr double kHardMaxMotorCommandAckTimeoutS = 0.25;
 
 inline constexpr double kHardMaxPositionErrorCounts = 12000.0;
@@ -61,11 +65,10 @@ inline void validate_power_safety_contract(
     const PowerSafetyContract& safety,
     const std::string& owner) {
     if (!safety.enabled || !safety.stop_on_power_stale ||
-        !safety.stop_on_voltage_sag || !safety.stop_on_over_voltage ||
-        !safety.stop_on_current_limit || !safety.require_power_relay) {
+        !safety.require_power_relay) {
         throw std::invalid_argument(
-            owner + " core power guards must remain enabled (stale, voltage, "
-            "leg current, and relay acknowledgement)");
+            owner + " core power guards must remain enabled (stale telemetry "
+            "and relay acknowledgement)");
     }
     if (safety.bus_voltage_channel != kPowerBusVoltageChannel ||
         safety.leg_current_channels != kLegCurrentChannels) {
@@ -79,13 +82,10 @@ inline void validate_power_safety_contract(
         !std::isfinite(safety.max_bus_current) ||
         !std::isfinite(safety.stale_seconds) ||
         !std::isfinite(safety.required_after_seconds) ||
-        safety.min_bus_voltage < kHardMinBusVoltageV ||
-        safety.max_bus_voltage > kHardMaxBusVoltageV ||
+        safety.min_bus_voltage <= 0.0 ||
         safety.max_bus_voltage <= safety.min_bus_voltage ||
         safety.max_leg_current <= 0.0 ||
-        safety.max_leg_current > kHardMaxLegCurrentA ||
         safety.max_bus_current <= 0.0 ||
-        safety.max_bus_current > kHardMaxBusCurrentA ||
         safety.stale_seconds <= 0.0 ||
         safety.stale_seconds > kHardMaxPowerStaleS ||
         safety.required_after_seconds <= 0.0 ||
@@ -95,8 +95,8 @@ inline void validate_power_safety_contract(
         safety.current_trip_samples <= 0 ||
         safety.current_trip_samples > kHardMaxCurrentTripSamples) {
         throw std::invalid_argument(
-            owner + " exceeds hard power safety bounds: minV>=18, maxV<=42, "
-            "leg current<=10A, bus current<=30A, stale<=0.5s, required<=2s, "
+            owner + " exceeds hard power safety bounds: positive voltage/current "
+            "thresholds, stale<=0.5s, required<=2s, "
             "voltage samples<=5, current samples<=100");
     }
 }
@@ -147,7 +147,7 @@ inline void validate_motor_arbiter_contract(
         command_ack_timeout_seconds <= 0.0 ||
         command_ack_timeout_seconds > kHardMaxMotorCommandAckTimeoutS) {
         throw std::invalid_argument(
-            "motor arbiter requires ready timeout<=5s, heartbeat stale<=0.25s, "
+            "motor arbiter requires ready timeout<=5s, post-arming heartbeat stale<=1s (finite, positive), "
             "and command ACK timeout<=0.25s");
     }
 }

@@ -47,8 +47,7 @@ public:
         for(size_t i=0;i<6;++i)if(!disabled_[i]&&std::isfinite(currents[channels[i]])&&std::fabs(currents[channels[i]])>value){peak=channels[i];value=std::fabs(currents[peak]);}
         std::string quantity="unclassified";int channel=-1;double measured=0,threshold=0;
         bool classified=true;
-        if(reason.find("hard leg current")!=std::string::npos){quantity="hard_leg_current";channel=peak;measured=value;threshold=kHardMaxLegCurrentA;}
-        else if(reason.find("leg current")!=std::string::npos){quantity="leg_current";channel=peak;measured=value;threshold=leg_limit;}
+        if(reason.find("leg current")!=std::string::npos){quantity="leg_current";channel=peak;measured=value;threshold=leg_limit;}
         else if(reason.find("bus current")!=std::string::npos){quantity="bus_current";channel=bus;measured=std::fabs(currents[bus]);threshold=bus_limit;}
         else if(reason.find("undervoltage")!=std::string::npos){quantity="bus_voltage";channel=bus;measured=volts[bus];threshold=min_v;}
         else if(reason.find("overvoltage")!=std::string::npos){quantity="bus_voltage";channel=bus;measured=volts[bus];threshold=max_v;}

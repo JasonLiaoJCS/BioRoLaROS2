@@ -8,6 +8,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 #include <atomic>
+#include <limits>
 #include <thread>
 
 namespace {
@@ -29,6 +30,81 @@ protected:
         auto doc = YAML::LoadFile(path); fn(doc); write(doc);
     }
 };
+TEST_F(ConfigTest, PolicyConsumesOnlyFreshStandingWithoutRewritingConfiguration) {
+    const auto original=bytes();
+    EXPECT_THROW(MotionSession(Stage::Policy,path),std::exception);
+    {MotionSession c(Stage::Calibration,path);c.complete();}
+    EXPECT_THROW(MotionSession(Stage::Policy,path),std::exception);
+    {MotionSession s(Stage::Standing,path);s.complete();}
+    {MotionSession p(Stage::Policy,path);p.complete();}
+    EXPECT_EQ(bytes(),original);
+    EXPECT_THROW(MotionSession(Stage::Policy,path),std::exception);
+    EXPECT_NO_THROW(MotionSession(Stage::Standing,path));
+}
+TEST_F(ConfigTest, HeartbeatTimeoutDefaultsAndValidatedExplicitConfiguration) {
+    const auto before = RobotConfig::load(path);
+    for (const auto& name : {"rinbo_cali", "rinbo_standing", "rinbo_tripod_rslip", "rinbo_manual"}) {
+        for (const auto& p : before.parameters(name))
+            if (p.get_name() == "safety.motor_arbiter_heartbeat_stale_s") EXPECT_DOUBLE_EQ(p.as_double(), 1.0);
+    }
+    { MotionSession session(Stage::Calibration, path); session.complete(); }
+    const auto original = bytes();
+    set_motor_arbiter_heartbeat_timeout(path, .25, true);
+    EXPECT_EQ(bytes(), original);
+    EXPECT_NO_THROW(MotionSession(Stage::Standing, path));
+    set_motor_arbiter_heartbeat_timeout(path, .25);
+    const auto after = RobotConfig::load(path);
+    EXPECT_EQ(after.revision(), before.revision() + 1);
+    EXPECT_NE(after.hash(), before.hash());
+    EXPECT_THROW(MotionSession(Stage::Standing, path), std::exception);
+    for (const auto& name : {"rinbo_cali", "rinbo_standing", "rinbo_tripod_rslip", "rinbo_manual"}) {
+        for (const auto& p : before.parameters(name)) {
+            const auto& params = after.parameters(name);
+            const auto found = std::find_if(params.begin(), params.end(), [&](const auto& q) { return p.get_name() == q.get_name(); });
+            ASSERT_NE(found, params.end());
+            if (p.get_name() == "safety.motor_arbiter_heartbeat_stale_s") EXPECT_DOUBLE_EQ(found->as_double(), .25);
+            else EXPECT_EQ(p, *found);
+        }
+    }
+    const auto saved = bytes();
+    set_motor_arbiter_heartbeat_timeout(path, .25);
+    EXPECT_EQ(bytes(), saved);
+    for (double value : {0., -1., 1.001, std::numeric_limits<double>::infinity(),
+                         -std::numeric_limits<double>::infinity(), std::numeric_limits<double>::quiet_NaN()}) {
+        EXPECT_THROW(set_motor_arbiter_heartbeat_timeout(path, value), std::exception);
+        EXPECT_EQ(bytes(), saved);
+        change([&](auto& doc) { doc["parameters"]["rinbo_cali"]["safety"]["motor_arbiter_heartbeat_stale_s"] = value; });
+        EXPECT_THROW(RobotConfig::load(path), std::exception);
+        std::ofstream(path) << saved;
+    }
+    set_motor_arbiter_heartbeat_timeout(path, 1.0);
+    EXPECT_EQ(RobotConfig::load(path).revision(), after.revision() + 1);
+}
+
+TEST_F(ConfigTest, HeartbeatConfigurationMaterializesDefaultAndRefusesActiveMotion) {
+    const auto proc = dir / "proc"; fs::create_directory(proc);
+    const auto original = bytes();
+    const auto revision = RobotConfig::load(path).revision();
+    {
+        MotionSession active(Stage::Calibration, path);
+        EXPECT_NO_THROW(set_motor_arbiter_heartbeat_timeout(path, 1., true, proc));
+        EXPECT_EQ(bytes(), original);
+        EXPECT_THROW(set_motor_arbiter_heartbeat_timeout(path, 1., false, proc), std::exception);
+    }
+    fs::create_directory(proc / "123");
+    { std::ofstream out(proc / "123" / "cmdline", std::ios::binary); out << "/bin/rinbo_tripod" << '\0'; }
+    EXPECT_THROW(set_motor_arbiter_heartbeat_timeout(path, 1., false, proc), std::exception);
+    EXPECT_EQ(bytes(), original);
+    fs::remove_all(proc / "123");
+    { MotionSession cal(Stage::Calibration, path); cal.complete(); }
+    { MotionSession stand(Stage::Standing, path); stand.complete(); }
+    set_motor_arbiter_heartbeat_timeout(path, 1., false, proc);
+    EXPECT_EQ(RobotConfig::load(path).revision(), revision + 1);
+    EXPECT_NE(bytes(), original);
+    EXPECT_THROW(MotionSession(Stage::Standing, path), std::exception);
+    EXPECT_THROW(MotionSession(Stage::Tripod, path), std::exception);
+}
+
 TEST_F(ConfigTest, EveryMaskRoundTripsAndPreservesSafetyParameters) {
     const auto baseline = RobotConfig::load(path);
     for (unsigned bits = 0; bits < 64; ++bits) {
@@ -114,8 +190,6 @@ TEST_F(ConfigTest, CorruptMissingUnsupportedAndConflictingConfigFailClosed) {
         [](auto& d){d["parameters"].remove("rinbo_standing");},
         [](auto& d){d["parameters"]["rinbo_cali"].remove("max_pwm");},
         [](auto& d){d["parameters"]["rinbo_cali"]["max_pwm"]=501.0;},
-        [](auto& d){d["parameters"]["rinbo_cali"]["safety"]["max_current"]=10.1;},
-        [](auto& d){d["parameters"]["rinbo_standing"]["safety"]["stop_on_current_limit"]=false;},
         [](auto& d){d["parameters"]["rinbo_tripod_rslip"]["startup_duration"]=0.0;},
         [](auto& d){d["parameters"]["rinbo_cali"]["hardware"]["disabled_legs"]=std::vector<std::string>{"L1"};},
         [](auto& d){d["parameters"]["rinbo_cali"]["safety.max_current"]=2.0;},

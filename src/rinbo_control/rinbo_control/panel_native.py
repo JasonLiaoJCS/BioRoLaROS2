@@ -43,6 +43,8 @@ class Native:
         self.motion_kind = None
         self.motion_id = None
         self.motion_ready = False
+        self.rl_session = None
+        self.rl_last_command_s = 0.
         self.target = None
         self.power_observation = None
         self.power_subscription = None
@@ -56,6 +58,49 @@ class Native:
         if target[2] != int(os.environ.get('ROS_DOMAIN_ID', '99')):
             raise NativeFailure('domain_mismatch: controller ROS_DOMAIN_ID is fixed for its lifetime')
         self.target = target
+
+    def prepare_endpoint(self, req):
+        from .sbrio import RemoteServices
+        r = self.runtime
+        new = request_target(req)
+        if self.target and self.target[2:] != new[2:]:
+            raise NativeFailure('控制群組或連接埠不同，請先完成原工作階段')
+        self.check_cancel()
+        changed = self.target and self.target != new
+        if changed:
+            if self.motion:
+                raise NativeFailure('動作仍由原工作階段持有，請先停止')
+            r.idle()
+            if r.feedback and r.feedback.bridge_count():
+                if (not r.bridge or r.bridge.process.poll() is not None
+                        or r.feedback.bridge_count()!=1 or r.feedback.bridge_ip()!=self.target[0]):
+                    raise NativeFailure('另一個 Bridge 正在使用舊目標，保留原工作階段')
+                observed = r.status()
+                if observed.get('relay_on') and observed.get('power_fresh'):
+                    raise NativeFailure('原目標動力仍開啟，請先停止並關電')
+        if r.remote is None:
+            r.remote = RemoteServices(self.root, r.progress, r.log_dir, noninteractive=True)
+        r.remote.retarget(new[0], req.get('sbrio_port',50051), self.target[0] if self.target else None)
+        if changed:
+            if r.bridge:
+                r.bridge.stop()
+                r.bridge = None
+            if r.feedback:
+                r.feedback.close()
+                r.feedback = None
+            self.power_subscription = self.power_observation = self.power_node = None
+            r.connected_target = r.calibration_epoch = None
+            self.target = new
+
+    def reconnect_transport(self, req):
+        # An automatic rebind can only use an already listening control service.
+        # Keep the power protocol, emergency latch and motion authorizations intact.
+        self.check_cancel()
+        snapshot = self.runtime.connect(req['sbrio_ip'], req.get('sbrio_port',50051), req['orin_ip'],
+                                        recover_owned_bridge=True, start_remote=False)
+        self.check_cancel()
+        self.watch_power()
+        return dict(connection=snapshot, transport_only=True, power_action='none')
 
     def check_cancel(self):
         if self.cancel.is_set():
@@ -188,6 +233,9 @@ class Native:
             child.process.wait(timeout=1)
             child.reader.join(1)
             code = child.process.returncode
+            if self.motion_kind == 'Tripod':
+                for line in child.drain():
+                    self.emit(self.motion_kind, line)
             failed = child.fatal.is_set() or code != 0
             self.finish(self.motion_id, 'failed' if failed else 'stopped',
                         code or (20 if failed else 0), (child.first_failure or child.tail) if failed else '', None)
@@ -227,13 +275,17 @@ class Native:
         for line in child.drain():
             self.emit(kind, line)
             ready = ((kind == 'Calibration' and 'State: DONE' in line) or
-                     (kind == 'Standing' and 'HEALTHY LEGS STANDING' in line))
+                     (kind == 'Standing' and 'HEALTHY LEGS STANDING' in line) or
+                     (kind == 'RLStart' and 'POLICY READY:' in line))
             if ready and not self.motion_ready:
                 self.motion_ready = True
-                self.finish(rid, 'holding' if kind == 'Standing' else 'native_done', 0, '', None)
+                self.finish(rid, 'ready' if kind == 'RLStart' else 'holding' if kind == 'Standing' else 'native_done',
+                            0, '', self.rl_status() if kind == 'RLStart' else None)
         code = child.process.poll()
         if child.fatal.is_set() or code is not None:
             child.reader.join(1)
+            for line in child.drain():
+                self.emit(kind, line)
             failed = child.fatal.is_set() or code != 0 or not self.motion_ready
             # Keep first raw safety reason; do not convert an unexpected exit=0
             # into a successful calibration/standing/tripod completion.
@@ -248,7 +300,7 @@ class Native:
 
     def execute(self, req):
         action = req['action']
-        if action not in ('TuneLimits','SetLegMask') or self.target is not None:
+        if action not in ('TuneLimits','SetLegMask','SetTripodRatio') or self.target is not None:
             self.bind(req)
         r = self.runtime
         if action in ('Stop', 'EmergencyStop'):
@@ -295,15 +347,41 @@ class Native:
                                         'generation': power['generation'], 'historical_only': True,
                                         'native_owned_services_cleanup': 'completed'}
             return {'verified_off': True, 'native_owned_services_cleanup': 'completed', 'motion': stopped}
-        if action == 'StopMotion':
+        if action == 'RLNormalStop' and self.motion_kind != 'RLStart':
+            return dict(status='already_satisfied', no_motion=True, power_action='none',
+                        stop_scope='no native RL owner; other motion unchanged')
+        if action in ('StopMotion', 'RLNormalStop'):
             return self.stop_motion(tolerate_exit_failure=True, allow_no_motion=True)
         self.check_cancel()
         if action == 'Communications':
             return self.connect_for_operation(req, verify_off=True)
         if action == 'ResetEmergency':
             return self.reset_emergency(req)
-        if action == 'Manual':
+        if action in ('WireTest', 'WireSense'):
+            if not r.connected_target or self.motion is not None:
+                raise NativeFailure('先建立通訊並停止現有動作，再進行接線檢查。', 20)
+            r.idle()
+            if action == 'WireSense':
+                status = r.status()
+                if not status['power_fresh'] or status['relay_on'] is not False:
+                    raise NativeFailure('請先確認動力已關閉，再開啟感測器。', 20)
+                if not status['sensors_on']:
+                    self.power('sequence')
+                r.probe().wait_motor_disabled(self.cancel.is_set)
+                return dict(sensors_only=True)
+        if action in ('Manual', 'WireTest'):
             return self.execute_manual(req)
+        if action == 'SetTripodRatio':
+            if self.motion:
+                raise NativeFailure('請先正常停步，在校正或站立前設定目標倍率。')
+            value = req['data']['target_ratio']
+            limit = r.site()['parameters']['rinbo_tripod_rslip']['start_ratio']
+            if value > limit:
+                raise NativeFailure(f'目標倍率不可大於起步倍率 {limit:g}。')
+            response = r.query('rinbo_fsm', 'rinbo_legs', 'tune-tripod', f'target_ratio={value:.17g}')
+            if response.returncode:
+                raise NativeFailure((response.stderr or response.stdout).strip())
+            return json.loads(response.stdout)
         if action == 'TuneLimits':
             return r.tune_limits(**req['data'])
         if action == 'SetLegMask':
@@ -322,20 +400,112 @@ class Native:
                 r.safe_off = off
         if action == 'PowerOn':
             return self.power('ensure-on', req['request_id'])
-        if action in ('Calibration', 'Standing', 'Tripod'):
+        if action in ('Calibration', 'Standing', 'Tripod', 'RLStart'):
+            gait_args=()
+            if action=='Tripod' and req.get('data'):
+                if self.motion_kind!='Standing' or not self.motion_ready:
+                    raise NativeFailure('先完成 Standing，再進入架空單腳或檔案追軌。')
+                selection=req['data']
+                if 'leg' in selection:
+                    if selection['leg'] not in r.site()['enabled_legs']:
+                        raise NativeFailure('選定腳已屏蔽。')
+                    gait_args=('--single-leg',selection['leg'])
+                else:
+                    from .cycle_file import prepare
+                    plan = prepare(self.root,r.site(),selection['speed'],measured=selection['cycle']=='mixed606-cad')
+                    gait_args=('--cycle-plan',str(plan))
+            if action == 'RLStart':
+                if self.motion_kind == 'RLStart':
+                    current=self.rl_status()
+                    if self.motion_ready and current.get('motor_authority') and current.get('state') in ('ready','forward'):
+                        hint=('Policy 已接管，按 29 送前進命令；不需再次按 28。' if current['state']=='ready'
+                              else 'Policy 正在執行前進命令；30 正常停 RL，4 停止並關電。')
+                        return dict(current,status='already_satisfied',operator_hint=hint,
+                                    completion_scope='existing_native_rl_owner',new_motion_started=False)
+                    raise NativeFailure('RL owner exists but readiness is not confirmed',20,
+                                        dict(current,operator_hint='RL 程序仍存在，但尚未確認接管就緒。24 查看狀態、25 看原因；不要重做通訊。'))
+                from .rl_operations import prepare, workspace_root
+                # CPU admission is performed before releasing Standing.
+                prepare(workspace_root())
+                if self.motion_kind != 'Standing' or not self.motion_ready:
+                    raise NativeFailure('RLStart requires current native Standing holding; choose 18 first',20,
+                                        {'operator_hint':'請先完成 18 Standing，等「站立就緒，保持中」後再按 28。'})
+                # This experiment's physical isolation evidence is the user's
+                # L3 ABAD disconnection; this is NOT a second software mask.
+                if set(r.site()['disabled_legs']) - {'L3'}:
+                    raise NativeFailure('additional masked ABAD has no physical-isolation evidence')
+                folder=self.root/'rl'
+                folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+                self.rl_session=req['request_id']
+                self.rl_last_command_s=0.
             self.stop_motion()
             self.check_cancel()
             # Native power/feedback and MotionSession own all thresholds,
             # configuration locks and prerequisite receipts.
             r.probe().wait_power_ready(r.site()['disabled_legs'], self.cancel.is_set)
-            name = {'Calibration': 'rinbo_cali', 'Standing': 'rinbo_standing', 'Tripod': 'rinbo_tripod'}[action]
+            name = {'Calibration': 'rinbo_cali', 'Standing': 'rinbo_standing', 'Tripod': 'rinbo_tripod',
+                    'RLStart': 'rinbo_policy'}[action]
             with self.launch_lock:
                 self.check_cancel()
-                self.motion = r._start('rinbo_fsm', name)
+                args = ('--session', self.rl_session) if action == 'RLStart' else gait_args
+                self.motion = r._start('rinbo_fsm', name, *args)
                 self.motion_kind, self.motion_id = action, req['request_id']
                 self.motion_ready = False
-            return {'motion': 'started', 'completion': 'not_yet_confirmed'}
+            return {'motion': 'started', 'completion': 'not_yet_confirmed',
+                    'session': self.rl_session if action == 'RLStart' else None}
         raise NativeFailure('unsupported_action', 21)
+
+    def rl_status(self):
+        session = self.rl_session
+        data = dict(session=session, policy_computing=False, motor_authority=False,
+                    resident_policy_loaded=False, state='inactive')
+        if not session:
+            return data
+        try:
+            value=json.loads((self.root/'rl'/f'{session}.status.json').read_text())
+            age=time.monotonic()-value['updated_s']
+            if value['session']!=session or age<0:
+                raise ValueError('RL status session/time mismatch')
+            data.update(value, status_age_s=age)
+        except (OSError,ValueError,KeyError):
+            age=float('inf')
+        owned=(self.motion_kind=='RLStart' and self.motion is not None and
+               self.motion.process.poll() is None)
+        if not owned or age>=.5:
+            data.update(policy_computing=False,motor_authority=False,
+                        resident_policy_loaded=False, state='inactive' if not owned else 'awaiting_fresh_status')
+        else:
+            data['resident_policy_loaded']=True
+            try:
+                from .policy_models import validate_record
+                identity=json.loads((self.root/'rl'/f'{session}.model.json').read_text())
+                if identity['session']!=session:raise ValueError('model session mismatch')
+                loaded=validate_record(identity['model'])
+                data.update(loaded_model=loaded,model_path=loaded['model_path'],
+                            model_sha256=loaded['sha256'],model_identity_source='native_worker_session')
+            except (OSError,ValueError,KeyError):
+                data.update(model_path='未取得本次載入紀錄',model_sha256=None,
+                            model_identity_source='unavailable')
+        return data
+
+    def rl_command(self, req):
+        self.bind(req)
+        self.check_cancel()
+        data=req['data']
+        now=time.monotonic()
+        status=self.rl_status()
+        if (self.motion_kind!='RLStart' or not self.motion_ready or
+                data['session']!=self.rl_session or not status['motor_authority'] or
+                status['state'] not in ('ready','forward')):
+            raise NativeFailure('RL session not ready; choose 28 and wait for native ACK')
+        if data['sent_s']<=self.rl_last_command_s or not 0<=now-data['sent_s']<.25:
+            raise NativeFailure('stale/replayed RL command; no lease renewal')
+        path=self.root/'rl'/f'{self.rl_session}.command.json'
+        temporary=path.with_suffix('.tmp')
+        temporary.write_text(json.dumps(data)+'\n')
+        os.replace(temporary,path)
+        self.rl_last_command_s=data['sent_s']
+        return dict(session=self.rl_session,vx=data['vx'],lease_seconds=.25)
 
     def execute_manual(self, req):
         """Use the existing selected-leg procedure under the persistent owner.
@@ -348,10 +518,18 @@ class Native:
         site = r.site()
         if site['hash'] != data['site_hash']:
             raise NativeFailure('現場設定已變更，請重新查看本次動作後再執行', 20)
-        path = r.save_plan(data['plan'], site)
-        self.stop_motion(allow_no_motion=True)
+        wiring = req.get('action') == 'WireTest'
+        if wiring:
+            path = (data['leg'], data['kind'], str(data['value']), site['hash'])
+            checked = r.query('rinbo_fsm', 'rinbo_manual', '--wire', *path)
+            if checked.returncode or 'WIRE CHECK ONLY' not in checked.stdout:
+                raise NativeFailure('逐軸測試預檢失敗。請核對腳位屏蔽及 rinbo_manual 版本。'+checked.stderr[-400:], 20)
+            calibrate = False
+        else:
+            path = r.save_plan(data['plan'], site)
+            self.stop_motion(allow_no_motion=True)
+            calibrate = r.needs_calibration(path)
         self.check_cancel()
-        calibrate = r.needs_calibration(path)
         start, power, safe_off = r._start, r.power, r.safe_off
         def guarded_start(*args, **kwargs):
             with self.launch_lock:
@@ -385,6 +563,9 @@ class Native:
                 self.off_results.pop(rid, None)
         r._start, r.power, r.safe_off = guarded_start, native_power, native_off
         try:
+            if wiring:
+                measurement = r.execute(path, data['site_hash'], False, wiring=True)
+                return dict(measurement=measurement, relay_off=True, sensors_retained=True)
             r.execute(path, data['site_hash'], calibrate)
             return dict(motion='completed', calibrated=calibrate, completion_scope='manual_motion',
                         relay_off=True, sensors_retained=True)

@@ -71,7 +71,7 @@ def test_fresh_all_masked_console_can_save_preferences_and_enable_all(tmp_path, 
 
 
 def test_mask_change_requires_new_review_and_calibration(tmp_path, monkeypatch):
-    runtime = DemoRuntime(tmp_path)
+    runtime = DemoRuntime(tmp_path, disabled_legs=['L1'])
     replies(monkeypatch, ['3', 'y', '8', '1', '3', '0', '3', '', '0'])
     menu(runtime, {}, tmp_path/'settings.json', demo=True)
     assert runtime.disabled == ['L1', 'L3']

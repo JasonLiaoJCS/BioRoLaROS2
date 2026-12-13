@@ -81,7 +81,7 @@ def test_bad_library_is_rejected_without_overwriting(tmp_path, bad):
 
 def test_all_new_features_are_settings_only(tmp_path, monkeypatch):
     def forbidden(*args, **kwargs): raise AssertionError('settings touched hardware')
-    runtime = DemoRuntime(tmp_path)
+    runtime = DemoRuntime(tmp_path, disabled_legs=['L1'])
     runtime.connect = runtime.execute = runtime.safe_off = runtime.change_legs = forbidden
     monkeypatch.setattr(subprocess, 'run', forbidden)
     monkeypatch.setattr(subprocess, 'Popen', forbidden)
@@ -124,7 +124,7 @@ def test_load_same_favorite_does_not_reuse_previous_confirmation(tmp_path, monke
 
 def test_masked_favorite_is_visible_but_cannot_be_loaded(tmp_path, monkeypatch, capsys):
     save_library(tmp_path/'motions.json', {'停用脚': quick_plan('L1 +5', default_plan())})
-    runtime = DemoRuntime(tmp_path)
+    runtime = DemoRuntime(tmp_path, disabled_legs=['L1'])
     replies(monkeypatch, ['10', '2', '1', '0', '0'])
     menu(runtime, {}, tmp_path/'settings.json', demo=True)
     assert '已屏蔽：L1' in capsys.readouterr().out
@@ -166,7 +166,7 @@ def test_failed_undo_keeps_history_for_retry(tmp_path, monkeypatch):
 
 
 def test_undo_never_restores_mask_or_silently_changes_selected_leg(tmp_path, monkeypatch):
-    runtime = DemoRuntime(tmp_path)
+    runtime = DemoRuntime(tmp_path, disabled_legs=['L1'])
     replies(monkeypatch, ['R2 +5', '8', '1', '2', '0', '12', '3', '0'])
     menu(runtime, {}, tmp_path/'settings.json', demo=True)
     assert runtime.disabled == ['L1', 'L2']

@@ -320,3 +320,11 @@ def test_monitor_replay_marks_old_power_diagnostics_but_retains_current_results(
         assert monitor_line(malformed,0) == malformed['line']
     finally:
         server.shutdown(); server.server_close(); thread.join(2)
+
+
+def test_rl_prerequisite_hint_does_not_invent_communications_recovery(ctl):
+    ctl.native.failed=NativeFailure('Standing required',20,{'operator_hint':'先完成 18 Standing 再按 28。'})
+    req=request('RLStart');ctl.submit(req)
+    reply=done(ctl,req)
+    assert reply['operator_message']=='先完成 18 Standing 再按 28。'
+    assert '建立通訊' not in reply['operator_message']

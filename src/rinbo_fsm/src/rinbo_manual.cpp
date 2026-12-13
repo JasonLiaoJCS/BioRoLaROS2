@@ -1,6 +1,6 @@
 #include "motion_effort.hpp"
 #include "control_velocity.hpp"
-#include "manual_motion.hpp"
+#include "wiring_trial.hpp"
 #include "robot_config.hpp"
 #include "disabled_legs.hpp"
 #include "latest_state_qos.hpp"
@@ -11,7 +11,9 @@
 #include "rinbo_msgs/msg/motor_cmd_stamped.hpp"
 #include "rinbo_msgs/msg/motor_state_stamped.hpp"
 #include "std_msgs/msg/string.hpp"
+#include <algorithm>
 #include <csignal>
+#include <cstdlib>
 #include <filesystem>
 #include <iomanip>
 #include <iostream>
@@ -30,11 +32,12 @@ void signal_handler(int) { interrupted = 1; }
 class ManualController : public rclcpp::Node {
     friend struct ManualOfflineTestAccess;
 public:
-    ManualController(rinbo_config::MotionSession& session, const rinbo_manual::Plan& plan)
+    ManualController(rinbo_config::MotionSession& session, const rinbo_manual::Plan& plan,
+                     std::optional<rinbo_manual::WiringTrial> trial = {})
         // Independent site control settings; shared Standing power/communication
         // contract and mask. The validated plan can further reduce the PWM cap.
         : Node("rinbo_manual", session.config().node_options("rinbo_manual")),
-          session_(session), plan_(plan), disabled_(rinbo_fsm::DisabledLegs::load(*this)) {
+          session_(session), plan_(plan), trial_(trial), disabled_(rinbo_fsm::DisabledLegs::load(*this)) {
 #ifndef RINBO_FSM_OFFLINE_TEST
         rinbo_fsm::wait_for_bridge_inputs(*this, [] { return interrupted != 0; });
 #endif
@@ -67,6 +70,14 @@ public:
                 const auto input = power_input_->accept(m->header, info);
                 if (input.pending_startup) return;
                 if (input.violation) { stop(*input.violation, true); return; }
+                if (trial_ && trial_->servo()) {
+                    const std::array<double,6> currents{m->i_1,m->i_2,m->i_3,m->i_4,m->i_5,m->i_6};
+                    if (!m->digital || !m->signal || !m->power || !std::isfinite(m->v_7) ||
+                        m->v_7 < 18 || m->v_7 > 30 || std::any_of(currents.begin(), currents.end(),
+                        [](double a){ return !std::isfinite(a) || std::abs(a) > 3; })) {
+                        stop("ABAD probe requires relay feedback, 18..30 V and <=3 A", true); return;
+                    }
+                }
                 power_received_ = true;
                 power_->update(*m, input.observed_ns / 1e9);
                 if (const auto why = power_->violation(input.validated_ns / 1e9, start_ros_)) stop(*why, true);
@@ -104,7 +115,7 @@ private:
         if (stopping_ || !handshake_->ready_for_output())
             cmd = rinbo_msgs::msg::MotorCmdStamped{};
         rinbo_fsm::enforce_disabled_leg_commands(cmd, disabled_);
-        const bool active = cmd.l1.enable || cmd.l2.enable || cmd.l3.enable ||
+        const bool active = cmd.servo_control_mode != 0 || cmd.l1.enable || cmd.l2.enable || cmd.l3.enable ||
                             cmd.r1.enable || cmd.r2.enable || cmd.r3.enable;
         // Graph queries can block. Recheck age at the actual output boundary,
         // rather than extending feedback freshness by time spent validating it.
@@ -135,6 +146,42 @@ private:
         if (!input.fresh_at_validation(state_timeout_)) { stop("motor feedback stale during validation", true); return; }
         const std::array<double, 6> raw{msg.l1.position, msg.l2.position, msg.l3.position,
                                       msg.r1.position, msg.r2.position, msg.r3.position};
+        if (trial_) {
+            servo_now_ = {msg.sl1.position_encoder, msg.sl2.position_encoder, msg.sl3.position_encoder,
+                          msg.sr1.position_encoder, msg.sr2.position_encoder, msg.sr3.position_encoder};
+            if (!wire_started_) {
+                // A channel can report 0 for a sample after sensor power-up
+                // (SR3 seen 0 -> 991). Count consecutive unchanged samples so
+                // the baseline is never taken from a channel still coming up.
+                bool steady = servo_seen_;
+                for (size_t i = 0; i < 6 && servo_seen_; ++i)
+                    if (std::abs(int64_t(servo_now_[i]) - int64_t(servo_prev_[i])) > 2) { steady = false; servo_unsettled_ = i; }
+                servo_steady_ = steady ? servo_steady_ + 1 : 0;
+                servo_prev_ = servo_now_;
+                servo_seen_ = true;
+            }
+            for (size_t i = 0; i < 6; ++i) {
+                if (!std::isfinite(raw[i])) { stop("invalid main encoder during wiring trial", true); return; }
+                wire_now_[i] = rinbo_manual::encoder_degrees(i, raw[i]);
+                if (!wire_started_) continue;
+                double main_delta = wire_now_[i] - wire_start_[i];
+                double servo_delta = double(servo_now_[i]) - servo_start_[i];
+                if (((trial_->servo() || i != trial_->leg) && std::abs(main_delta) > 2.0) ||
+                    ((!trial_->servo() || i != trial_->leg) && std::abs(servo_delta) > 2.0)) {
+                    stop(std::string("unexpected encoder movement: ") + rinbo_manual::names[i] +
+                         " main_deg=" + std::to_string(main_delta) + " ABAD_counts=" + std::to_string(servo_delta), true);
+                    return;
+                }
+                if (!trial_->servo() && i == trial_->leg && main_delta * (trial_->value > 0 ? 1 : -1) < -2.0) {
+                    stop("selected main encoder moved in opposite direction", true); return;
+                }
+                if (trial_->servo() && i == trial_->leg &&
+                    (servo_delta * (servo_target_ > int(servo_start_[i]) ? 1 : -1) < -2.0 ||
+                     std::abs(servo_delta) > std::abs(servo_target_ - int(servo_start_[i])) + 2)) {
+                    stop("selected ABAD encoder outside trial travel", true); return;
+                }
+            }
+        }
         const double dt = seconds(received, last_feedback_);
         for (size_t i = 0; i < 6; ++i) {
             if (disabled_.contains(i) || plan_.legs[i].mode == rinbo_manual::Mode::Off) continue;
@@ -217,17 +264,42 @@ private:
         }
         if (!power_->ready_for_output(ros_now) || !have_velocity_) {
             publish_disabled();
-            if (trajectory_) stop("power/feedback readiness lost during motion", true);
+            if (trajectory_ || wire_started_) stop("power/feedback readiness lost during motion", true);
             else if (seconds(t, started_) > 30.0) stop("power/feedback readiness timeout (30s)", true);
             return;
         }
+        if (trial_ && !wire_started_) {
+            const bool any_abad = std::any_of(servo_now_.begin(), servo_now_.end(), [](uint32_t v) { return v != 0; });
+            if (servo_steady_ < baseline_samples_ || !any_abad) {
+                // Motors stay disabled while waiting; nothing moves.
+                publish_disabled();
+                if (!settle_since_) settle_since_ = t;
+                else if (seconds(t, *settle_since_) > 5.0) {
+                    const auto i = servo_unsettled_;
+                    stop(std::string("ABAD encoder readings did not settle before wiring trial: S") +
+                         rinbo_manual::names[i] + "=" + std::to_string(servo_now_[i]) +
+                         (any_abad ? "" : " (all ABAD channels read 0)"), true);
+                }
+                return;
+            }
+            wire_start_ = wire_now_;
+            servo_start_ = servo_now_;
+            if (trial_->servo()) servo_target_ = trial_->servo_target(servo_start_);
+            wire_started_ = true;
+        }
         if (!handshake_->active_output_confirmed()) {
-            // Bridge only acknowledges an active payload. Enable selected main
-            // drives at ZERO PWM; never enable global servos just for the probe.
+            // Bridge requires an active payload. Probe the requested output at
+            // zero displacement: zero main PWM, or the six sampled servo positions.
             rinbo_msgs::msg::MotorCmdStamped probe;
-            rinbo_manual::set_outputs(probe, plan_, disabled_.mask(), {}, cap_, true);
+            if (trial_ && trial_->servo())
+                probe = trial_->servo_command<decltype(probe)>(servo_start_, servo_start_[trial_->leg]);
+            else rinbo_manual::set_outputs(probe, plan_, disabled_.mask(), {}, cap_, true);
             const auto seq = publish(probe, handshake_->active_probe_frame_id());
             if (!handshake_->mark_active_command_published(seq)) stop("cannot record active probe", true);
+            return;
+        }
+        if (trial_ && trial_->servo()) {
+            servo_tick(t);
             return;
         }
         if (!trajectory_) {
@@ -235,6 +307,7 @@ private:
                 if (plan_.legs[i].mode != rinbo_manual::Mode::Off && std::abs(velocity_[i]) > 5.0) {
                     stop("selected motors must be stationary before starting", true); return;
                 }
+            if (trial_) wire_start_[trial_->leg] = position_[trial_->leg];
             trajectory_ = std::make_unique<rinbo_manual::Trajectory>(plan_, position_);
             motion_min_ = motion_max_ = position_;
             motion_start_ = t;
@@ -251,7 +324,10 @@ private:
             }
             alignment_checked_ = true;
         }
-        if (target.done) { stop("plan completed", false); return; }
+        if (target.done) {
+            if (trial_) record_wire(position_[trial_->leg], wire_start_[trial_->leg] + trial_->value);
+            stop("plan completed", false); return;
+        }
         std::array<double, 6> pwm{};
         std::array<double, 6> requested_pwm{};
         for (size_t i = 0; i < 6; ++i) {
@@ -293,8 +369,51 @@ private:
         }
         report(elapsed, target);
     }
+    void record_wire(double actual, double target) {
+        const size_t i = trial_->leg;
+        const double start = trial_->servo() ? double(servo_start_[i]) : wire_start_[i];
+        std::cout << std::setprecision(12) << "WIRE_RESULT " << start << " " << target << " " << actual << std::endl;
+    }
+    void servo_tick(Clock::time_point t) {
+        const size_t i = trial_->leg;
+        if (!servo_running_) { motion_start_ = t; servo_running_ = true; }
+        double elapsed = seconds(t, motion_start_);
+        const int start = static_cast<int>(servo_start_[i]);
+        // One second to move, half a second at target, same profile back.
+        if (elapsed >= 1.5 && !servo_checked_) {
+            if (std::abs(double(servo_now_[i]) - servo_target_) > 2) {
+                stop("ABAD target not reached: target=" + std::to_string(servo_target_) +
+                     " actual=" + std::to_string(servo_now_[i]), true); return;
+            }
+            servo_at_target_ = servo_now_[i];
+            servo_checked_ = true;
+        }
+        if (elapsed >= 3.0) {
+            if (std::abs(double(servo_now_[i]) - start) > 2) {
+                stop("ABAD did not return to start", true); return;
+            }
+            record_wire(servo_at_target_, servo_target_);
+            stop("ABAD trial completed", false); return;
+        }
+        double fraction = elapsed < 1.5 ? std::min(elapsed, 1.0) : std::max(2.5-elapsed, 0.0);
+        int command = start + static_cast<int>(std::lround((servo_target_-start)*fraction));
+        publish(trial_->servo_command<rinbo_msgs::msg::MotorCmdStamped>(servo_start_, command));
+    }
     rinbo_config::MotionSession& session_;
     rinbo_manual::Plan plan_;
+    std::optional<rinbo_manual::WiringTrial> trial_;
+    std::array<double,6> wire_now_{}, wire_start_{};
+    std::array<uint32_t,6> servo_now_{}, servo_start_{};
+    int servo_target_ = 0;
+    uint32_t servo_at_target_ = 0;
+    bool wire_started_ = false, servo_running_ = false, servo_checked_ = false;
+    // Baseline waits for this many consecutive unchanged ABAD samples.
+    static constexpr int baseline_samples_ = 5;
+    std::array<uint32_t,6> servo_prev_{};
+    bool servo_seen_ = false;
+    int servo_steady_ = 0;
+    size_t servo_unsettled_ = 0;
+    std::optional<Clock::time_point> settle_since_;
     double velocity_filter_s_ = 0.02;
     rinbo_fsm::MotionEffort effort_;
     rinbo_fsm::DisabledLegs disabled_;
@@ -330,28 +449,37 @@ int main(int argc, char** argv) {
         std::puts("native-observer-v2-20260911 unique-bridge+passive-recorder");return 0;
     }
     try {
-        std::string path, preview;
+        std::string path, preview, wire_hash;
+        std::optional<rinbo_manual::WiringTrial> trial;
         bool execute = false, check_ready = false;
         for (int i = 1; i < argc; ++i) {
             const std::string arg = argv[i];
             if (arg == "--help") {
                 std::cout << "rinbo_manual --plan FILE [--preview CSV | --check-ready | --execute]\n"
+                    "rinbo_manual --wire LEG main|delta|target INTEGER SITE_HASH [--execute]\n"
                     "Default: validate only, without ROS. --preview assumes all initial angles are zero.\n"
                     "--check-ready: also check calibration receipt, without ROS or changing any receipt.\n"
                     "--execute: suspended robot, calibrated motors, existing Bridge/power required.\n";
                 return 0;
             }
-            if (arg == "--plan" && path.empty() && i+1 < argc) path = argv[++i];
+            if (arg == "--wire" && !trial && i+4 < argc) {
+                trial = rinbo_manual::WiringTrial::parse(argv[i+1], argv[i+2], argv[i+3]);
+                wire_hash = argv[i+4]; i += 4;
+            }
+            else if (arg == "--plan" && path.empty() && i+1 < argc) path = argv[++i];
             else if (arg == "--preview" && preview.empty() && i+1 < argc) preview = argv[++i];
             else if (arg == "--execute" && !execute) execute = true;
             else if (arg == "--check-ready" && !check_ready) check_ready = true;
             else throw std::runtime_error("Unknown/repeated argument: " + arg);
         }
-        if (path.empty() || (int(execute) + int(check_ready) + int(!preview.empty()) > 1))
+        if ((trial ? !path.empty() || check_ready || !preview.empty() : path.empty()) || (int(execute) + int(check_ready) + int(!preview.empty()) > 1))
             throw std::runtime_error("Use --plan FILE [--preview CSV | --check-ready | --execute]");
-        const auto plan = rinbo_manual::load(path);
+        const auto plan = trial ? trial->plan() : rinbo_manual::load(path);
         const auto config = rinbo_config::RobotConfig::load();
         rinbo_manual::validate_mask(plan, rinbo_fsm::DisabledLegs::from_names(config.disabled_legs()).mask());
+        if (trial && (wire_hash != config.hash() || (trial->servo() && !config.disabled_legs().empty())))
+            throw std::runtime_error("Wiring configuration changed or shared ABAD outputs include a masked leg");
+        if (trial && !execute) { std::cout << "WIRE CHECK ONLY\n"; return 0; }
         config.print_status(std::cout);
         std::cout << "Valid plan: " << path << "; cruise/hold duration " << plan.duration << "s.\n"
                   << "Control parameters: site rinbo_manual (legacy files inherit Standing); power/communication guards shared with Standing; PWM cap=min(plan,site).\n";
@@ -381,13 +509,14 @@ int main(int argc, char** argv) {
             std::cout << "CHECK ONLY: no ROS initialized, no motor/power commands sent.\n";
             return 0;
         }
-        rinbo_config::MotionSession session(rinbo_config::Stage::Manual,
+        rinbo_config::MotionSession session(trial ? rinbo_config::Stage::Wiring : rinbo_config::Stage::Manual,
             rinbo_config::kConfigPath, rinbo_manual::selected_legs(plan));
         rinbo_manual::validate_mask(plan, rinbo_fsm::DisabledLegs::from_names(session.config().disabled_legs()).mask());
+        if (trial && session.config().hash() != wire_hash) throw std::runtime_error("Wiring configuration changed");
         rclcpp::init(0, nullptr, rclcpp::InitOptions(), rclcpp::SignalHandlerOptions::None);
         std::signal(SIGINT, signal_handler);
         std::signal(SIGTERM, signal_handler);
-        auto node = std::make_shared<ManualController>(session, plan);
+        auto node = std::make_shared<ManualController>(session, plan, trial);
         rclcpp::executors::SingleThreadedExecutor executor;
         executor.add_node(node);
         try {

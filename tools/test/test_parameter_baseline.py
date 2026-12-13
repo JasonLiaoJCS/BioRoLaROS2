@@ -65,7 +65,7 @@ class StandardTests(unittest.TestCase):
             for values in params.values():
                 values['hardware.disabled_legs'] = document['disabled_legs']
                 values['hardware.max_disabled_legs'] = 6
-            if self.read_mismatch and document['revision'] > 15:
+            if self.read_mismatch and document['revision'] > self.standard.expected['revision']:
                 params['rinbo_cali']['kp'] = 999
             return dict(schema_version=document['schema_version'], revision=document['revision'],
                         disabled_legs=document['disabled_legs'], test_mode=document['test_mode'], parameters=params)
@@ -75,7 +75,7 @@ class StandardTests(unittest.TestCase):
     def change(self):
         doc = yaml.safe_load(self.site.read_text())
         doc['parameters']['rinbo_cali']['kp'] = .9
-        doc['disabled_legs'] = []
+        doc['disabled_legs'] = ['L3']
         self.site.write_text(yaml.safe_dump(doc))
 
     def test_matching_standard_is_noop_and_preserves_receipts(self):
@@ -93,7 +93,8 @@ class StandardTests(unittest.TestCase):
         settings = self.settings.read_bytes()
         self.assertTrue(self.standard.inspect()['parameter_changes'])
         result = self.standard.restore()
-        self.assertEqual(result['revision'], 16)
+        self.assertEqual(result['revision'], self.standard.expected['revision'] + 1)
+        self.assertEqual(yaml.safe_load(self.site.read_text())['disabled_legs'], [])
         self.assertEqual((Path(result['backup']) / 'site-before.yaml').read_bytes(), before)
         self.assertTrue((Path(result['backup']) / self.receipt.name).exists())
         self.assertFalse(self.receipt.exists())

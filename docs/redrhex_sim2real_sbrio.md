@@ -1,5 +1,7 @@
 # Sim2Real：從模型檔到真機架空測試
 
+> 2026-09-11 指定 `972cbaa…` legacy56／12 encoder 任務，請先讀[本次診斷、encoder-only候選與啟用限制](SIM2REAL_ENCODER_ONLY_20260911.md)。以下舊rig profile／fixed-forward／INIT_STAND／速度換PWM流程不適用這次原生Standing交接；本次尚未開放實機RL。
+
 > 2026-09-07：目前 36 V 吊掛測試的保護門檻已調整，請以[吊掛測試保護調整](suspended_safety_tuning_zh_TW.md)及現場設定為準；本文件下方的舊數字可能仍描述初始保守設定。
 
 [回到入口](README.md)｜[單腳測試](manual_leg_control_zh_TW.md)｜[腿部啟用／屏蔽](orin_multileg_operation.md)

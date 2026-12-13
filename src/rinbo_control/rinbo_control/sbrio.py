@@ -13,7 +13,8 @@ import time
 import uuid
 
 from .plans import atomic_json, ipv4
-from .ssh_auth import automatic_auth
+from .ssh_auth import automatic_auth, password_path
+from .sbrio_discovery import FINGERPRINT, PUBLIC_KEY, key_fingerprints
 
 BITFILE_SHA256 = '78975be61bf8b65db6744835626fdb071e41b45c3d8d8cd29065cb0e21e762f7'
 
@@ -272,13 +273,35 @@ class RemoteServices:
         self.control_path = str(Path(self.transport.name)/'cm-%C')
         self.owned = False
         self.session = None
+        self.pinned = False
+
+    def retarget(self, ip, port, previous):
+        # Keep the ownership token. The remote script still verifies boot/PID/exe.
+        self.pinned = True
+        if not self.record.exists():
+            return
+        old = json.loads(self.record.read_text())
+        if old.get('ip') == ip:
+            return
+        old_ip = ipv4(old['ip'])
+        if old.get('device') != FINGERPRINT:
+            known = subprocess.run(['ssh-keygen','-F',old_ip],capture_output=True,text=True,timeout=2)
+            if key_fingerprints(known.stdout) != {FINGERPRINT}:
+                raise RuntimeError('舊通訊紀錄的設備身分未知，保留原紀錄')
+        if previous and old_ip != previous:
+            raise RuntimeError('舊通訊紀錄與控制者目標不一致')
+        self._load(old_ip,port)
+        self.refresh_transport()
+        self.session = dict(old,ip=ip,device=FINGERPRINT)
+        atomic_json(self.record,self.session)
 
     def _load(self, ip, port):
         if type(port) is not int or not 1 <= port <= 65535:
             raise ValueError('sbRIO 通訊埠須為 1～65535 的整數')
         if self.record.exists():
             value = json.loads(self.record.read_text())
-            if (set(value) != {'ip','port','token'} or
+            if (set(value) not in ({'ip','port','token'}, {'ip','port','token','device'}) or
+                    ('device' in value and value['device'] != FINGERPRINT) or
                     not re.fullmatch('[0-9a-f]{32}', value.get('token',''))):
                 raise RuntimeError('sbRIO 程序紀錄損壞，請先檢查；不會猜測程序身分')
             if value['ip'] != ip or value['port'] != port:
@@ -286,6 +309,9 @@ class RemoteServices:
         else:
             value = dict(ip=ipv4(ip), port=port, token=uuid.uuid4().hex)
             atomic_json(self.record, value)  # before any remote mutation
+        if self.pinned and value.get('device') != FINGERPRINT:
+            value['device'] = FINGERPRINT
+            atomic_json(self.record,value)
         self.session = value
 
     def _command(self, action, auth_options=()):
@@ -298,7 +324,13 @@ class RemoteServices:
                 '-o', f'ControlPath={self.control_path}', f'admin@{s["ip"]}', remote]
 
     def _run(self, action):
-        options, env = automatic_auth(self.session['ip'], self.transport.name)
+        ip = self.session['ip']
+        pinned = self.pinned or self.session.get('device') == FINGERPRINT
+        credential = ip
+        if pinned and not password_path(ip).exists():
+            credential = next((v for v in ('192.168.30.254','192.168.0.100','192.168.30.4')
+                               if password_path(v).exists()), ip)
+        options, env = automatic_auth(credential, self.transport.name)
         if env is not None:
             self.progress('正在自動登入 sbRIO（使用本機已設定的密碼）…')
         elif self.noninteractive:
@@ -306,6 +338,12 @@ class RemoteServices:
             self.progress('使用本機 SSH 金鑰登入；若尚未設定憑證，請先在 Orin 設定登入。')
         else:
             self.progress('正在登入 sbRIO；請在提示時輸入密碼。此位址尚未設定自動登入。')
+        if pinned:
+            hosts = Path(self.transport.name)/'known_hosts'
+            hosts.write_text(f'{ip} {PUBLIC_KEY}\n')
+            options = ['-F','/dev/null','-o','HostKeyAlgorithms=ssh-ed25519',
+                       '-o','UserKnownHostsFile='+str(hosts),'-o','GlobalKnownHostsFile=/dev/null',
+                       '-o','StrictHostKeyChecking=yes','-o','UpdateHostKeys=no',*options]
         log = self.log_dir/f'sbrio-{time.time_ns()}.json'
         atomic_json(log, dict(action=action, status='started', **self.session))
         try:
