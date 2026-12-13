@@ -180,6 +180,10 @@ class Controller:
                 self.events.append(row)
                 self.logger.info(json.dumps(row, ensure_ascii=False))
 
+    def command_lock(self):
+        runtime = getattr(self.native,'runtime',None)
+        return getattr(getattr(runtime,'feedback',None),'command_lock','')
+
     def finish(self, rid, status, code=0, reason='', data=None):
         with self.lock:
             row = self.db.execute('SELECT request,response FROM requests WHERE id=?', (rid,)).fetchone()
@@ -192,6 +196,8 @@ class Controller:
             if req['action'] == 'Tripod' and self.tripod.rid == rid and status not in ('started','running'):
                 self.tripod.finish(status, reason)
                 self.last_tripod = self.tripod.snapshot()
+                if self.command_lock():
+                    self.last_tripod['command_lock'] = self.command_lock()
                 data = dict(data or {}, tripod=self.last_tripod)
             value = result(req, status, code if code >= 0 else 31, reason,
                            controller_epoch=self.epoch, native_exit_code=code, data=data,
@@ -412,6 +418,7 @@ class Controller:
                 with self.recorder.lock:
                     recording=self.recorder.recent.get(view.get('operation_id'))
                 if recording: view=dict(view,recording=recording)
+                if self.command_lock(): view=dict(view,command_lock=self.command_lock())
                 if self.tripod_stop_id:
                     row = self.db.execute('SELECT response FROM requests WHERE id=?',(self.tripod_stop_id,)).fetchone()
                     if row:

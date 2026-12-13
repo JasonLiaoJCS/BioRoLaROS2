@@ -182,6 +182,8 @@ def render(data, fallback_target=None, notice=''):
     title=('mixed606　檔案追軌' if 'cycle' in selection else
            '單腳 T ratio　'+selection['leg'] if 'leg' in selection else 'Tripod　三腳步態')
     lines = [title, '', phase, '']
+    if data.get('command_lock'):
+        lines += ['! '+data['command_lock'], '']
     if file_playback:
         from .cycle_file import PERIOD
         speed = selection['speed']

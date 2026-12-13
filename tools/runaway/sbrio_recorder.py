@@ -186,7 +186,7 @@ def convert(run,dest=None,recover=False):
     if output:
         writer=csv.writer(output)
         writer.writerow(KEYS+['dt_ns','exec_ns','command_age_ns','packet_age_ns','acq_to_end_ns']+
-                        ['delta_'+leg for leg in LEGS])
+                        ['delta_'+leg for leg in LEGS]+['command_lock'])
     expected=0
     try:
         for path in files:
@@ -225,7 +225,8 @@ def convert(run,dest=None,recover=False):
                         for k in KEYS:
                             if k.startswith('reg_') or k=='register_status':
                                 r[k]=''
-                    writer.writerow([r[k] for k in KEYS]+derived)
+                    lock={3:'deadline_expired',4:'stale_command'}.get(r['updated'],'')
+                    writer.writerow([r[k] for k in KEYS]+derived+[lock])
                 prev=r
                 n+=1
     finally:

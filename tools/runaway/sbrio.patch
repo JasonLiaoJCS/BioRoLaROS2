@@ -1,12 +1,14 @@
 --- a/rinbo_fpga_driver/src/fpga_server.cpp
 +++ b/rinbo_fpga_driver/src/fpga_server.cpp
-@@ -1,4 +1,16 @@
+@@ -1,4 +1,18 @@
  #include "fpga_server.hpp"
 +#include "capture.hpp"
 +#include "command_order.hpp"
 +#include <cmath>
 +#include <random>
 +#include "sensor_window.hpp"
++#include "command_watchdog.hpp"
++static uint64_t accepted_echo=0;
 +static rslip_trace::SensorWindow sensors;
 +
 +static rslip_trace::Tap capture;
@@ -17,7 +19,7 @@
  
  volatile int motor_message_updated = 0;
  volatile int fpga_message_updated = 0;
-@@ -8,10 +20,35 @@
+@@ -8,10 +22,40 @@
  motor_msg::MotorCmdStamped motor_cmd_data;
  void motor_data_cb(motor_msg::MotorCmdStamped motor_msg)
  {
@@ -39,7 +41,11 @@
 +    }
 +    if (m.servo_control_mode()!=0) disabled=false;
 +    const auto duplicates=order.duplicate;
-+    if (!order.accept(m.header().frameid(),sample.nonce ^ sensors.epoch,m.header().seq(),disabled)) {
++    std::string id=m.header().frameid();
++    uint64_t echo=0;
++    const bool envelope=rslip_trace::CommandWatchdog::split(id,echo);
++    if (!envelope) ++order.rejected;
++    if (!envelope || !order.accept(id,sample.nonce ^ sensors.epoch,m.header().seq(),disabled)) {
 +        // Never block an all-disabled packet, never replay its servo/reset payload.
 +        if (disabled && duplicates==order.duplicate) {
 +            disable_only=true;
@@ -49,19 +55,20 @@
 +    }
 +    disable_only=false;
 +    accepted_rx=packet_ns;
++    accepted_echo=echo;
      motor_message_updated = 1;
      motor_cmd_data = motor_msg;
 -    mutex_.unlock();
  }
  
  power_msg::PowerCmdStamped power_cmd_data;
-@@ -44 +81 @@
+@@ -44 +88 @@
 -    servo_control_mode_ = 1;
 +    servo_control_mode_ = 0;
-@@ -51 +88 @@
+@@ -51 +95 @@
 -    fpga_.moduleIO.write_cm_(1);
 +    fpga_.moduleIO.write_cm_(0);
-@@ -155,6 +192,8 @@
+@@ -155,6 +199,8 @@
      motor_state_reply.mutable_header()->mutable_stamp()->set_sec(t_stamp.tv_sec);
      motor_state_reply.mutable_header()->mutable_stamp()->set_usec(t_stamp.tv_usec);
  
@@ -70,7 +77,7 @@
      motor_msg::LegState* legs[6] = {
          motor_state_reply.mutable_l1(),
          motor_state_reply.mutable_l2(),
-@@ -166,10 +205,16 @@
+@@ -166,10 +212,16 @@
      for(int i = 0; i < 6; i++) {
          auto* motor = legs[i];
  
@@ -88,7 +95,7 @@
          motor->set_position(current_position);
          motor->set_tick_count(current_tick);
          motor->set_hall_effect(hall_effect);
-@@ -199,14 +244,63 @@
+@@ -199,14 +251,64 @@
                << motor_state_reply.sr3().position_encoder() << std::endl;
      }
      
@@ -117,6 +124,7 @@
 +    motor_message_updated=0;
 +    disable_only=false;
 +    sensors.armed=false;
++    rslip_trace::watchdog().disabled();
 +}
 +
  void Rinbo::processMotorCommands()
@@ -152,7 +160,7 @@
      
      const motor_msg::LegCmd* cmds[6] = {
          &motor_cmd_data.l1(),
-@@ -221,22 +315,35 @@
+@@ -221,22 +323,35 @@
          const auto* cmd = cmds[i]; 
  
          
@@ -191,7 +199,7 @@
  
      const motor_msg::ServoCmd* servo_cmds[6] = {
          &motor_cmd_data.sl1(),
-@@ -264,16 +371,26 @@
+@@ -264,16 +379,38 @@
                        core::Subscriber<motor_msg::MotorCmdStamped>& cmd_sub_,
  				      core::Publisher<motor_msg::MotorStateStamped>& state_pub_)
  {
@@ -201,7 +209,20 @@
      std::lock_guard<std::mutex> device_lock(main_mtx_);
      mutex_.lock();
 -    processMotorCommands();
-     if (fpga_message_updated)
+-    if (fpga_message_updated)
++    auto& guard=rslip_trace::watchdog();
++    const bool cleared=guard.expired(rslip_trace::now());
++    if (cleared) {
++        // No power-on or motor packet can undo this in this Driver process.
++        sensorDisable(fpga_);
++        servo_control_mode_=0;
++        powerboard_state_[2]=false;
++        if (fpga_message_updated) {
++            powerboard_state_[0]=powerboard_state_[0] && power_cmd_data.digital();
++            powerboard_state_[1]=powerboard_state_[1] && power_cmd_data.signal();
++            fpga_message_updated=0;
++        }
++    } else if (fpga_message_updated)
      {
          powerboard_state_.at(0) = power_cmd_data.digital();
          powerboard_state_.at(1) = power_cmd_data.signal();
@@ -219,7 +240,7 @@
      }
      mutex_.unlock();
      fpga_.write_powerboard_(&powerboard_state_);
-@@ -282,8 +399,53 @@
+@@ -282,8 +419,79 @@
      motor_msg::MotorStateStamped motor_fb_msg;
      powerboardPack(power_fb_msg);
      motorPack(motor_fb_msg);
@@ -252,7 +273,27 @@
 +            disabled=disabled && !leg->enable() && !leg->reset_position() && leg->voltage()==0;
 +        // Never arm on a command received before this sensor window began.
 +        if (sensors.epoch==sample.acq) motor_message_updated=0;
-+        if (!sensors.allow(relay,disabled && motor_message_updated)) {
++        const auto now=rslip_trace::now();
++        bool allowed=sensors.allow(relay,disabled && motor_message_updated);
++        if (!guard.expired(now) && allowed && motor_message_updated && !disabled)
++            guard.authorize(now,accepted_rx,accepted_echo);
++        if (guard.trip) {
++            // Check again after the NI reads, before applying ANY pending command.
++            // A callback may have queued a command while we read the device.
++            motor_message_updated=0;
++            disable_only=false;
++            if (!cleared) sensorDisable(fpga_);
++            servo_control_mode_=0;
++            if (powerboard_state_[2]) {
++                powerboard_state_[2]=false;
++                fpga_.write_powerboard_(&powerboard_state_);
++            }
++            sensors.update(false,0);
++            sample.valid_motor=0;
++            processMotorCommands(); // only refresh counters
++            sample.updated=guard.trip;
++            motor_fb_msg.set_servo_control_mode(0);
++        } else if (!allowed) {
 +            const bool clear=dropping || had_output || (!disabled && motor_message_updated) ||
 +                disable_only || !sample.end || fpga_.moduleIO.status_<0;
 +            motor_message_updated=0;
@@ -260,9 +301,15 @@
 +            processMotorCommands(); // refresh packet counters, no command
 +            if (clear) { sensorDisable(fpga_); servo_control_mode_=0; }
 +        } else {
++            const bool emergency_disable=disable_only;
 +            processMotorCommands();
++            if (emergency_disable) {
++                sensorDisable(fpga_);
++                servo_control_mode_=0;
++            } else if (disabled && fpga_.moduleIO.status_>=0) guard.disabled();
 +        }
-+        motor_fb_msg.mutable_header()->set_frameid("acq:"+std::to_string(sample.nonce)+":"+
++        motor_fb_msg.mutable_header()->set_frameid(
++            std::string(guard.trip==3 ? "wd3:" : guard.trip==4 ? "wd4:" : "acq:")+std::to_string(sample.nonce)+":"+
 +            std::to_string(sample.acq)+":"+std::to_string(sensors.epoch));
 +    }
 +    for (int i=0;i<16;++i) sample.adc[i]=fpga_.raw_adc[i];
@@ -275,7 +322,7 @@
      console_.deviceUpdated();
  
  }
-@@ -302,6 +464,9 @@
+@@ -302,6 +510,9 @@
  
      important_message("[FPGA Server] : Launched");
      
@@ -285,6 +332,27 @@
      Rinbo rinbo;
      
      std::cout << "[Debug] Rinbo init done. Entering loop..." << std::endl;
+@@ -315,11 +526,19 @@
+     core::Subscriber<motor_msg::MotorCmdStamped>& motor_sub = nh.subscribe<motor_msg::MotorCmdStamped>("motor/command", 1000, motor_data_cb);
+
+     rinbo.interruptHandler(power_sub, power_pub, motor_sub, motor_pub);
++    {
++        std::lock_guard<std::mutex> device_lock(rinbo.main_mtx_);
++        std::lock_guard<std::mutex> command_lock(mutex_);
++        rslip_trace::watchdog().trip=3;
++        sensorDisable(rinbo.fpga_);
++        std::vector<bool> off(3,false);
++        rinbo.fpga_.write_powerboard_(&off);
++    }
++    rinbo.console_.stop();
+
+     if (NiFpga_IsError(rinbo.fpga_.status_)) std::cout << red << "[FPGA Server] Error! Exiting program. LabVIEW error code: " << rinbo.fpga_.status_ << reset << std::endl;
+     else
+     {
+-        rinbo.console_.stop();
+         important_message("\n[FPGA Server] : Exit Safely");
+     }
+     return 0;
 --- a/rinbo_fpga_driver/src/fpga_handler.cpp
 +++ b/rinbo_fpga_driver/src/fpga_handler.cpp
 @@ -112,78 +112,78 @@
@@ -846,3 +914,88 @@
 +    }
 +};
 +}
+--- /dev/null
++++ b/rinbo_fpga_driver/src/command_watchdog.hpp
+@@ -0,0 +1,45 @@
++#pragma once
++#include "command_order.hpp"
++namespace rslip_trace {
++// Owned by the Driver. All accesses (including the NI console) hold main_mtx_.
++// Only construction of a new Driver can release a trip.
++struct CommandWatchdog {
++    static constexpr uint64_t timeout_ns=100000000ULL;
++    uint64_t last_rx=0, last_echo=0;
++    unsigned trip=0; // trace updated=3: silence, 4: stale round trip
++    static bool fresh(uint64_t stamp,uint64_t now) {
++        return stamp && stamp<=now && now-stamp<timeout_ns;
++    }
++    // Echo is the Driver acquisition time seen by the Bridge. No clock sync.
++    static bool split(std::string& id,uint64_t& echo) {
++        auto pos=id.rfind(':');
++        if (pos==std::string::npos) return false;
++        const char* p=id.c_str()+pos+1;
++        if (!Order::field(p,echo,0) || p!=id.c_str()+id.size()+1) return false;
++        id.resize(pos);
++        return true;
++    }
++    bool expired(uint64_t now) {
++        if (!trip && last_rx) {
++            if (!fresh(last_rx,now)) trip=3;
++            else if (!fresh(last_echo,now)) trip=3;
++        }
++        return trip!=0;
++    }
++    bool authorize(uint64_t now,uint64_t rx,uint64_t echo) {
++        // Never let a late packet cancel a missed deadline.
++        if (expired(now)) return false;
++        if (!fresh(rx,now) || !fresh(echo,rx)) trip=4;
++        // Check the full age, not two separate 100 ms windows.
++        if (!fresh(echo,now)) trip=4;
++        if (trip) return false;
++        last_rx=rx; last_echo=echo;
++        return true;
++    }
++    void disabled() { last_rx=last_echo=0; }
++};
++inline CommandWatchdog& watchdog() {
++    static CommandWatchdog instance;
++    return instance;
++}
++}
+--- a/rinbo_fpga_driver/src/console.cpp
++++ b/rinbo_fpga_driver/src/console.cpp
+@@ -83,6 +83,7 @@
+ }
+
+ #include "dashboard.hpp"
++#include "command_watchdog.hpp"
+
+ std::string Console::execute(const std::string& input, unsigned long long deadline) {
+     std::string text = input;
+@@ -100,6 +101,8 @@
+             (words[1] != "D" && words[1] != "S" && words[1] != "P"))
+             return "ERROR: use :P D 0/1, :P S 0/1 or :P P 0/1";
+         std::lock_guard<std::mutex> lock(*device_mutex_);
++        if (rslip_trace::watchdog().trip && !(words[0]=="P" && value==0))
++            return "ERROR: command timeout locked; stop and restart Driver";
+         if(deadline && (dashMillis()>deadline || read_status_<0)) return "ERROR: command expired or hardware read failed";
+         const int index = words[1] == "D" ? 0 : (words[1] == "S" ? 1 : 2);
+         power_->at(index) = value != 0;
+@@ -112,6 +115,8 @@
+         if ((op == "I" && value > 4096) || (op != "I" && value > 1))
+             return "ERROR: I requires 0..4096; E/D/S/R require 0 or 1";
+         std::lock_guard<std::mutex> lock(*device_mutex_);
++        if (rslip_trace::watchdog().trip && !(words[0]=="P" && value==0))
++            return "ERROR: command timeout locked; stop and restart Driver";
+         if(deadline && (dashMillis()>deadline || read_status_<0)) return "ERROR: command expired or hardware read failed";
+         if (op == "E") fpga_->moduleIO.write_en_(id, value != 0);
+         if (op == "D") fpga_->moduleIO.write_dir_(id, value != 0);
+@@ -126,6 +131,8 @@
+             words[2] != "P" || !number(words[3], value) || value > 65535)
+             return "ERROR: use :S id(0..5) P value(0..65535); mode changes are not supported here";
+         std::lock_guard<std::mutex> lock(*device_mutex_);
++        if (rslip_trace::watchdog().trip && !(words[0]=="P" && value==0))
++            return "ERROR: command timeout locked; stop and restart Driver";
+         if(deadline && (dashMillis()>deadline || read_status_<0)) return "ERROR: command expired or hardware read failed";
+         fpga_->moduleIO.write_position_bus_(id, value);
+     } else return "ERROR: unknown command. Type help then Enter.";

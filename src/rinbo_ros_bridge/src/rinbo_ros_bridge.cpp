@@ -121,6 +121,8 @@ std::string bridge_boot_id;
 // Protected by mutex_grpc_motor_cmd. Identifies driver lifetime, not motor authorization.
 std::string driver_nonce;
 bool sensor_ready=false;
+// Cleared only by starting a new bridge. Power-off must remain available.
+std::atomic<bool> driver_command_locked{false};
 uint64_t sensor_driver=0,sensor_epoch=0,sensor_stamp=0;
 const int64_t bridge_start_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
     std::chrono::steady_clock::now().time_since_epoch()).count();
@@ -536,7 +538,7 @@ void publish_motor_command_to_grpc_locked(
     const int64_t output_stamp_ns = output_stamp.nanoseconds();
     grpc_motor_cmd.mutable_header()->set_frameid(driver_nonce + ":" +
         std::to_string(bridge_start_ns) + ":" + std::to_string(motor_latch_generation) +
-        ":" + std::to_string(command.header.seq));
+        ":" + std::to_string(command.header.seq) + ":" + std::to_string(sensor_stamp));
     grpc_motor_cmd.mutable_header()->set_seq(++grpc_motor_output_sequence);
     grpc_motor_cmd.mutable_header()->mutable_stamp()->set_sec(
         output_stamp_ns / 1000000000LL);
@@ -842,6 +844,10 @@ void ros_power_cmd_cb(
         power_operation.rejected(request,reason);
         reject_power_command_locked(reason);
     };
+    if (driver_command_locked.load()) {
+        reject_operation("sbRIO command timeout locked; Stop then reconnect");
+        return;
+    }
     if (software_estop_asserted.load()) {
         reject_operation("software /estop is asserted");
         return;
@@ -1002,10 +1008,13 @@ void grpc_motor_state_cb(motor_msg::MotorStateStamped state) {
         const auto& tag = source_header.frameid();
         rinbo_fsm::SensorFrame frame;
         const bool parsed=rinbo_fsm::SensorFrame::parse(tag,frame);
-        const bool ready=parsed && frame.epoch &&
+        const bool timeout=tag.compare(0,4,"wd3:")==0 || tag.compare(0,4,"wd4:")==0;
+        const bool first_timeout=timeout && !driver_command_locked.exchange(true);
+        const bool ready=!driver_command_locked.load() && parsed && frame.epoch &&
             (frame.driver!=sensor_driver || frame.stamp>sensor_stamp);
-        if (sensor_ready && (!ready || frame.driver!=sensor_driver || frame.epoch!=sensor_epoch)) {
-            latch_motor_safety_locked("sensor continuity lost; repeat Calibration and Standing");
+        if (first_timeout || (sensor_ready && (!ready || frame.driver!=sensor_driver || frame.epoch!=sensor_epoch))) {
+            latch_motor_safety_locked(first_timeout ? "sbRIO command timeout locked; Stop then reconnect" :
+                                      "sensor continuity lost; repeat Calibration and Standing");
             last_servo_targets_valid=false;
             publish_all_disabled_locked(std::chrono::steady_clock::now());
         }

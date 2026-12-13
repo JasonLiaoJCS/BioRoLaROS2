@@ -123,6 +123,9 @@ class Native:
 
     def power(self, mode, request_id=None, urgent=False, assert_estop=False):
         r = self.runtime
+        lock = getattr(getattr(r,'feedback',None),'command_lock','')
+        if lock and mode not in ('ready','status','off'):
+            raise NativeFailure(lock)
         request_id = request_id or uuid.uuid4().hex
         args = [mode, '--json', '--wait-for-subscriber-s', '8', '--request-id',
                 request_id]
@@ -357,6 +360,9 @@ class Native:
             return self.connect_for_operation(req, verify_off=True)
         if action == 'ResetEmergency':
             return self.reset_emergency(req)
+        lock = getattr(getattr(r,'feedback',None),'command_lock','')
+        if lock and action in ('PowerOn','Calibration','Standing','Tripod','RLStart','Manual','WireSense','WireTest'):
+            raise NativeFailure(lock)
         if action in ('WireTest', 'WireSense'):
             if not r.connected_target or self.motion is not None:
                 raise NativeFailure('先建立通訊並停止現有動作，再進行接線檢查。', 20)

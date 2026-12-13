@@ -54,3 +54,15 @@ class Tests(unittest.TestCase):
             self.assertEqual((run/'s.csv').read_bytes(),data)
 if __name__=='__main__':
     unittest.main()
+
+
+def test_watchdog_csv(tmp_path):
+    rows=[]
+    for i,code in enumerate([1,3,4]):
+        r=dict.fromkeys(sb.KEYS,0)
+        r.update(session=41,seq=i,start_ns=i+1,updated=code)
+        rows.append(sb.FRAME.pack(*[r[k] for k in sb.KEYS]))
+    (tmp_path/'00000000.bin').write_bytes(sb.encode(0,b''.join(rows)))
+    out=tmp_path/'data.csv'
+    assert sb.convert(tmp_path,out,True)
+    assert pd.read_csv(out).command_lock.fillna('').tolist()==['','deadline_expired','stale_command']

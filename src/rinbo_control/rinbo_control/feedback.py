@@ -14,6 +14,15 @@ class MotionStopUnknown(RuntimeError):
         self.code, self.data = code, data
 
 
+def command_lock(msg):
+    tag = getattr(getattr(msg, 'header', None), 'frame_id', '')
+    cause = {'wd3': '動作命令或回讀超過 100 ms 未更新',
+             'wd4': '收到過期的動作命令或回讀時間異常'}.get(tag.partition(':')[0])
+    if cause:
+        return 'sbRIO 已鎖定，'+cause+'。請確認實體已停，按 x 關電並結束通訊，成功後回主選單按 1 重連，再校正、站立。'
+    return ''
+
+
 def sensor_window(msg):
     tag = getattr(getattr(msg, 'header', None), 'frame_id', '')
     match = re.fullmatch(r'acq:([0-9]{1,20}):([0-9]{1,20}):([0-9]{1,20})', tag)
@@ -25,6 +34,8 @@ def sensor_window(msg):
 
 
 class Feedback:
+    command_lock = ''
+
     def __init__(self):
         import rclpy
         from rclpy.signals import SignalHandlerOptions
@@ -97,7 +108,8 @@ class Feedback:
             self.samples.pop(topic, None)
             return
         if topic == '/motor/state':
-            window = sensor_window(msg)
+            self.command_lock = self.command_lock or command_lock(msg)
+            window = None if self.command_lock else sensor_window(msg)
             if self._window and self._window != window:
                 self.sensor_epoch += 1
             self._window = window
@@ -218,7 +230,7 @@ class Feedback:
         p = self.fresh('/power/state')
         m = self.fresh('/motor/state')
         legs = {}
-        valid = bool(p and p.digital and p.signal and sensor_window(m))
+        valid = bool(not self.command_lock and p and p.digital and p.signal and sensor_window(m))
         if valid:
             for name in LEGS:
                 leg = getattr(m, name.lower())
@@ -228,7 +240,7 @@ class Feedback:
                 legs[name] = dict(angle_deg=angle if math.isfinite(angle) else None,
                                   hall=bool(leg.hall_effect))
         return {'bridge_count': self.bridge_count(), 'writers': self.writers(),
-                'sensor_valid': valid, 'motor_fresh': m is not None, 'power_fresh': p is not None,
+                'command_lock': self.command_lock, 'sensor_valid': valid, 'motor_fresh': m is not None, 'power_fresh': p is not None,
                 'sensors_on': bool(p and p.digital and p.signal),
                 'relay_on': bool(p.power) if p else None,
                 'voltage': p.v_7 if p and math.isfinite(p.v_7) else None,

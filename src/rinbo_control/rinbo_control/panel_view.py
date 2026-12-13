@@ -422,7 +422,9 @@ def native_dashboard(site, snapshot, last_result, *, demo=False, plan=None, work
         hint = f' → [{connect_key}] 建立通訊' if link == '未就緒' else ''
         status = f'通訊 {link}{hint}   動力 {relay}{voltage}   {legs}'
     lines = [heading, status]
-    if link == '就緒' and state.get('sensor_valid') is False:
+    if state.get('command_lock'):
+        lines.append('! '+state['command_lock'])
+    elif link == '就緒' and state.get('sensor_valid') is False:
         lines.append('感測回讀無效，請檢查供電並重新校正' if state.get('sensors_on') else '感測已關閉，腳位暫不可用')
     discovery = state.get('discovery') or {}
     if discovery:
