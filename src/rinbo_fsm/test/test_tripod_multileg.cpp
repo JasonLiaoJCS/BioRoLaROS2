@@ -269,6 +269,10 @@ struct TripodOfflineTestAccess {
         auto p=endpoint(f);p[1]=0;f.prev_positions_=p;tick(f,10.01,p);
     }
     static void invalid_dt(PIDController& f) { initialize(f);tick(f,10,endpoint(f)); }
+    static bool reverse_seen(PIDController& f,int leg) {return f.reverse_feedback_[leg].reported;}
+    static bool acquire(PIDController& f,uint64_t stamp,double now) {
+        return f.accept_acquisition("acq:77:"+std::to_string(stamp)+":1",time(now));
+    }
     static inline uint32_t sequence=0;
 };
 namespace {
@@ -667,4 +671,57 @@ TEST_F(TripodMultiLegTest, NormalAcquisitionPreservesSixLegMotion) {
         Access::six_leg_equivalence(f,clock,clock?tagged:fallback);
     }
     EXPECT_EQ(fallback,tagged);
+}
+
+TEST(ReverseFeedback, NeedsRepeatedMotionAndContinuousForwardDemand) {
+    rinbo_fsm::tripod::ReverseFeedback w;
+    auto sample = [&](int ms, double x, double pwm=500) {
+        return w.update(1000000ULL*ms,x,100+ms,500,pwm);
+    };
+    EXPECT_FALSE(sample(1,10000));
+    EXPECT_FALSE(sample(4,8000));   // one large step
+    EXPECT_FALSE(sample(12,8000));  // repeated identical value
+    EXPECT_FALSE(sample(14,7900,-1));
+    EXPECT_FALSE(sample(15,7800));
+    EXPECT_FALSE(sample(18,7400));
+    EXPECT_FALSE(sample(21,7100));
+    EXPECT_FALSE(sample(24,6700));
+    EXPECT_TRUE(sample(26,6500));
+    EXPECT_FALSE(sample(28,6200));  // one warning per excursion
+    EXPECT_FALSE(sample(39,2000));  // gap starts over
+    EXPECT_FALSE(sample(42,1000));
+    EXPECT_FALSE(w.update(45000000,0,99,-1,400));
+    EXPECT_FALSE(w.update(48000000,0,101,5,0));
+    EXPECT_EQ(w.peak_ns,0u);
+}
+
+TEST_F(TripodMultiLegTest, ReverseWarningLeavesMotionAndReceiptsAlone) {
+    warning_fixture();
+    {
+        rinbo_config::MotionSession s(rinbo_config::Stage::Tripod,path);
+        PIDController f(s);
+        if (std::getenv("RINBO_OFFLINE_RECORDER")) {
+            const auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(3);
+            while (!f.count_subscribers("/rinbo/safety_event") &&
+                   std::chrono::steady_clock::now()<deadline)
+                std::this_thread::sleep_for(std::chrono::milliseconds(20));
+            ASSERT_EQ(f.count_subscribers("/rinbo/safety_event"),1u);
+            std::this_thread::sleep_for(std::chrono::milliseconds(200));
+        }
+        Access::boundary(f);
+        auto pos=Access::endpoint(f);
+        for (int i=1; i<=15; ++i) {
+            const auto stamp=1000000000ULL+i*2000000ULL;
+            ASSERT_TRUE(Access::acquire(f,stamp,10.1+.002*i));
+            pos[5]-=200;
+            Access::tick(f,10.1+.002*i,pos);
+            ASSERT_TRUE(Access::running(f));
+            EXPECT_TRUE(Access::reason(f).empty());
+        }
+        EXPECT_TRUE(Access::reverse_seen(f,5));
+        EXPECT_FALSE(Access::reverse_seen(f,2));
+        EXPECT_GT(Access::debug(f).limited_pwm[5],0);
+        EXPECT_FALSE(Access::debug(f).safety_stopped);
+    }
+    EXPECT_NO_THROW(rinbo_config::MotionSession again(rinbo_config::Stage::Tripod,path));
 }

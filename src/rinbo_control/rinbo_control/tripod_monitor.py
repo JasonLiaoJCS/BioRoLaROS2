@@ -73,9 +73,27 @@ class TripodMonitor:
         self.history = deque(maxlen=6)
         self.bucket = None
         self.reason = self.requested = ''
+        self.reverse_count = 0
+        self.reverse_last = None
 
     def observe(self, line):
         if not self.active or line.startswith('RSLIP_ACTION_STATUS='):
+            return
+        if 'TRIPOD_REVERSE_WARNING ' in line and 'cycle' not in self.selection:
+            fields = dict(re.findall(r'\b(leg|back|ms|ratio|source_seq)=(\S+)', line))
+            try:
+                leg = fields['leg']
+                back, ms, ratio = (float(fields[k]) for k in ('back','ms','ratio'))
+                seq = int(fields['source_seq'])
+                if not re.fullmatch('[LR][123]', leg) or not all(
+                        math.isfinite(v) and v > 0 for v in (back, ms, ratio)):
+                    return
+            except (KeyError, ValueError):
+                return
+            last = self.reverse_last
+            if not last or (last['leg'], last['seq']) != (leg,seq):
+                self.reverse_count += 1
+                self.reverse_last = dict(leg=leg, back=back, ms=ms, ratio=ratio, seq=seq)
             return
         if 'TRIPOD SAFETY STOP:' in line:
             self.reason = self.reason or stop_reason(line)
@@ -137,7 +155,8 @@ class TripodMonitor:
             self.reason = self.requested or '步態程序已結束。'
 
     def snapshot(self):
-        return dict(operation_id=self.rid, active=self.active, phase=self.phase, ratio=self.ratio,
+        return dict(reverse_last=self.reverse_last, reverse_count=self.reverse_count,
+                    operation_id=self.rid, active=self.active, phase=self.phase, ratio=self.ratio,
                     selection=self.selection, target=(1/self.selection['speed'] if 'cycle' in self.selection else self.target), history=list(self.history), reason=self.reason or self.requested,
                     stale=self.active and self.last is not None and time.monotonic()-self.last > 1.)
 
@@ -171,6 +190,12 @@ def render(data, fallback_target=None, notice=''):
             lines.append(f'{label}播放指令　{1/current:.3g}× 原速')
     else:
         lines.append(f'{label} T ratio　{fmt(current)}　　　目標　{fmt(target)}')
+    alert = data.get('reverse_last')
+    if alert and not file_playback:
+        from .wiring import POSITIONS
+        leg = alert['leg']
+        lines += [f"⚠ 反向回讀 {data['reverse_count']} 次　最近 {POSITIONS[leg]} {leg}　T ratio {alert['ratio']:.2f}",
+                  f"指令向前，回讀在 {alert['ms']:.1f} ms 內倒退 {alert['back']:,.0f} 格。此警告不會停機。"]
     if data.get('recording'):
         recording=data['recording']
         lines.append('實驗資料　'+recording['state'])

@@ -102,3 +102,22 @@ def test_slow_readback_does_not_block_estop_or_return():
         release.set()
         os.close(master)
         os.close(slave)
+
+
+def test_reverse_warning_is_advisory_and_local_to_each_run():
+    monitor = TripodMonitor()
+    monitor.begin('first', {'leg':'R3'})
+    warning = ('[WARN] TRIPOD_REVERSE_WARNING leg=R3 back=1025 ms=24.619 '
+               'ratio=5.541968 advance=976.6 actual=2300 pwm=1628 source_seq=15494 mode=warn_only')
+    for line in (warning, warning, warning.replace('1025','nan')):
+        monitor.observe(line)
+    d = monitor.snapshot()
+    assert d['active'] and not d['reason'] and d['reverse_count']==1
+    assert '右後 R3' in render(d) and '1,025 格' in render(d) and '5.54' in render(d)
+    monitor.observe(warning.replace('15494','15495'))
+    monitor.finish('completed','')
+    assert monitor.snapshot()['reverse_count']==2
+    assert monitor.snapshot()['phase']=='已停步'
+    monitor.begin('second', {'cycle':'mixed606', 'speed':1.0})
+    monitor.observe(warning)
+    assert not monitor.snapshot()['reverse_last']

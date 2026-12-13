@@ -1,4 +1,5 @@
 #include "acquisition_clock.hpp"
+#include "reverse_feedback.hpp"
 #include "file_cycle.hpp"
 #include "motion_effort.hpp"
 #include "tripod_reference.hpp"
@@ -708,7 +709,8 @@ private:
         header.seq = seq;
     }
 
-    void publish_safety_event(rclcpp::Time now_time, const std::string& reason) {
+    void publish_safety_event(rclcpp::Time now_time, const std::string& reason,
+                              bool warning = false) {
 #ifdef RINBO_FSM_OFFLINE_TEST
         if (simulate_event_publication_failure_)
             throw std::runtime_error("injected safety event publication failure");
@@ -716,7 +718,7 @@ private:
         auto event = rinbo_msgs::msg::SafetyEventStamped();
         fill_header(event.header, now_time, safety_event_seq_++);
         event.source = "rinbo_tripod_rslip";
-        event.severity = "ERROR";
+        event.severity = warning ? "WARN" : "ERROR";
         event.reason = reason;
         event.min_bus_voltage = power_snapshot_.received ? power_snapshot_.bus_voltage : 0.0f;
         event.max_current = power_snapshot_.received ? power_snapshot_.max_current : 0.0f;
@@ -724,8 +726,38 @@ private:
         event.tau = tau_;
         event.ratio = current_ratio_;
         event.cycle_count = static_cast<uint32_t>(std::max(cycle_count_, 0));
-        if(safety_recording_) safety_recording_->emit(reason, first_fault_phase_, tau_, current_ratio_, event.cycle_count, event.header.seq);
+        if(!warning && safety_recording_) safety_recording_->emit(reason, first_fault_phase_, tau_, current_ratio_, event.cycle_count, event.header.seq);
         safety_event_pub_->publish(event);
+    }
+
+    // Only observe after the motion command has been sent. Keep advisory
+    // events distinct from ERROR, the stop latch and the fault snapshot.
+    void observe_reverse_feedback(rclcpp::Time now) noexcept {
+        for (int i=0; i<6; ++i) {
+            auto& watch = reverse_feedback_[i];
+            const auto& d = trace_debug_;
+            if (disabled_legs_.contains(i) || (d.group_b_leg[i] && !d.group_b_active)) {
+                watch = {};
+                continue;
+            }
+            if (!watch.update(acquisition_.ns, d.actual_position[i], d.target_position[i],
+                              d.target_velocity[i], d.limited_pwm[i])) continue;
+            try {
+                std::ostringstream out;
+                out << std::setprecision(12) << "TRIPOD_REVERSE_WARNING leg=" << leg_name(i)
+                    << " back=" << watch.peak-d.actual_position[i]
+                    << " ms=" << (watch.last_ns-watch.peak_ns)*1e-6
+                    << " ratio=" << d.ratio << " advance=" << d.target_position[i]-watch.peak_goal
+                    << " actual=" << d.actual_position[i] << " pwm=" << d.limited_pwm[i]
+                    << " source_seq=" << trace_source_.seq << " source_clock=" << trace_source_.frame_id
+                    << " mode=warn_only";
+                const auto reason=out.str();
+                RCLCPP_WARN(get_logger(), "%s", reason.c_str());
+                publish_safety_event(now, reason, true);
+            } catch (...) {
+                std::fprintf(stderr,"TRIPOD_REVERSE_LOG_FAILED leg=%s\n",leg_name(i));
+            }
+        }
     }
 
     void publish_controller_debug(
@@ -1541,6 +1573,8 @@ private:
         cmd.servo_control_mode = 2;
         
         publish_motor_command(cmd);
+        if (sample_state == State::RUNNING && file_cycle_.rows.empty())
+            observe_reverse_feedback(now_time);
         if (startup_completed) {
             RCLCPP_INFO(this->get_logger(), "=== Startup done, entering RUNNING ===");
             RCLCPP_INFO(this->get_logger(), "Starting from tau = %.6f (Standing)", tau_);
@@ -1773,6 +1807,7 @@ private:
 #endif
     int cycle_count_;
     rclcpp::Time start_time_;
+    std::array<rinbo_fsm::tripod::ReverseFeedback,6> reverse_feedback_{};
     rinbo_fsm::AcquisitionClock acquisition_;
     double measurement_dt_ = 0;
     rclcpp::Time prev_time_;
