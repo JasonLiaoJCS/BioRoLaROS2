@@ -54,13 +54,13 @@ int main(int argc,char** argv) {
     if(argc!=4) return 0;
     int count=std::stoi(argv[1]), mode=std::stoi(argv[2]);
     std::string root=argv[3];
-    Tap tap;
+    static Tap tap;
     recorder::Checkpoint checkpoint;
     std::vector<std::ofstream> files;
     std::string record(235,'0');
     if(mode>=0) {
         for(auto name:{"metadata.yaml","events.csv","commands.csv","controller_samples.csv",
-                       "power_samples.csv","summary.csv","motor_samples.csv"})
+                       "power_samples.csv","summary.csv","motor_samples.csv","transport.csv"})
             files.emplace_back(root+"/"+name);
         if(mode) checkpoint.start(root,mode);
     } else if(mode==-1) tap.start();

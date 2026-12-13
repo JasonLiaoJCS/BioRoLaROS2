@@ -160,7 +160,7 @@
      
      const motor_msg::LegCmd* cmds[6] = {
          &motor_cmd_data.l1(),
-@@ -221,22 +323,35 @@
+@@ -221,22 +323,37 @@
          const auto* cmd = cmds[i]; 
  
          
@@ -172,6 +172,7 @@
          fpga_.moduleIO.write_en_(i, cmd->enable());
 +        NiFpga_MergeStatus(&sample.write_status[i],fpga_.moduleIO.last_op);
          fpga_.moduleIO.write_dir_(i, cmd->direction());
++        sample.fast.dir_write[i]=rslip_trace::now();
 +        NiFpga_MergeStatus(&sample.write_status[i],fpga_.moduleIO.last_op);
          float v = cmd->voltage();
  	if (v < 0.0f || v > 4096.0f)
@@ -180,6 +181,7 @@
  	if (v > 4096.0f) v = 4096.0f;
 -	fpga_.moduleIO.write_iv_(i, (uint16_t)v); 
 +	fpga_.moduleIO.write_iv_(i, (uint16_t)v);
++        sample.fast.pwm_write[i]=rslip_trace::now();
 +        NiFpga_MergeStatus(&sample.write_status[i],fpga_.moduleIO.last_op);
          fpga_.moduleIO.write_state_(i, NiFpga_True);
 +        NiFpga_MergeStatus(&sample.write_status[i],fpga_.moduleIO.last_op);
@@ -199,10 +201,11 @@
  
      const motor_msg::ServoCmd* servo_cmds[6] = {
          &motor_cmd_data.sl1(),
-@@ -264,16 +379,38 @@
+@@ -264,16 +381,39 @@
                        core::Subscriber<motor_msg::MotorCmdStamped>& cmd_sub_,
  				      core::Publisher<motor_msg::MotorStateStamped>& state_pub_)
  {
++    sample.fast={};
 +    sample.start=rslip_trace::now();
 +    sample.wall=rslip_trace::now(CLOCK_REALTIME);
      core::spinOnce();
@@ -240,7 +243,7 @@
      }
      mutex_.unlock();
      fpga_.write_powerboard_(&powerboard_state_);
-@@ -282,8 +419,79 @@
+@@ -282,8 +422,92 @@
      motor_msg::MotorStateStamped motor_fb_msg;
      powerboardPack(power_fb_msg);
      motorPack(motor_fb_msg);
@@ -316,13 +319,26 @@
 +    if (sample.power>=0) state_pb_pub_.publish(power_fb_msg);
 +    // A readable but unpowered position is diagnostic only (epoch 0).
 +    if (valid) state_pub_.publish(motor_fb_msg);
++    // Read-only diagnostic path after feedback publication. Its status
++    // never enters moduleIO.last_op or the control/watchdog decision.
++    auto& io=fpga_.moduleIO;
++    for (int i=0;i<6;++i) {
++        if (!sample.valid_motor || !sample.enable[i]) continue;
++        NiFpga_Bool dir=0;
++        auto& fast=sample.fast;
++        fast.status[i]=NiFpga_ReadBool(io.fpga_session_,io.r_dir_[i],&dir);
++        NiFpga_MergeStatus(&fast.status[i],NiFpga_ReadU16(io.fpga_session_,io.r_iv_[i],&fast.input[i]));
++        fast.dir[i]=dir;
++        fast.read[i]=rslip_trace::now();
++    }
++    rslip_trace::directions().observe(sample);
 +    sample.end=rslip_trace::now();
 +    sample.readback=rslip_trace::registers();
 +    capture.push(sample);
      console_.deviceUpdated();
  
  }
-@@ -302,6 +510,9 @@
+@@ -302,6 +526,9 @@
  
      important_message("[FPGA Server] : Launched");
      
@@ -332,7 +348,7 @@
      Rinbo rinbo;
      
      std::cout << "[Debug] Rinbo init done. Entering loop..." << std::endl;
-@@ -315,11 +526,19 @@
+@@ -315,11 +542,19 @@
      core::Subscriber<motor_msg::MotorCmdStamped>& motor_sub = nh.subscribe<motor_msg::MotorCmdStamped>("motor/command", 1000, motor_data_cb);
 
      rinbo.interruptHandler(power_sub, power_pub, motor_sub, motor_pub);
@@ -472,7 +488,7 @@
      }
 --- /dev/null
 +++ b/rinbo_fpga_driver/src/capture.hpp
-@@ -0,0 +1,95 @@
+@@ -0,0 +1,134 @@
 +#pragma once
 +#include <atomic>
 +#include <cerrno>
@@ -501,6 +517,12 @@
 +};
 +// Access only while holding the already shared device mutex.
 +inline Registers& registers() { static Registers snapshot{}; return snapshot; }
++struct Fast {
++    uint64_t dir_write[6], pwm_write[6], read[6];
++    int32_t status[6];
++    uint16_t input[6];
++    uint8_t dir[6], changed[6];
++};
 +struct Frame {
 +    uint64_t nonce, start, wall, acq, end, rx, valid, write, bridge, cmd_wall;
 +    uint32_t seq, command, request, latch, accepted, duplicate, rejected, skipped, overflow, updated;
@@ -516,8 +538,41 @@
 +    uint8_t digital,signal,relay,valid_motor;
 +    uint32_t out_of_order;
 +    Registers readback;
++    Fast fast;
 +};
-+static_assert(sizeof(Frame)==496,"update trace decoder with schema");
++static_assert(offsetof(Frame,fast)==496 && sizeof(Frame)==688,"update trace decoder with schema");
++// One snapshot under the existing device lock. Encoder acquisition precedes
++// writes, so only compare consecutive valid positions with an unchanged drive.
++struct Directions {
++    uint64_t acq, stamp[6];
++    int32_t enc[6];
++    int64_t delta[6];
++    bool valid[6], active[6], target[6], reg[6], readable[6], comparable[6];
++    uint32_t changes[6], misses[6], errors[6];
++    void observe(Frame& f) {
++        for (int i=0;i<6;++i) {
++            const bool ok=f.valid_motor && f.ep_status[i]>=0 && !f.reset[i];
++            const bool on=ok && f.enable[i] && f.pwm[i] && f.write_status[i]>=0;
++            const bool flipped=active[i] && on && target[i]!=bool(f.direction[i]);
++            changes[i]+=flipped;
++            f.fast.changed[i]=flipped;
++            comparable[i]=on && active[i] && valid[i] && !flipped &&
++                f.acq>acq && f.acq-acq<=10000000ULL;
++            delta[i]=int64_t(f.enc[i])-enc[i];
++            enc[i]=f.enc[i];
++            valid[i]=ok;
++            active[i]=on;
++            target[i]=f.direction[i];
++            stamp[i]=f.fast.read[i];
++            readable[i]=stamp[i] && f.fast.status[i]>=0;
++            reg[i]=f.fast.dir[i];
++            misses[i]+=on && readable[i] && target[i]!=reg[i];
++            errors[i]+=on && !readable[i];
++        }
++        acq=f.acq;
++    }
++};
++inline Directions& directions() { static Directions state{}; return state; }
 +class Tap {
 +    static constexpr unsigned size=1024;
 +    Frame slots[size]{};
@@ -619,11 +674,12 @@
  // Private AF_UNIX endpoint, reachable only through authenticated sbRIO SSH.
  #include <sys/socket.h>
  #include <sys/un.h>
-@@ -40,18 +41,21 @@
+@@ -40,18 +41,27 @@
      auto u16=[&](uint32_t reg) {uint16_t v=0;merge(NiFpga_ReadU16(io.fpga_session_,reg,&v));return v;};
      auto u32=[&](uint32_t reg) {uint32_t v=0;merge(NiFpga_ReadU32(io.fpga_session_,reg,&v));return v;};
      auto i32=[&](uint32_t reg) {int32_t v=0;merge(NiFpga_ReadI32(io.fpga_session_,reg,&v));return v;};
 +    // Opportunistic copy only: never initiate a dashboard request for recording.
++    const auto& diag=rslip_trace::directions();
 +    auto& rb=rslip_trace::registers();
 +    rb.stamp=rslip_trace::now();
      const char* mode=getenv("RSLIP_FPGA_GUI_MODE");
@@ -642,10 +698,15 @@
 -           <<",\"input\":"<<u16(io.r_iv_[i])<<",\"state\":"<<bit(io.r_state_[i])<<",\"reset\":"<<bit(io.r_rp_[i])
 +           <<",\"hall\":"<<bit(io.r_he_[i])<<",\"enable\":"<<int(rb.enable[i]=bit(io.r_en_[i]))<<",\"direction\":"<<int(rb.direction[i]=bit(io.r_dir_[i]))
 +           <<",\"input\":"<<(rb.input[i]=u16(io.r_iv_[i]))<<",\"state\":"<<bit(io.r_state_[i])<<",\"reset\":"<<bit(io.r_rp_[i])
++           <<",\"requested_dir\":"<<(diag.active[i]?int(diag.target[i]):-1)
++           <<",\"fast_dir\":"<<(diag.readable[i]?int(diag.reg[i]):-1)
++           <<",\"dir_age_ms\":"<<(diag.stamp[i]?(rb.stamp-diag.stamp[i])/1000000:999999)
++           <<",\"enc_delta\":"<<(diag.comparable[i]?std::to_string(diag.delta[i]):"null")
++           <<",\"dir_changes\":"<<diag.changes[i]<<",\"dir_misses\":"<<diag.misses[i]<<",\"dir_errors\":"<<diag.errors[i]
             <<",\"servo_encoder\":"<<u16(io.r_position_encoder_[i])<<",\"servo_target\":"<<u16(io.r_position_bus_[i])<<"}";
      }
      out<<"],\"channels\":[";
-@@ -61,6 +65,7 @@
+@@ -61,6 +71,7 @@
             <<",\"voltage_factor\":"<<finiteNumber(fpga_->powerboard_Vfactor[i])<<",\"voltage_offset\":"<<finiteNumber(fpga_->powerboard_Voffset[i])
             <<",\"current_factor\":"<<finiteNumber(fpga_->powerboard_Ifactor[i])<<",\"current_offset\":"<<finiteNumber(fpga_->powerboard_Ioffset[i])<<"}";
      }

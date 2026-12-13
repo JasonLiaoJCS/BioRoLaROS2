@@ -71,7 +71,10 @@ struct MockIO {
     void write_iv_(int i,int v){pwm[i]=v; active_writes+=v!=0;}
     void write_rp_(int i,bool v){reset[i]=v;}
     void write_cm_(int v){cm=v;active_writes+=v!=0;}
-    void write_dir_(int,bool){}
+    int r_dir_[6]={0,1,2,3,4,5},r_iv_[6]={0,1,2,3,4,5},read_error=0;
+    MockIO* fpga_session_=this;
+    bool dir[6]={};
+    void write_dir_(int i,bool v){dir[i]=v;}
     void write_state_(int,bool){}
     void write_position_bus_(int,int){}
 };
@@ -88,6 +91,8 @@ using NiFpga_Bool=bool;
 constexpr bool NiFpga_False=false,NiFpga_True=true;
 void NiFpga_MergeStatus(int* p,int s){*p|=s;}
 int NiFpga_ReadBool(std::vector<bool>& regs,int i,bool* value){*value=regs.at(i);return 0;}
+int NiFpga_ReadBool(MockIO* io,int i,bool* value){*value=io->dir[i];return io->read_error;}
+int NiFpga_ReadU16(MockIO* io,int i,uint16_t* value){*value=io->pwm[i];return 0;}
 struct Rinbo {
     std::mutex main_mtx_;
     FpgaHandler fpga_;
@@ -141,6 +146,14 @@ int main(){
     };
     setup();tick+=1000000000;loop();assert(!w.trip); // no output
     send(true,2);loop();assert(io.cm==2 && io.pwm[5]==300);
+    assert(sample.fast.dir_write[5]==tick && sample.fast.pwm_write[5]==tick);
+    assert(sample.fast.read[5]==tick && sample.fast.dir[5] && sample.fast.input[5]==300);
+    io.dir[5]=false;loop();
+    assert(!sample.fast.dir_write[5] && rslip_trace::directions().misses[5]==1 && !w.trip);
+    io.read_error=-1;loop();
+    assert(sample.fast.status[5]<0 && rslip_trace::directions().errors[5]==1);
+    assert(!w.trip && io.enabled[5] && io.pwm[5]==300 && !io.status_);
+    io.read_error=0;
     tick+=99999999;send(true,2,0,true);loop();assert(!w.trip && order.duplicate==1);
     int before=io.active_writes;
     tick++;on_read=[&]{send(true,2);};loop();locked(3);

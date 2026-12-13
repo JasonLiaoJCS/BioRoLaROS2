@@ -546,7 +546,16 @@ void publish_motor_command_to_grpc_locked(
         (output_stamp_ns % 1000000000LL) / 1000LL);
     if (grpc_motor_cmd_pub != nullptr) {
         timing.next("core_enqueue");
-        grpc_motor_cmd_pub->publish(grpc_motor_cmd);
+        rinbo_transport::Tag tag;
+        tag.bridge=bridge_start_ns;
+        tag.command=grpc_motor_output_sequence;
+        tag.request=command.header.seq;
+        tag.source_ns=uint64_t(command.header.stamp.sec)*1000000000ULL+command.header.stamp.nanosec;
+        for (unsigned i=0;i<6;++i) {
+            tag.enable |= unsigned(ros_legs[i]->enable)<<i;
+            tag.dir |= unsigned(ros_legs[i]->direction)<<i;
+        }
+        grpc_motor_cmd_pub->publish(grpc_motor_cmd,tag);
         // This is a transport handoff, NOT an acknowledgement from the sbRIO.
         // Preserve the source header to correlate with the requested mirror.
         timing.next("forwarded_monitor");
@@ -1251,6 +1260,16 @@ int main(int argc, char **argv) {
     ros_motor_state_pub = node->create_publisher<rinbo_msgs::msg::MotorStateStamped>("motor/state", 1);
     ros_power_state_pub = node->create_publisher<rinbo_msgs::msg::PowerStateStamped>("power/state", 1);
     const auto monitor_qos = rclcpp::QoS(rclcpp::KeepLast(100)).best_effort();
+    (void)rinbo_transport::wire_trace();
+    auto wire_pub=node->create_publisher<std_msgs::msg::String>(
+        "/rinbo/monitor/motor_sent",rclcpp::QoS(32).best_effort());
+    auto wire_timer=node->create_wall_timer(std::chrono::milliseconds(20),[wire_pub] {
+        try {
+            std_msgs::msg::String msg;
+            msg.data=rinbo_transport::wire_trace().drain();
+            if (!msg.data.empty() && wire_pub->get_subscription_count()) wire_pub->publish(msg);
+        } catch (...) { /* passive telemetry must never cancel a command */ }
+    });
     motor_requested_monitor_pub = node->create_publisher<rinbo_msgs::msg::MotorCmdStamped>(
         "/rinbo/monitor/motor_requested", monitor_qos);
     motor_forwarded_monitor_pub = node->create_publisher<rinbo_msgs::msg::MotorCmdStamped>(

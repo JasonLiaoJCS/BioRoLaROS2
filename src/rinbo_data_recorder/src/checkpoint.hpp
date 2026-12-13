@@ -31,7 +31,7 @@ class Checkpoint {
         if(!sync(dir.parent_path().empty()?".":dir.parent_path(),true,bytes)) return false;
         std::string text=final?"closed\n":"open\n";
         for(auto name:{"metadata.yaml","events.csv","commands.csv","controller_samples.csv",
-                       "power_samples.csv","summary.csv","motor_samples.csv"}) {
+                       "power_samples.csv","summary.csv","motor_samples.csv","transport.csv"}) {
             if(!sync(dir/name,false,bytes)) return false;
             text+=std::string(name)+" "+std::to_string(bytes)+"\n";
         }

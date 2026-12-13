@@ -7,6 +7,8 @@ import sys
 import tempfile
 import time
 import rclpy
+from std_msgs.msg import String
+from rclpy.qos import QoSProfile, ReliabilityPolicy
 from rinbo_msgs.msg import MotorStateStamped
 from recover_orin import state
 
@@ -23,12 +25,17 @@ if __name__=='__main__':
         rclpy.init()
         node=rclpy.create_node('offline_trace_fixture')
         pub=node.create_publisher(MotorStateStamped,'/motor/state',50)
+        trace=node.create_publisher(String,'/rinbo/monitor/motor_sent',
+            QoSProfile(depth=32,reliability=ReliabilityPolicy.BEST_EFFORT))
         for _ in range(100):
-            if pub.get_subscription_count()==1:
+            if pub.get_subscription_count()==trace.get_subscription_count()==1:
                 break
             time.sleep(.05)
         assert pub.get_subscription_count()==1
         time.sleep(.25)
+        stamp=time.monotonic_ns()
+        batch=f'1,2,3,4,{stamp},0,0,0,63,7,0,0\n1,2,3,4,{stamp},{stamp+1},{stamp+2},1,63,7,0,1\n'
+        trace.publish(String(data='1,2,3,4,1,1,1,1,1,1,0,1\n1,2,3,4,,,,,,,,1\n'+batch))
         m=MotorStateStamped()
         t=time.monotonic()
         for i in range(2000):
@@ -46,5 +53,6 @@ if __name__=='__main__':
         proc.wait(timeout=10)
     lines=(d/'motor_samples.csv').read_text().splitlines()
     assert [int(z.split(',')[2]) for z in lines[1:]]==list(range(1,2001))
+    assert (d/'transport.csv').read_text().splitlines()[1:]==batch.splitlines()
     assert state(d)=='closed'
     print('2000/2000, closed',d)

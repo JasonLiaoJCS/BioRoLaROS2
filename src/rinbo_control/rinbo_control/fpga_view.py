@@ -15,7 +15,8 @@ from .sbrio_discovery import PUBLIC_KEY
 from .ssh_auth import automatic_auth, password_path
 
 LEGS = ('L1','L2','L3','R1','R2','R3')
-MOTOR = ('pos','servo_encoder','servo_target','tc','hall','enable','direction','input','state','reset')
+MOTOR = ('pos','servo_encoder','servo_target','tc','hall','enable','direction','input','state','reset',
+         'requested_dir','fast_dir','dir_age_ms','enc_delta','dir_changes','dir_misses','dir_errors')
 CHANNEL = ('voltage','current','voltage_factor','voltage_offset','current_factor','current_offset','factor','offset')
 RAILS = ('digital','signal','power')
 STATUS = ('protocol','pid','instance','updates','age_ms','read_status','manual','cm','stop')
@@ -194,6 +195,46 @@ class Dashboard:
             return (f'{self.rows} 筆　'+'　'.join(map(str,self.paths))+'\n'+transfer(self.paths[0].parent,True)
                     if self.paths else '尚無 FPGA 錄製')
 
+    def directions(self):
+        with self.lock:
+            row = self.last
+            if not row or self.error or time.monotonic()-self.seen > .65 or not fresh(row):
+                return ['方向　等待最新 FPGA 回讀']
+            if all(row.get(leg+'_requested_dir') is None for leg in LEGS):
+                return ['方向　此 Driver 未提供快速讀回']
+            if any(row.get(group+'_'+rail)!=1 for group in ('power_requested','power_register')
+                   for rail in ('digital','signal')):
+                return ['方向　感測供電未確認']
+            cells, different, opposite = [], [], []
+            signs = {1:'+', 0:'−'}
+            for leg in LEGS:
+                req,reg,delta,age = (row.get(leg+'_'+k) for k in
+                                     ('requested_dir','fast_dir','enc_delta','dir_age_ms'))
+                if req not in signs:
+                    cell = '不比較'
+                elif not isinstance(age,(int,float)) or not 0<=age<250:
+                    cell = '過期'
+                else:
+                    motion = '?' if not isinstance(delta,(int,float)) else signs[delta>0] if delta else '0'
+                    cell = '/'.join((signs[req],signs.get(reg,'?'),motion))
+                    if reg in signs and req!=reg:
+                        different.append(leg)
+                    if motion in signs.values() and motion!=signs[req]:
+                        opposite.append(leg)
+                cells.append(leg+' '+cell)
+            lines = ['要求／暫存器／編碼器　+ 增　− 減　0 靜止　? 未知',
+                     '   '.join(cells[:3]), '   '.join(cells[3:])]
+            if different:
+                lines.append('暫存器與要求不同　'+' '.join(different))
+            # Preserve very short disagreements across the slower UI refresh.
+            affected = [leg for leg in LEGS if any(isinstance(v,int) and v>0 for v in
+                        (row.get(leg+'_dir_misses'),row.get(leg+'_dir_errors')))]
+            if affected:
+                lines.append('本次通訊曾讀回不同或失敗　'+' '.join(affected))
+            if opposite:
+                lines.append('回讀與出力相反　'+' '.join(opposite)+'（煞車也可能出現）')
+            return lines
+
     def report(self, page='raw'):
         with self.lock:
             row=self.last
@@ -217,6 +258,7 @@ class Dashboard:
                         vals = [row.get(f'{leg}_{key}') for key in ('pos','servo_encoder','servo_target')]
                         lines.append(f'{POSITIONS[leg]} {leg}  '+''.join(f'{str(v) if v is not None else "—":>12}' for v in vals))
                     lines.append('位置單位為 encoder 原始刻度。')
+                    lines.extend(self.directions())
                 else:
                     lines += ['', '通道       電壓 (V)       電流 (A)']
                     for i in range(8):

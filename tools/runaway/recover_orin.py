@@ -10,7 +10,7 @@ def state(run):
     if checkpoint.exists():
         try:
             lines=checkpoint.read_text().splitlines()
-            if lines[0]=='closed' and len(lines)==8 and all(
+            if lines[0]=='closed' and len(lines)==8+int((run/'transport.csv').exists()) and all(
                     (run/name).stat().st_size==int(size)
                     for name,size in (line.split() for line in lines[1:])):
                 return 'closed'

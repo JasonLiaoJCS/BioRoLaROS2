@@ -18,6 +18,7 @@
 #include <google/protobuf/any.pb.h>
 #include "Timer.h"
 #include "latest_packet.hpp"
+#include "wire_trace.hpp"
 #include "latest_dispatch.hpp"
 
 #include <signal.h>
@@ -75,7 +76,7 @@ namespace core {
     class Publisher : public Communicator {
         public:
         Publisher(std::string topic, NodeHandler *nh);
-        void publish(T msg) {
+        void publish(T msg, rinbo_transport::Tag tag={}) {
             int siz = msg.ByteSize() + 4;
             char *buf = new char [siz];
             google::protobuf::io::ArrayOutputStream aos(buf,siz);
@@ -85,7 +86,10 @@ namespace core {
             delete coded_output;
             std::lock_guard<std::mutex> lock(this->queue_mutex_);
             if (msg_queue.size() > maxSize) msg_queue.pop();
-            msg_queue.push(std::string(buf, siz));
+            if(tag.bridge) tag.enqueue_ns=rinbo_transport::mono_ns();
+            msg_queue.push({std::string(buf, siz), tag});
+            // A newer packet can replace this command before any TCP send.
+            if(tag.bridge) rinbo_transport::wire_trace().record(tag,0,0,false);
             delete [] buf;
         }
         void call(std::string &ip, uint32_t &port, float &freq) override {
@@ -102,7 +106,7 @@ namespace core {
                         while (1) {
                             if (!rinbo_transport::send_latest_packet(
                                     this->queue_mutex_, this->msg_queue,
-                                    [&](const std::string& packet) { return c_sock->Send(packet); })) break;
+                                    [&](const auto& packet) { return rinbo_transport::transmit(*c_sock,packet); })) break;
                             rate.sleep();
                         }
                         c_sock->disconnect();
@@ -114,7 +118,7 @@ namespace core {
         private:
         NodeHandler* nh_;
         std::mutex queue_mutex_;
-        std::queue<std::string> msg_queue;
+        std::queue<rinbo_transport::Packet> msg_queue;
         std::string topic_name;
         int maxSize = 10;
     };
@@ -388,7 +392,7 @@ namespace core {
                             while (1) {
                             if (!rinbo_transport::send_latest_packet(
                                     this->queue_mutex_, this->msg_queue,
-                                    [&](const std::string& packet) { return c_sock->Send(packet); })) break;
+                                    [&](const auto& packet) { return rinbo_transport::transmit(*c_sock,packet); })) break;
                                 rate.sleep();
                             }
                             c_sock->disconnect();

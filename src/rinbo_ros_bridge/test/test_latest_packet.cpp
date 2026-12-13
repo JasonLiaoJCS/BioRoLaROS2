@@ -1,3 +1,4 @@
+#include "wire_trace.hpp"
 #include "latest_packet.hpp"
 #include "latest_dispatch.hpp"
 #include <gtest/gtest.h>
@@ -132,4 +133,25 @@ TEST(LatestPacket, BlockedFeedbackSocketDoesNotFreezeDeviceLoopOrOff) {
     EXPECT_FALSE(device.get());
     EXPECT_TRUE(sender.get());
     EXPECT_EQ(status, std::future_status::ready);
+}
+
+TEST(LatestPacket, TraceDoesNotChangeBytesOrHideSendFailure) {
+    using namespace rinbo_transport;
+    struct Fake {
+        bool ok=true;
+        bool Send(const std::string& bytes) { EXPECT_EQ(bytes,"abc"); return ok; }
+    } socket;
+    Packet p{"abc",{}};
+    EXPECT_TRUE(transmit(socket,p));
+    EXPECT_TRUE(wire_trace().drain().empty());
+    p.tag={20,101,102,3,9,63,18};
+    wire_trace().record(p.tag,0,0,false);
+    EXPECT_TRUE(transmit(socket,p));
+    socket.ok=false;
+    EXPECT_FALSE(transmit(socket,p));
+    const auto rows=wire_trace().drain();
+    EXPECT_EQ(rows.find("20,3,9,101,102,0,0,0,63,18,0,0\n"),0u);
+    EXPECT_NE(rows.find(",1,63,18,0,1\n"),std::string::npos);
+    EXPECT_NE(rows.find(",0,63,18,0,1\n"),std::string::npos);
+    EXPECT_TRUE(wire_trace().drain().empty());
 }

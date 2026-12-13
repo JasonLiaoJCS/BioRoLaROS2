@@ -32,9 +32,17 @@ KEYS.extend(['register_ns','register_status'])
 for key in ['input','enabled','dir']:
     KEYS.extend('reg_'+key+'_'+leg for leg in LEGS)
 KEYS.extend(['reg_digital','reg_signal','reg_power','reg_stop'])
-FRAME=struct.Struct('<10Q10I2i30i6I22f6H24BI2Q16H4BIQi6H16B')
+FORMAT='<10Q10I2i30i6I22f6H24BI2Q16H4BIQi6H16B'
+FRAME=struct.Struct(FORMAT)
 HEADER=struct.Struct('<4sIIQQIII')
 assert FRAME.size==496 and len(KEYS)==len(FRAME.unpack(bytes(496)))
+OLD_FRAME=FRAME
+OLD_KEYS=KEYS[:]
+for key in 'dir_write_ns pwm_write_ns fast_read_ns fast_status fast_input fast_dir dir_changed'.split():
+    KEYS.extend(key+'_'+leg for leg in LEGS)
+FRAME=struct.Struct(FORMAT+'18Q6i6H12B')
+assert FRAME.size==688 and len(KEYS)==len(FRAME.unpack(bytes(688)))
+FORMATS={b'RSL1':OLD_FRAME,b'RSL2':FRAME}
 ADDRESS='\0rslip.trace.v1'
 ROOT=os.environ.get('RSLIP_TRACE_ROOT','/media/mmcblk0p1/rslip-traces')
 HALT=False
@@ -65,22 +73,27 @@ def durable(path,body):
         os.close(fd)
 
 def frame(data):
+    if len(data)==OLD_FRAME.size:
+        row=dict.fromkeys(KEYS,'')
+        row.update(zip(OLD_KEYS,OLD_FRAME.unpack(data)))
+        return row
     return dict(zip(KEYS,FRAME.unpack(data)))
 
-def encode(index,data):
-    first=frame(data[:496])
-    last=frame(data[-496:])
-    return HEADER.pack(b'RSL1',index,len(data)//496,first['start_ns'],last['start_ns'],
+def encode(index,data,fmt=FRAME):
+    first=frame(data[:fmt.size])
+    last=frame(data[-fmt.size:])
+    return HEADER.pack(b'RSL1' if fmt==OLD_FRAME else b'RSL2',index,len(data)//fmt.size,first['start_ns'],last['start_ns'],
                        first['seq'],last['seq'],zlib.crc32(data))+data
 
 def decode(path):
     with open(path,'rb') as f:
         data=f.read()
     payload=data[HEADER.size:]
-    if not payload or len(payload)%496 or data!=encode(int(splitext(basename(path))[0]),payload):
+    fmt=FORMATS.get(data[:4])
+    if not fmt or not payload or len(payload)%fmt.size or data!=encode(int(splitext(basename(path))[0]),payload,fmt):
         raise ValueError('length/header/CRC')
-    for i in range(0,len(payload),496):
-        yield frame(payload[i:i+496])
+    for i in range(0,len(payload),fmt.size):
+        yield frame(payload[i:i+fmt.size])
 
 def runs():
     return sorted([p for p in glob(join(ROOT,'run-*')) if re.fullmatch(r'run-[0-9]{8}T[0-9]{12}Z',basename(p)) and os.path.isdir(p) and not os.path.islink(p)])
@@ -130,13 +143,16 @@ def record(label):
     commit()
     print(name,flush=True)
     prev=None
+    fmt=None
     chunk=bytearray()
     deadline=time.monotonic()+.2
     try:
         while True:
             try:
-                data=sock.recv(497)
-                if len(data)!=496:
+                data=sock.recv(FRAME.size+1)
+                if fmt is None:
+                    fmt=next((v for v in FORMATS.values() if v.size==len(data)),None)
+                if not fmt or len(data)!=fmt.size:
                     status['bad']+=1
                 else:
                     chunk.extend(data)
@@ -151,14 +167,14 @@ def record(label):
             except socket.timeout:
                 pass
             stop=HALT or os.path.exists(join(run,'stop'))
-            if stop or time.monotonic()>=deadline or len(chunk)>=496*512:
+            if stop or time.monotonic()>=deadline or (fmt and len(chunk)>=fmt.size*512):
                 if chunk:
                     if shutil.disk_usage(str(ROOT)).free < 128*1024*1024:
                         raise IOError('less than 128 MiB free')
                     i=status['chunks']
-                    durable(join(run,'%08d.bin'%i),encode(i,bytes(chunk)))
+                    durable(join(run,'%08d.bin'%i),encode(i,bytes(chunk),fmt))
                     status['chunks']+=1
-                    status['frames']+=len(chunk)//496
+                    status['frames']+=len(chunk)//fmt.size
                     chunk.clear()
                     status.update(last=prev,state='recording')
                 elif prev:
@@ -178,7 +194,7 @@ def record(label):
     finally:
         sock.close()
 
-def convert(run,dest=None,recover=False):
+def convert(run,dest=None,recover=False,windows=None):
     n=bad=lost=0
     files=sorted(glob(join(run,'*.bin'))+[p for p in glob(join(run,'*.part')) if splitext(basename(p))[0].isdigit()])
     prev=None
@@ -221,6 +237,8 @@ def convert(run,dest=None,recover=False):
                                        all(row[k]==1 for row in (r,prev) for k in
                                            ('valid_motor','digital_req','signal_req')) and
                                        min(r[valid],prev[valid])>=0 else '')
+                    if windows is not None:
+                        windows.observe(r,prev,step,n+1,derived[-6:])
                     if not r['register_ns']:
                         for k in KEYS:
                             if k.startswith('reg_') or k=='register_status':
@@ -259,6 +277,7 @@ def main():
     ap.add_argument('action',choices='catalog arm record start stop status list monitor latest verify recover export'.split())
     ap.add_argument('run',nargs='?',help='run directory, or experiment label for start/record')
     ap.add_argument('dest',nargs='?')
+    ap.add_argument('--windows',action='store_true',help='Orin only: index direction events alongside recovered CSV')
     a=ap.parse_args()
     if a.action=='record':
         return record(a.run or '')
@@ -298,7 +317,19 @@ def main():
         raise SystemExit('missing run directory')
     if a.action in ('export','recover','verify'):
         dest=None if a.action=='verify' else (a.dest or basename(run)+'.csv')
-        if not convert(run,dest,a.action=='recover'):
+        if a.windows and a.action=='recover':
+            from direction_windows import Windows,correlate
+            with Windows(dirname(dest)) as windows:
+                ok=convert(run,dest,True,windows)
+            print('direction events',windows.count)
+            if ok:
+                try:
+                    print(correlate(dirname(dest)))
+                except (OSError,KeyError,csv.Error,ValueError) as error:
+                    print('transport index unavailable',error,file=sys.stderr)
+        else:
+            ok=convert(run,dest,a.action=='recover')
+        if not ok:
             raise SystemExit('incomplete; preserve original, use recover with a new output name')
     elif a.action=='stop':
         if read_status(run).get('state')!='closed':

@@ -544,7 +544,7 @@ def _menu(runtime, settings, settings_path, demo, job):
             termios.tcsetattr(fd,termios.TCSANOW,stop_keys.saved)
         try:
             while True:
-                answer=ask('這次'+LABELS.get(action,action)+'錄資料？ y Orin／d Orin＋sbRIO／Enter 略過／q 取消').lower()
+                answer=ask('這次'+LABELS.get(action,action)+'錄資料？ y Orin／d Orin＋sbRIO（換向診斷）／Enter 略過／q 取消').lower()
                 if answer=='d': return 'dual'
                 if answer in ('y','1','是','要'): return True
                 if answer in ('','n','0','否','不要'): return False
@@ -604,7 +604,8 @@ def _menu(runtime, settings, settings_path, demo, job):
             clear_panel()
             say_panel(screen)
         if sys.stdin.isatty():
-            watch(runtime, target, draw)
+            job.fpga.start()
+            watch(runtime, target, draw, directions=job.fpga.directions)
         else:
             say_panel(render(runtime.read('TripodStatus')['data'], target))
     extra_view = None

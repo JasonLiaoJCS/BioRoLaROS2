@@ -142,7 +142,7 @@ def browse(root, state, ask, draw, *, standalone=False):
                 if checkpoint.is_file():
                     try:
                         info=checkpoint.read_text().splitlines()
-                        complete=len(info)==8 and info[0]=='closed' and all(
+                        complete=len(info)==8+int((selected.folder/'transport.csv').exists()) and info[0]=='closed' and all(
                             Path(name).name==name and (selected.folder/name).stat().st_size==int(size)
                             for name,size in (row.split() for row in info[1:]))
                     except (ValueError,OSError):
@@ -150,6 +150,8 @@ def browse(root, state, ask, draw, *, standalone=False):
                     lines.append('Orin 已關檔，大小吻合。' if complete else 'Orin 未確認完整關檔，請保留原檔。')
                 if (selected.folder/'sbrio'/'report.txt').is_file():
                     lines.append('含 sbRIO 底層資料，完整性見 sbrio/report.txt。')
+                    if (selected.folder/'sbrio'/'direction_events.csv').is_file():
+                        lines.append('換向診斷　sbrio/direction_events.csv（含正常換向）')
                 elif (selected.folder/'driver-run.json').is_file():
                     lines.append('sbRIO 資料尚未取回，稍後重查或回資料頁輸入 sd。')
                     lines.append('配對資料夾　'+selected.folder.name)

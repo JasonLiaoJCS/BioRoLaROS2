@@ -3,7 +3,7 @@
 #include <chrono>
 #include <thread>
 int main() {
-    rslip_trace::Tap tap;
+    static rslip_trace::Tap tap;  // Match production. NI shell stacks can be only 512 KiB.
     tap.start();
     auto t=std::chrono::steady_clock::now();
     for(unsigned i=1;i<=4000;i++){

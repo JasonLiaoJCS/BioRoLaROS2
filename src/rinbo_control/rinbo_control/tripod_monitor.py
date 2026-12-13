@@ -192,6 +192,8 @@ def render(data, fallback_target=None, notice=''):
             lines.append(f'{label}播放指令　{1/current:.3g}× 原速')
     else:
         lines.append(f'{label} T ratio　{fmt(current)}　　　目標　{fmt(target)}')
+    if data.get('active') and not notice and not data.get('stale'):
+        lines.extend(data.get('directions', ()))
     alert = data.get('reverse_last')
     if alert and not file_playback:
         from .wiring import POSITIONS
@@ -225,7 +227,7 @@ def render(data, fallback_target=None, notice=''):
     return '\n'.join(lines)
 
 
-def watch(runtime, target, draw, *, fd=None, interval=.3):
+def watch(runtime, target, draw, *, fd=None, interval=.3, directions=None):
     """Keep keyboard input independent of the potentially slow socket reader."""
     import os
     import select
@@ -245,7 +247,10 @@ def watch(runtime, target, draw, *, fd=None, interval=.3):
                 reply = runtime.read('TripodStatus')
                 if reply.get('exit_code'):
                     raise RuntimeError(reply.get('reason') or '讀取失敗')
-                latest = (reply['data'], time.monotonic(), '')
+                data = reply['data']
+                if directions and data.get('active'):
+                    data = dict(data,directions=directions())
+                latest = (data, time.monotonic(), '')
             except (OSError, RuntimeError, ValueError, KeyError) as exc:
                 latest = (latest[0], time.monotonic(), '面板回讀中斷：'+str(exc))
             closed.wait(interval)

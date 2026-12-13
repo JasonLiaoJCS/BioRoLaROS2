@@ -95,7 +95,7 @@ def extract(stream, dest):
             if entry.isdir() and entry.name=='.':
                 continue
             if not (entry.isfile() and re.fullmatch(r'(?:[0-9]{8}\.(?:bin|part)|status\.(?:json|part)|stop)',name)
-                    and 0<=entry.size<=512*496+1024):
+                    and 0<=entry.size<=512*688+1024):
                 raise ValueError('底層資料包格式錯誤')
             with (dest/name).open('xb') as out:
                 shutil.copyfileobj(raw.extractfile(entry),out)
@@ -116,8 +116,13 @@ def fetch(ip,name,directory):
             remote(ip,f'tar -C {ROOT}/{checked(name)} -cf - .',stream)
             stream.seek(0)
             extract(stream,temp)
-        proc = subprocess.run(['/usr/bin/python3',str(workspace()/'tools/runaway/sbrio_recorder.py'),
-                               'recover',tmp,str(temp/'driver.csv')],capture_output=True,text=True,timeout=300)
+        try:
+            proc = subprocess.run(['/usr/bin/python3',str(workspace()/'tools/runaway/sbrio_recorder.py'),
+                                   'recover',tmp,str(temp/'driver.csv'),'--windows'],
+                                  capture_output=True,text=True,timeout=300)
+        except (OSError,subprocess.TimeoutExpired) as exc:
+            # Keep the fetched binary blocks even if local indexing failed.
+            proc = subprocess.CompletedProcess([],1,'',str(exc))
         (temp/'report.txt').write_text(name+'\n'+proc.stdout+proc.stderr)
         complete = not proc.returncode and 'damaged 0 sequence gaps 0 clean close True' in proc.stdout
         folder = dest/'sbrio'
@@ -128,6 +133,11 @@ def fetch(ip,name,directory):
     stats = re.search(r'frames (\d+) damaged (\d+) sequence gaps (\d+) clean close (True|False)',proc.stdout)
     if stats:
         result+=f'　{stats[1]} 筆，異常區塊 {stats[2]}，缺號 {stats[3]}'
+    events = re.search(r'direction events (\d+)',proc.stdout)
+    if events:
+        result+=f'　方向事件 {events[1]} 筆（含正常換向）'
+    if 'transport index unavailable' in proc.stderr:
+        result+='　傳送紀錄未配對'
     return result+'\n'+transfer(dest,directory=True)
 
 

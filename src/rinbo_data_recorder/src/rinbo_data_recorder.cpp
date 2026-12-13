@@ -1,3 +1,4 @@
+#include <charconv>
 #include "checkpoint.hpp"
 #include <algorithm>
 #include <array>
@@ -68,6 +69,30 @@ public:
             motor_cmd_sub_ = this->create_subscription<rinbo_msgs::msg::MotorCmdStamped>(
                 "/rinbo/monitor/motor_requested", mirror_qos,
                 std::bind(&RinboDataRecorder::motor_cmd_cb, this, std::placeholders::_1));
+            sent_sub_ = this->create_subscription<std_msgs::msg::String>(
+                "/rinbo/monitor/motor_sent", rclcpp::QoS(32).best_effort(),
+                [this](std_msgs::msg::String::SharedPtr msg) {
+                    if (!recording_ || msg->data.size()>200000 ||
+                        msg->data.find_first_not_of("0123456789,\n")!=std::string::npos) return;
+                    std::istringstream lines(msg->data);
+                    std::string line;
+                    while (std::getline(lines,line)) {
+                        uint64_t fields[12]{};
+                        const char* pos=line.data();
+                        const char* end=pos+line.size();
+                        bool valid=true;
+                        for(unsigned i=0;i<12;++i) {
+                            auto parsed=std::from_chars(pos,end,fields[i]);
+                            if(parsed.ec!=std::errc{} || (i==11 ? parsed.ptr!=end :
+                                parsed.ptr==end || *parsed.ptr!=',')) { valid=false; break; }
+                            pos=parsed.ptr+(i!=11);
+                        }
+                        if(valid && fields[4]>=wire_start_ && fields[11]<=1)
+                            wire_file_<<line<<'\n';
+                    }
+                    wire_file_.flush();
+                    streams_ok();
+                });
             forwarded_sub_ = this->create_subscription<rinbo_msgs::msg::MotorCmdStamped>(
                 "/rinbo/monitor/motor_forwarded", mirror_qos,
                 std::bind(&RinboDataRecorder::forwarded_cb, this, std::placeholders::_1));
@@ -245,13 +270,13 @@ private:
         RCLCPP_ERROR(get_logger(), "RECORDER DISK ERROR: %s", disk_error_.c_str());
     }
     bool streams_ok() {
-        if (!summary_file_ || !events_file_ || !commands_file_ || !power_file_ || !controller_file_ || !motor_file_ || checkpoint_.error()) {
+        if (!summary_file_ || !events_file_ || !commands_file_ || !power_file_ || !controller_file_ || !motor_file_ || !wire_file_ || checkpoint_.error()) {
             io_failed("write_or_flush_failed: " + active_run_dir_.string()); return false;
         }
         return true;
     }
     void flush_files() {
-        for(auto* f:{&summary_file_,&events_file_,&commands_file_,&power_file_,&controller_file_,&motor_file_}) if(f->is_open()) f->flush();
+        for(auto* f:{&summary_file_,&events_file_,&commands_file_,&power_file_,&controller_file_,&motor_file_,&wire_file_}) if(f->is_open()) f->flush();
         if(summary_file_.is_open() && summary_file_) summary_flushed_rows_=summary_rows_;
         if(!active_run_dir_.empty()) streams_ok();
     }
@@ -268,10 +293,15 @@ private:
             }
             std::filesystem::create_directories(active_run_dir_);
             // No previous CSV is ever appended with a potentially different schema.
-            for(const auto* name:{"summary.csv","events.csv","commands.csv","power_samples.csv","controller_samples.csv","motor_samples.csv","checkpoint","checkpoint.tmp"})
+            for(const auto* name:{"summary.csv","events.csv","commands.csv","power_samples.csv","controller_samples.csv","motor_samples.csv","transport.csv","checkpoint","checkpoint.tmp"})
                 if(std::filesystem::exists(active_run_dir_/name)) throw std::runtime_error("run_directory_contains_history");
             summary_file_.open(active_run_dir_/"summary.csv"); events_file_.open(active_run_dir_/"events.csv");
             commands_file_.open(active_run_dir_/"commands.csv"); power_file_.open(active_run_dir_/"power_samples.csv");
+            timespec ts{};
+            clock_gettime(CLOCK_MONOTONIC,&ts);
+            wire_start_=uint64_t(ts.tv_sec)*1000000000ULL+ts.tv_nsec;
+            wire_file_.open(active_run_dir_/"transport.csv");
+            wire_file_<<"bridge,command,request,source_ns,enqueue_ns,send_start_ns,send_done_ns,ok,enable_mask,dir_mask,dropped,is_send\n";
             motor_file_.open(active_run_dir_/"motor_samples.csv");
             motor_file_<<"receipt_ros_s,message_stamp_ns,message_seq,source_clock,receipt_monotonic_ns";
             for(auto leg:kLegNames) motor_file_<<",motor_pos_raw_"<<leg;
@@ -296,7 +326,7 @@ private:
         recording_=false;close_files();
     }
     void close_files() {
-        for(auto* f:{&summary_file_,&events_file_,&commands_file_,&power_file_,&controller_file_,&motor_file_}) {
+        for(auto* f:{&summary_file_,&events_file_,&commands_file_,&power_file_,&controller_file_,&motor_file_,&wire_file_}) {
             if(f->is_open()) {f->flush();if(!*f) io_failed("flush_failed");f->close();if(f->fail()) io_failed("close_failed");}
         }
         checkpoint_.finish(disk_error_.empty());
@@ -719,6 +749,9 @@ private:
     std::map<std::string,uint32_t> source_seq_;
     recorder::Checkpoint checkpoint_;
     std::ofstream motor_file_;
+    uint64_t wire_start_=0;
+    std::ofstream wire_file_;
+    rclcpp::Subscription<std_msgs::msg::String>::SharedPtr sent_sub_;
     std::ofstream commands_file_,power_file_,controller_file_;
     std::size_t command_rows_=0,power_rows_=0,controller_rows_=0;
     std::deque<std::pair<double,std::vector<std::string>>> power_buffer_;
