@@ -172,7 +172,7 @@ def render(data, fallback_target=None, notice=''):
     if data.get('recording'):
         recording=data['recording']
         lines.append('實驗資料　'+recording['state'])
-        if recording['state'] == '已確認關檔':
+        if recording['state'] == '已確認關檔' or recording.get('closed'):
             lines.append(transfer(recording['path'], directory=True))
         else:
             lines.append(recording['path'])

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Native recording API client. No hardware command publisher or SSH to sbRIO."""
+import shutil
 import argparse
 import hashlib
 import json
@@ -60,6 +61,16 @@ def snapshot_export(response):
                     data=src.read(min(1024*1024,remaining))
                     if not data: raise RuntimeError('export_source_truncated: '+source.name)
                     dst.write(data);remaining-=len(data)
+        if response.get('files_closed') and (run_dir/'driver-run.json').is_file():
+            paired=run_dir/'sbrio'
+            if paired.is_symlink() or not (paired/'report.txt').is_file():
+                raise RuntimeError('底層資料尚未取回，請稍後重試或按 i → sd')
+            for item in (run_dir/'driver-run.json',*paired.iterdir()):
+                if item.is_symlink() or not item.is_file():
+                    raise RuntimeError('invalid_driver_file')
+                dest=Path(tmp)/item.relative_to(run_dir)
+                dest.parent.mkdir(exist_ok=True)
+                shutil.copyfile(item,dest)
         (Path(tmp)/'export_manifest.json').write_text(json.dumps(response,indent=2)+'\n')
         temporary=output.with_suffix('.partial')
         try:

@@ -13,6 +13,7 @@ import threading
 import uuid
 
 from .operator_tools import workspace
+from . import driver_recording as driver
 from .plans import atomic_json
 
 MOTIONS={'Manual','WireTest','Tripod','RLStart','Calibration','Standing'}
@@ -94,6 +95,7 @@ class MotionRecorder:
         self.pool=ThreadPoolExecutor(max_workers=1)
         self.lock=threading.Lock()
         self.owned={}
+        self.downloads=ThreadPoolExecutor(max_workers=1)
         self.recent={}
         for path in self.root.glob('motion-record-*.json'):
             self.pool.submit(self.recover,path)
@@ -130,6 +132,8 @@ class MotionRecorder:
             if len(self.recent)>64: self.recent.pop(next(iter(self.recent)))
         if data['status']=='already_recording':
             directory=data['run_dir']
+            if req.get('dual') and not (Path(directory)/'driver-run.json').exists():
+                raise RuntimeError('已有 Orin 錄製，請先結束該場再選雙端。')
             with self.lock:
                 prior=next((key for key,value in self.owned.items() if value==directory),None)
                 if prior:
@@ -143,6 +147,16 @@ class MotionRecorder:
             return
         with self.lock: self.owned[rid]=data['run_dir']
         atomic_json(path,dict(id=rid,name=name,run_dir=data['run_dir']))
+        if req.get('dual'):
+            try:
+                ip=req['sbrio_ip']
+                run=driver.arm(ip,rid)
+                atomic_json(Path(data['run_dir'])/'driver-run.json',dict(ip=ip,run=run))
+                with self.lock:
+                    self.recent[rid]['state']='Orin 與 sbRIO 已開始收資料'
+            except Exception as exc:
+                self.finished(rid)
+                raise RuntimeError('雙端錄製未確認，已取消本次動作。可在資料頁按 sd 查詢。'+str(exc)) from exc
         self.emit('Recorder','開始錄製　'+data['run_dir'])
 
     def finished(self,rid):
@@ -150,13 +164,37 @@ class MotionRecorder:
         if directory: self.pool.submit(self.close_run,rid,directory)
 
     def close_run(self,rid,directory):
+        meta=Path(directory)/'driver-run.json'
+        closed=False
         try:
             data=call('stop',expected=directory)
+            closed=True
             with self.lock:
-                self.recent[rid]=dict(state='已確認關檔',path=directory)
+                self.recent[rid]=dict(state='底層資料取回中' if meta.exists() else '已確認關檔',path=directory)
             self.emit('Recorder','已關檔　'+data['run_dir'])
             (self.root/('motion-record-'+rid+'.json')).unlink(missing_ok=True)
-        except Exception as exc: self.emit('Recorder',str(exc))
+        except Exception as exc:
+            self.emit('Recorder',str(exc))
+        if meta.exists():
+            try:
+                info=json.loads(meta.read_text())
+                driver.stop(info['ip'],info['run'])
+                self.downloads.submit(self.download,rid,directory,info,closed)
+            except Exception as exc:
+                self.trace_result(rid,directory,'底層關檔待查，按 i → sd　'+str(exc),closed)
+
+    def download(self,rid,directory,info,closed):
+        try:
+            result=driver.fetch(info['ip'],info['run'],directory).splitlines()[0]
+        except Exception as exc:
+            result='底層取回失敗，按 i → sd　'+str(exc)
+        self.trace_result(rid,directory,result,closed)
+
+    def trace_result(self,rid,directory,result,closed):
+        if not closed: result='Orin 關檔待查　'+result
+        with self.lock:
+            self.recent[rid]=dict(state=result,path=directory,closed=closed)
+        self.emit('Recorder',result)
 
 
 class RecorderMenu:
@@ -164,10 +202,15 @@ class RecorderMenu:
     def __init__(self):
         self.pool=ThreadPoolExecutor(max_workers=1)
         self.job=None
+        self.browser=driver.Browser()
 
     def launch(self,action,name=None):
         if self.job and not self.job.done(): raise ValueError('錄製要求處理中；請查看 data。')
         self.job=self.pool.submit(lambda: report(call(action,name=name)))
+
+    def driver(self,ip,choice,folder):
+        if self.job and not self.job.done(): raise ValueError('錄製要求處理中')
+        self.job=self.pool.submit(self.browser.run,ip,choice,folder)
 
     def message(self):
         if not self.job: return ''

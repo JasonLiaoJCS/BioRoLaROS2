@@ -14,7 +14,7 @@ fi
 offline=false
 for arg in "$@"; do
   case "$arg" in
-    -h|--help|--demo|recent) offline=true; break ;;
+    -h|--help|--demo|recent|sd) offline=true; break ;;
   esac
 done
 

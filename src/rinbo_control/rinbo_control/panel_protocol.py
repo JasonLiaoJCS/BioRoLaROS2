@@ -21,7 +21,7 @@ MAX_REQUEST = 8192
 def validate(request):
     if not isinstance(request, dict):
         raise ValueError('request must be an object')
-    allowed = {'protocol', 'request_id', 'action', 'sbrio_ip', 'orin_ip', 'ros_domain_id', 'stream', 'sbrio_port', 'data','record'}
+    allowed = {'protocol', 'request_id', 'action', 'sbrio_ip', 'orin_ip', 'ros_domain_id', 'stream', 'sbrio_port', 'data','record','dual'}
     if set(request)-allowed:
         raise ValueError('unknown fields; credentials and commands are not accepted')
     if type(request.get('protocol')) is not int or request['protocol'] != 1:
@@ -42,6 +42,8 @@ def validate(request):
     if type(port) is not int or not 1 <= port <= 65535:
         raise ValueError('sbrio_port must be integer 1..65535')
     action, data = request['action'], request.get('data')
+    if 'dual' in request and (request['dual'] is not True or request.get('record') is not True):
+        raise ValueError('dual requires recording')
     if 'record' in request:
         from .experiment import MOTIONS
         if type(request['record']) is not bool or action not in MOTIONS: raise ValueError('invalid record option')

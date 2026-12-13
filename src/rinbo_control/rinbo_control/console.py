@@ -5,6 +5,7 @@ import fcntl
 import os
 from pathlib import Path
 import select
+import re
 import signal
 import sys
 import tempfile
@@ -543,7 +544,8 @@ def _menu(runtime, settings, settings_path, demo, job):
             termios.tcsetattr(fd,termios.TCSANOW,stop_keys.saved)
         try:
             while True:
-                answer=ask('這次'+LABELS.get(action,action)+'要收實驗資料嗎？ y 收／Enter 略過／q 取消').lower()
+                answer=ask('這次'+LABELS.get(action,action)+'錄資料？ y Orin／d Orin＋sbRIO／Enter 略過／q 取消').lower()
+                if answer=='d': return 'dual'
                 if answer in ('y','1','是','要'): return True
                 if answer in ('','n','0','否','不要'): return False
                 if answer in ('e','x','s'):
@@ -750,6 +752,12 @@ def _menu(runtime, settings, settings_path, demo, job):
                 if page == 'trajectory':
                     choice = {'v':'preview', 'run':'track'}.get(choice, choice)
                 if page == 'data':
+                    if re.fullmatch(r'sd(?:[+-]|t?[1-6])?',choice):
+                        if demo:
+                            last_result='【演練】不會連線或讀寫 SD 卡。'
+                        else:
+                            job.record.driver(ip,choice,job.fpga.folder)
+                        continue
                     choice = {'v':'fpga', 'l':'link', 'n':'rec-start', 'c':'rec-status',
                               't':'rec-stop', 'r':'recent'}.get(choice, choice)
                 if choice in ('recent', '最近錄製'):
@@ -1233,8 +1241,20 @@ def main(argv=None):
                                      epilog='./robot.sh tools 可單獨使用錄製、監看、感測器、參數與模型工具。')
     parser.add_argument('--demo', action='store_true', help='純介面演練，不連線硬體，不產生校正紀錄')
     parser.add_argument('--check', action='store_true', help='只檢查安裝與現場設定，不初始化 ROS、不連線硬體')
-    parser.add_argument('view', nargs='?', choices=['recent'], help='recent 直接查本機錄製與下載指令')
+    parser.add_argument('view', nargs='?', choices=['recent','sd'], help='recent 查本機錄製，sd 查 sbRIO SD 卡，均不啟動控制服務')
     args = parser.parse_args(argv)
+    if args.view == 'sd':
+        if args.demo or args.check:
+            parser.error('sd 請單獨使用')
+        from .driver_recording import standalone
+        try:
+            standalone()
+        except (EOFError,KeyboardInterrupt):
+            say('')
+        except Exception as exc:
+            say('無法取回 SD 資料。'+str(exc))
+            return 1
+        return 0
     if args.view == 'recent':
         if args.demo or args.check:
             parser.error('recent 請單獨使用')

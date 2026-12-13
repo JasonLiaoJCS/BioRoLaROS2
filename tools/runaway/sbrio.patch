@@ -326,9 +326,10 @@
      }
 --- /dev/null
 +++ b/rinbo_fpga_driver/src/capture.hpp
-@@ -0,0 +1,87 @@
+@@ -0,0 +1,95 @@
 +#pragma once
 +#include <atomic>
++#include <cerrno>
 +#include <cstdint>
 +#include <cstdio>
 +#include <thread>
@@ -391,9 +392,16 @@
 +            if (t==head.load()) { usleep(2000); continue; }
 +            Frame& f=slots[t];
 +            f.send_failures=failed;
-+            if (sendto(fd,&f,sizeof(f),MSG_DONTWAIT|MSG_NOSIGNAL,
-+                reinterpret_cast<sockaddr*>(&addr),offsetof(sockaddr_un,sun_path)+sizeof(name))<0)
-+                ++failed;
++            // SD fsync can fill the kernel datagram queue. Only this consumer
++            // waits. The acquisition thread always uses the bounded ring.
++            for (unsigned attempt=0;;++attempt) {
++                if (sendto(fd,&f,sizeof(f),MSG_DONTWAIT|MSG_NOSIGNAL,
++                    reinterpret_cast<sockaddr*>(&addr),offsetof(sockaddr_un,sun_path)+sizeof(name))>=0)
++                    break;
++                if ((errno!=EAGAIN && errno!=EINTR && errno!=ENOBUFS) ||
++                    done.load() || attempt>=500) { ++failed; break; }
++                usleep(500);
++            }
 +            tail.store((t+1)%size);
 +        }
 +        close(fd);

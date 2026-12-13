@@ -486,7 +486,9 @@ def native_dashboard(site, snapshot, last_result, *, demo=False, plan=None, work
                       '', '收一場實驗的資料',
                       columns('[n] 開始錄製','[c] 查看錄製進度'),
                       columns('[t] 結束錄製','[z] 匯出給筆電'),
-                      '  單次測試也可在動作開始前選 y，結束自動關檔。',
+                      '  測試前選 y 錄 Orin，選 d 兩端都錄，結束自動關檔。',
+                      '', '[sd] 查 sbRIO 的 SD 卡　斷線後取回底層資料',
+                      '  [r] 選場次後複製 scp，可下載已取回的雙端資料。',
                       '[g] 回整機操作'])
     elif page == 'more':
         lines.extend([columns('[a] 設定', '[logs] 操作紀錄'),

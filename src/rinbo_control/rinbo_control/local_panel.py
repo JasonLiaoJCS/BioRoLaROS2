@@ -199,10 +199,12 @@ class PanelRuntime(Runtime):
                 return reply
         req = self.request(action, data)
         from .experiment import MOTIONS
-        if self.choose_recording and action in MOTIONS and self.choose_recording(action):
+        record = self.choose_recording(action) if self.choose_recording and action in MOTIONS else False
+        if record:
             if 'DiagnosticStatus' not in self.panel_capabilities:
                 raise RuntimeError('常駐服務尚未載入實驗錄製版。可先從 data 手動錄製，或停妥後載入新版服務。')
             req['record'] = True
+            if record=='dual': req['dual']=True
         self.operation_events = []
         self.calibration_progress = CalibrationProgress()
         self.last_progress_line = None

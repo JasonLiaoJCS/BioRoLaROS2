@@ -138,6 +138,21 @@ def browse(root, state, ask, draw, *, standalone=False):
             if not selected.folder.is_dir() or selected.folder.is_symlink():
                 lines.append('找不到這場錄製，請按 r 更新。')
             else:
+                checkpoint=selected.folder/'checkpoint'
+                if checkpoint.is_file():
+                    try:
+                        info=checkpoint.read_text().splitlines()
+                        complete=len(info)==8 and info[0]=='closed' and all(
+                            Path(name).name==name and (selected.folder/name).stat().st_size==int(size)
+                            for name,size in (row.split() for row in info[1:]))
+                    except (ValueError,OSError):
+                        complete=False
+                    lines.append('Orin 已關檔，大小吻合。' if complete else 'Orin 未確認完整關檔，請保留原檔。')
+                if (selected.folder/'sbrio'/'report.txt').is_file():
+                    lines.append('含 sbRIO 底層資料，完整性見 sbrio/report.txt。')
+                elif (selected.folder/'driver-run.json').is_file():
+                    lines.append('sbRIO 資料尚未取回，稍後重查或回資料頁輸入 sd。')
+                    lines.append('配對資料夾　'+selected.folder.name)
                 if partial:
                     lines.append('有檔案尾列未寫完，下載會保留原檔。')
                 lines.extend([transfer(selected.folder, directory=True), ''])
