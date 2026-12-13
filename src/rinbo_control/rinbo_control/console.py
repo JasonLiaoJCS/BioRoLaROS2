@@ -1309,6 +1309,8 @@ def main(argv=None):
             previous[sig] = signal.signal(sig, terminate)
         if args.check:
             site = runtime.check()
+            from .main_encoder import COUNTS_PER_TURN
+            say(f'主腳 Hall 基準　360° = {COUNTS_PER_TURN:,.2f} 格')
             say('安裝檢查通過；沒有初始化 ROS 或連線設備。')
             say('目前禁用腳：'+(' '.join(site['disabled_legs']) or '無'))
             say(f"目前可用腳（{len(site['enabled_legs'])}/6）："+(' '.join(site['enabled_legs']) or '無'))

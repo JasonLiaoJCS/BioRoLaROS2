@@ -1,3 +1,4 @@
+#include "main_encoder.hpp"
 #include "motion_effort.hpp"
 #include "control_velocity.hpp"
 #include "rclcpp/rclcpp.hpp"
@@ -65,7 +66,7 @@ public:
         
         RCLCPP_INFO(get_logger(), "Motion effort: kp=%.4f kd=%.4f k_ff=%.4f friction_pwm=%.1f fade_counts_s=%.1f",
                     effort_.kp, effort_.kd, effort_.k_ff, effort_.friction_pwm, effort_.friction_velocity_counts_s);
-        rad_to_counts_ = 55296.0 / (2.0 * M_PI);
+        rad_to_counts_ = rinbo_fsm::kMainCountsPerTurn / (2.0 * M_PI);
         
         target_vel_rad_ = 0.2 * M_PI;
         target_vel_counts_ = target_vel_rad_ * rad_to_counts_;
@@ -117,8 +118,8 @@ public:
             hall_search_timeout_s_, 600.0, "safety.hall_search_timeout_s");
         rinbo_fsm::validate_bounded_timeout(
             rotate_timeout_s_, 600.0, "safety.rotate_timeout_s");
-        RCLCPP_INFO(get_logger(), "STANDING_LIMITS arrival=%.1f counts (%.3f deg using 55296 counts/rev), velocity=%.1f counts/s, stable=%.3fs, wait=%.1fs, hold=%.1f counts",
-            position_tolerance_, position_tolerance_ * 360.0 / 55296.0, settle_velocity_, settle_time_s_, rotate_timeout_s_, hold_error_counts_);
+        RCLCPP_INFO(get_logger(), "STANDING_LIMITS arrival=%.1f counts (%.3f deg using %.2f counts/rev), velocity=%.1f counts/s, stable=%.3fs, wait=%.1fs, hold=%.1f counts",
+            position_tolerance_, position_tolerance_ * 360.0 / rinbo_fsm::kMainCountsPerTurn, rinbo_fsm::kMainCountsPerTurn, settle_velocity_, settle_time_s_, rotate_timeout_s_, hold_error_counts_);
         rinbo_fsm::validate_motor_state_watchdog(
             motor_state_timeout_s_, motor_state_required_after_s_, "Standing");
         power_guard_ = std::make_unique<rinbo_fsm::RinboPowerGuard>(

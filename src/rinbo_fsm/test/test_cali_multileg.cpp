@@ -210,7 +210,7 @@ TEST_F(CaliMultiLegTest, ManualPlanValuesOnlySelectLegsAndDoNotOverrideCalibrati
             rinbo_manual::selected_legs(plan));
         CalibrationFSM f(session);
         EXPECT_DOUBLE_EQ(f.get_parameter("max_pwm").as_double(),80.0);
-        EXPECT_NEAR(Access::search_speed(f),55296.0/10.0,0.01);
+        EXPECT_NEAR(Access::search_speed(f),rinbo_fsm::kMainCountsPerTurn/10.0,0.01);
         EXPECT_EQ(session.active_legs(),std::vector<std::string>{"L2"});
         EXPECT_EQ(rinbo_config::RobotConfig::load(path).hash(),before);
     }

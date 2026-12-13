@@ -9,6 +9,7 @@ def test_feedback_and_humble_parameter_service():
     if os.environ.get('ROS_DOMAIN_ID') != '232' or os.environ.get('ROS_LOCALHOST_ONLY') != '1':
         pytest.skip('Requires ROS_DOMAIN_ID=232 ROS_LOCALHOST_ONLY=1')
     from rinbo_control.feedback import Feedback
+    from rinbo_control.main_encoder import COUNTS_PER_TURN
     from rinbo_msgs.msg import MotorStateStamped, PowerStateStamped
     from std_msgs.msg import Bool
     from rclpy.parameter import Parameter
@@ -27,8 +28,8 @@ def test_feedback_and_humble_parameter_service():
         nonlocal sequence
         sequence+=1
         m=MotorStateStamped(); m.header.seq=sequence; m.header.stamp=bridge.get_clock().now().to_msg()
-        m.l2.position = -27648.0
-        m.r2.position = 13824.0
+        m.l2.position = -COUNTS_PER_TURN / 2
+        m.r2.position = COUNTS_PER_TURN / 4
         m.l2.hall_effect = True
         p=PowerStateStamped(); p.header.seq=sequence; p.header.stamp=bridge.get_clock().now().to_msg()
         p.digital=p.signal=True; p.v_7=values['voltage']; p.power=values['relay']
@@ -47,8 +48,8 @@ def test_feedback_and_humble_parameter_service():
         assert snapshot['bridge_count']==1
         assert snapshot['motor_fresh'] and snapshot['power_fresh']
         assert snapshot['sensors_on'] and snapshot['relay_on'] is False
-        assert snapshot['legs']['L2'] == dict(angle_deg=180.0, hall=True)
-        assert snapshot['legs']['R2'] == dict(angle_deg=90.0, hall=False)
+        assert snapshot['legs']['L2'] == dict(angle_deg=pytest.approx(180.0), hall=True)
+        assert snapshot['legs']['R2'] == dict(angle_deg=pytest.approx(90.0), hall=False)
         assert feedback.bridge_ip()=='192.168.30.254'
         assert not bridge.get_subscriptions_info_by_topic('/motor/command')
         feedback.wait_motor_disabled()

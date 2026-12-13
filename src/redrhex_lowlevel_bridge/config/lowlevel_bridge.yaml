@@ -66,10 +66,8 @@ redrhex_lowlevel_bridge:
       # RL-controller conflicts.
       block_if_duplicate_command_publishers: true
       state_timeout_s: 0.25
-      # BioRoLaROS2/rinbo_tripod uses about 54984.83 encoder counts per main-drive rev.
-      # BioRoLaROS2 rinbo_cali/rinbo_standing use 55296.0 in their local PID code.
-      # Calibrate again on the real robot before closing the loop with RL.
-      main_position_counts_per_rev: 54984.83
+      # Six-leg Hall entry mean, 2026-12-13. Does not validate the rest of the RL profile.
+      main_position_counts_per_rev: 54984.33
       # Conservative velocity-command to PWM conversion. This is NOT a physics
       # constant; tune it with the robot lifted and motor power limited.
       main_pwm_per_rad_s: 40.0

@@ -24,7 +24,7 @@ def sample(**over):
 
 def test_render_shows_all_twelve_channels_and_marks_moved_ones():
     start = sample()['raw']
-    text = encoder_live.render(dict(sample(l1=1000 + 55296 / 36, sr3=1010), relay_on=True), start, color=False)
+    text = encoder_live.render(dict(sample(l1=1000 + encoder_live.COUNTS_PER_TURN / 36, sr3=1010), relay_on=True), start, color=False)
     for leg in ('L1', 'L2', 'L3', 'R1', 'R2', 'R3'):
         assert leg in text
     assert '*' + f'{-10:+8.2f}°' in text          # L1 reversed sign, 10° moved

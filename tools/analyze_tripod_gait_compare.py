@@ -5,6 +5,9 @@ Never initializes ROS, connects to hardware, or runs a motion executable.
 Compile only the extracted, arithmetic-only trajectory functions.
 """
 from pathlib import Path
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src/rinbo_control"))
+from rinbo_control.main_encoder import COUNTS_PER_TURN
 import csv
 import difflib
 import hashlib
@@ -98,7 +101,7 @@ int main() {
     center = running[-1]['tau']-running[-1]['phase_A']
     period = .175887413151118+.227629442432964
     blend = period/4
-    counts = 54984.83/(2*math.pi)
+    counts = COUNTS_PER_TURN/(2*math.pi)
     grid = [(ratio, center+blend+period*i/10000)
             for ratio in (8, 6, 5.9, 5, 4) for i in range(50001)]
     trace_queries = [(r['ratio'], r['tau']-(period/2 if leg['group']=='B' else 0))

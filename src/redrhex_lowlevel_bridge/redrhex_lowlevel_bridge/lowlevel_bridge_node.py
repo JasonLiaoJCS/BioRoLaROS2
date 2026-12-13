@@ -424,7 +424,7 @@ class LowLevelBridgeNode(Node):
         self.declare_parameter("rinbo.require_state", True)
         self.declare_parameter("rinbo.block_if_duplicate_command_publishers", True)
         self.declare_parameter("rinbo.state_timeout_s", 0.25)
-        self.declare_parameter("rinbo.main_position_counts_per_rev", 54984.83)
+        self.declare_parameter("rinbo.main_position_counts_per_rev", 54984.33)
         self.declare_parameter("rinbo.main_pwm_per_rad_s", 40.0)
         self.declare_parameter("rinbo.main_max_pwm", 80.0)
         self.declare_parameter("rinbo.main_pwm_slew_rate_per_s", 250.0)

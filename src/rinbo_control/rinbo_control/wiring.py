@@ -7,6 +7,7 @@ import tempfile
 import time
 
 from .encoder_calibration import FIELDS
+from .main_encoder import COUNTS_PER_TURN
 from .plans import LEGS, numbered_legs
 
 COMMANDS = {'wire', '接線', '試', 'jog', 'abad', '方向', 'direction', 'encoder', '讀線',
@@ -59,7 +60,7 @@ def changes(before, after):
 
 def significant(field, count):
     # Same unrelated-channel tolerance as the native trial, in native units.
-    return abs(count) > (2 if field.startswith('s') else 2 * 55296 / 360)
+    return abs(count) > (2 if field.startswith('s') else 2 * COUNTS_PER_TURN / 360)
 
 
 POSITIONS = dict(zip(LEGS, ('左前', '左中', '左後', '右前', '右中', '右後')))

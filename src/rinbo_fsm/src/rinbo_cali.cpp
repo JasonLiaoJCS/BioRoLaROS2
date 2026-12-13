@@ -1,3 +1,4 @@
+#include "main_encoder.hpp"
 #include "motion_effort.hpp"
 #include "control_velocity.hpp"
 #include "rclcpp/rclcpp.hpp"
@@ -82,7 +83,7 @@ public:
         
         RCLCPP_INFO(get_logger(), "Motion effort: kp=%.4f kd=%.4f k_ff=%.4f friction_pwm=%.1f fade_counts_s=%.1f",
                     effort_.kp, effort_.kd, effort_.k_ff, effort_.friction_pwm, effort_.friction_velocity_counts_s);
-        rad_to_counts_ = 55296.0 / (2.0 * M_PI);
+        rad_to_counts_ = rinbo_fsm::kMainCountsPerTurn / (2.0 * M_PI);
         
         target_vel_rad_ = 0.2 * M_PI;
         target_vel_counts_ = target_vel_rad_ * rad_to_counts_;

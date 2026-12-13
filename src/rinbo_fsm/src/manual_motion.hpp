@@ -2,6 +2,7 @@
 
 // Hardware-independent reference generator. All public angles are degrees;
 // normalized positive rotation follows rinbo_cali (left encoder sign reversed).
+#include "main_encoder.hpp"
 #include <yaml-cpp/yaml.h>
 #include <algorithm>
 #include <array>
@@ -14,7 +15,7 @@
 
 namespace rinbo_manual {
 inline constexpr std::array<const char*, 6> names{"L1", "L2", "L3", "R1", "R2", "R3"};
-inline constexpr double counts_per_degree = 55296.0 / 360.0;
+inline constexpr double counts_per_degree = rinbo_fsm::kMainCountsPerTurn / 360.0;
 enum class Mode { Off, Position, Velocity, Cycle, Relative };
 struct Leg {
     Mode mode = Mode::Off;

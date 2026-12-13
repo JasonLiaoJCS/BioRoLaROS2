@@ -2,6 +2,7 @@
 from datetime import datetime
 import math
 
+from .main_encoder import COUNTS_PER_TURN
 from .plans import LEGS, describe, motion_pwm_cap
 
 POSITIONS = ('左前', '左中', '左後', '右前', '右中', '右後')
@@ -43,7 +44,7 @@ def effort_note(plan, site):
     if not isinstance(ff, (int, float)) or not math.isfinite(ff) or ff < 0:
         return ''
     speed = max((abs(s.get('speed_deg_s', 0)) for s in plan['legs'].values()), default=0)
-    demand = ff * speed * (55296 / 360)
+    demand = ff * speed * (COUNTS_PER_TURN / 360)
     cap = min(plan['max_pwm'], motion_pwm_cap(site))
     if demand > cap:
         return (f'出力提示：目前旋轉速度的前饋項約需 {demand:.0f} PWM，已高於有效上限 {cap:g}。'

@@ -1,6 +1,9 @@
 """Read only complete rows. Compare the tripod_safety recording with its own sample clock."""
 import io
 from pathlib import Path
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src/rinbo_control"))
+from rinbo_control.main_encoder import COUNTS_PER_TURN
 import numpy as np
 import pandas as pd
 
@@ -39,7 +42,7 @@ def replay(folder):
         if 0<dt<=.25:
             vf[i]=vf[i-1]+dt/(dt+.005)*(v[i]-vf[i-1])
     active=c.ctrl_state.eq('RUNNING').values
-    print('RUN revolutions',np.round(np.ptp(x[active],axis=0)/54984.83,3),'T end',c.ctrl_ratio[active].iloc[-1])
+    print('RUN revolutions',np.round(np.ptp(x[active],axis=0)/COUNTS_PER_TURN,3),'T end',c.ctrl_ratio[active].iloc[-1])
     print('RUN abs peak e,pwm,delta pwm,raw v,filtered v,velocity err (estimated)')
     for z in (e,u,np.diff(y,axis=0,prepend=y[:1]),v,vf,vg-vf):
         print(np.round(np.abs(z[active]).max(axis=0),1))

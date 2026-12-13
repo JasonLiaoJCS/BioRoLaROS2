@@ -1,3 +1,4 @@
+#include "main_encoder.hpp"
 #include "motion_effort.hpp"
 #include "control_velocity.hpp"
 #include <gtest/gtest.h>
@@ -7,7 +8,7 @@
 
 namespace {
 const rinbo_fsm::MotionEffort suspended{0.08, 0.006, 0.005, 40.0, 153.6};
-constexpr double counts_per_degree = 153.6;
+constexpr double counts_per_degree = rinbo_fsm::kMainCountsPerTurn/360;
 
 struct Result { double ripple; double mean_speed; double stopped_fraction; double max_error; };
 // An illustrative delayed plant with static/kinetic friction, NOT a hardware

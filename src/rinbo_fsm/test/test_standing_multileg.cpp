@@ -258,13 +258,13 @@ TEST_F(StandingMultiLegTest, PassingTargetAtSpeedCannotCompleteAndHoldDivergence
         rinbo_config::MotionSession session(rinbo_config::Stage::Standing, path);
         StandingController f(session); Access::initialize(f);
         Access::sample(f, 10.0, 0);
-        Access::sample(f, 15.1, -27648);
+        Access::sample(f, 15.1, -rinbo_fsm::kMainCountsPerTurn/2);
         EXPECT_EQ(Access::leg(f, 0), LegState::ROTATE_180);
-        Access::sample(f, 15.2, -27648);
+        Access::sample(f, 15.2, -rinbo_fsm::kMainCountsPerTurn/2);
         EXPECT_FALSE(Access::complete(f));
-        Access::sample(f, 15.6, -27648);
+        Access::sample(f, 15.6, -rinbo_fsm::kMainCountsPerTurn/2);
         EXPECT_FALSE(Access::complete(f));
-        Access::sample(f, 16.0, -27648);
+        Access::sample(f, 16.0, -rinbo_fsm::kMainCountsPerTurn/2);
         EXPECT_TRUE(Access::complete(f));
         Access::sample(f, 16.4, -42000);
         EXPECT_TRUE(Access::stopped(f));
@@ -289,8 +289,8 @@ TEST_F(StandingMultiLegTest, CommandDirectionsMatchCalibrationConventionForBothS
 }
 
 TEST(StandingReference, SmoothStartAndStopNeverAskForReverseOrExceedCruiseSpeed) {
-    const double speed = 55296.0/10.0;
-    const double distance = 27648;
+    const double speed = rinbo_fsm::kMainCountsPerTurn/10.0;
+    const double distance = rinbo_fsm::kMainCountsPerTurn/2;
     const double end = rinbo_fsm::standing_duration(distance,speed);
     EXPECT_NEAR(end,5.5,1e-9);
     double previous = 0;
@@ -319,16 +319,16 @@ TEST_F(StandingMultiLegTest, ReportedR2Error218FailsOldToleranceAndPassesConfigu
         rinbo_config::MotionSession session(rinbo_config::Stage::Standing,path);
         StandingController f(session);Access::initialize(f);
         Access::sample_r2(f,10,0);
-        Access::sample_r2(f,15.6,27866);
+        Access::sample_r2(f,15.6,rinbo_fsm::kMainCountsPerTurn/2+218);
         EXPECT_FALSE(Access::complete(f)); // still moving on first arrival sample
-        Access::sample_r2(f,16,27866);
+        Access::sample_r2(f,16,rinbo_fsm::kMainCountsPerTurn/2+218);
         EXPECT_FALSE(Access::complete(f)); // has not maintained low speed yet
-        Access::sample_r2(f,16.4,27866);
+        Access::sample_r2(f,16.4,rinbo_fsm::kMainCountsPerTurn/2+218);
         if (tolerance == 1000) {
             EXPECT_TRUE(Access::complete(f)); EXPECT_FALSE(Access::stopped(f));
         } else {
             EXPECT_FALSE(Access::complete(f));
-            Access::sample_r2(f,30.001,27866);
+            Access::sample_r2(f,30.001,rinbo_fsm::kMainCountsPerTurn/2+218);
             EXPECT_TRUE(Access::stopped(f));
             const auto first=Access::reason(f);
             EXPECT_NE(first.find("standing position timeout: R2"),std::string::npos);
@@ -347,11 +347,11 @@ TEST_F(StandingMultiLegTest, WiderArrivalToleranceStillRejectsPersistentErrorOut
     rinbo_config::MotionSession session(rinbo_config::Stage::Standing,path);
     StandingController f(session);Access::initialize(f);
     Access::sample_r2(f,10,0);
-    Access::sample_r2(f,16,28649);
-    Access::sample_r2(f,17,28649);
-    Access::sample_r2(f,31,28649);
+    Access::sample_r2(f,16,rinbo_fsm::kMainCountsPerTurn/2+1001);
+    Access::sample_r2(f,17,rinbo_fsm::kMainCountsPerTurn/2+1001);
+    Access::sample_r2(f,31,rinbo_fsm::kMainCountsPerTurn/2+1001);
     EXPECT_FALSE(Access::stopped(f)); EXPECT_FALSE(Access::complete(f));
-    Access::sample_r2(f,70.001,28649);
+    Access::sample_r2(f,70.001,rinbo_fsm::kMainCountsPerTurn/2+1001);
     EXPECT_TRUE(Access::stopped(f)); EXPECT_FALSE(Access::complete(f));
 }
 
@@ -366,9 +366,9 @@ TEST_F(StandingMultiLegTest, PositionOnlyChoiceCompletesOnFirstArrivalButKeepsHo
     rinbo_config::MotionSession session(rinbo_config::Stage::Standing,path);
     StandingController f(session);Access::initialize(f);
     Access::sample_r2(f,10,0);
-    Access::sample_r2(f,15.4,27866); // before reference ends
+    Access::sample_r2(f,15.4,rinbo_fsm::kMainCountsPerTurn/2+218); // before reference ends
     EXPECT_FALSE(Access::complete(f));
-    Access::sample_r2(f,15.6,27648); // speed exceeds old settling limit; position-only may complete
+    Access::sample_r2(f,15.6,rinbo_fsm::kMainCountsPerTurn/2); // speed exceeds old settling limit; position-only may complete
     EXPECT_TRUE(Access::complete(f));EXPECT_FALSE(Access::stopped(f));
     Access::sample_r2(f,16,42000);
     EXPECT_TRUE(Access::stopped(f));

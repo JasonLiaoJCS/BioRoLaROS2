@@ -2,6 +2,7 @@
 from pathlib import Path
 import json
 import time
+from .main_encoder import COUNTS_PER_TURN
 from .plans import LEGS, atomic_json, updated_mask, validate_plan
 from .runtime import Cancelled
 
@@ -242,7 +243,7 @@ class DemoPanelRuntime(DemoRuntime):
         from .encoder_calibration import FIELDS
         if not self.connected or self.relay:
             raise RuntimeError('演練：先保持通訊且關閉動力。')
-        raw = {f: (2000 if f.startswith('s') else self.wire_counts.get(f, 0) * 55296 / 360 *
+        raw = {f: (2000 if f.startswith('s') else self.wire_counts.get(f, 0) * COUNTS_PER_TURN / 360 *
                    (-1 if f.startswith('l') else 1)) for f in FIELDS}
         return dict(raw=raw, source_ns=time.time_ns(),
                     source_frame='demo', source_gid='demo', sequence=time.monotonic_ns() // 1000000 % 2**32, motor_authority=False,

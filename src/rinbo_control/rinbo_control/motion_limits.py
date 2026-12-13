@@ -1,5 +1,6 @@
 """Operator edits to arrival/tracking limits. No power or motion commands."""
 from dataclasses import dataclass
+from .main_encoder import COUNTS_PER_TURN
 
 
 @dataclass(frozen=True)
@@ -20,7 +21,7 @@ FIELDS = {
         'stop_timeout_s': Field('停穩／確認歸零最多等待', '秒', 15, .1, 600, '每階段各自計時，仍需實際停穩與歸零。'),
     },
     'standing': {
-        'position_tolerance_counts': Field('到位容許誤差', 'counts', 1000, 1, 12000, '越大越容易判定到位；1000 counts 約 6.51°（採 55296 counts/rev）。'),
+        'position_tolerance_counts': Field('到位容許誤差', 'counts', 1000, 1, 12000, f'越大越容易判定到位。1000 格約 {360000 / COUNTS_PER_TURN:.2f}°。'),
         'rotate_timeout_s': Field('轉到站姿最多等待', '秒', 60, .1, 600, '只限制這次到位等待，並非持續站立的總時間。'),
         'hall_search_timeout_s': Field('尋找零點最多等待', '秒', 60, .1, 600, '沒找到零點仍會停止，避免把未知位置當完成。'),
         'settle_velocity_counts_s': Field('判定停穩的速度上限', 'counts/s', 500, 1, 5000, '只有停穩維持時間大於 0 才要求此速度；500 counts/s 約 3.26°/s。'),
@@ -29,7 +30,7 @@ FIELDS = {
     },
     'tripod': {
         'stop_on_position_error': Field('位置誤差處理', '0=只警告；1=停止', 0, 0, 1, '0：有限位置誤差只警告。1：恢復軟門檻與 18000 counts 硬停止。無效回饋兩者都停止。'),
-        'max_position_error_counts': Field('追蹤誤差警告／軟門檻', 'counts', 9000, 1, 12000, '只警告模式下不會因此停機；採 54984.83 counts/rev 換算，硬體比例尚待確認。'),
+        'max_position_error_counts': Field('追蹤誤差警告／軟門檻', 'counts', 9000, 1, 12000, f'只警告模式下不會因此停機。主腳每圈 {COUNTS_PER_TURN:,.2f} 格。'),
         'position_error_trip_seconds': Field('持續超過軟門檻的時間', '秒', .5, .01, 2, '停止模式必須同時滿足持續時間與次數；硬上限不等待。'),
         'position_error_trip_samples': Field('連續超過軟門檻的次數', '次', 10, 1, 10, '整數。只警告模式仍記錄計數，持續執行。'),
         'max_pwm': Field('Tripod 出力上限 Max PWM', '原始命令值', 3300, 1, 3300, '最大允許出力；不是固定輸出或百分比。Bridge 需使用本次支援 3300 的版本。'),
@@ -76,7 +77,7 @@ def edit_motion_limits(runtime, ask, say, numeric):
             for index, key in enumerate(keys, 1):
                 f = FIELDS[stage][key]
                 value = float(values[key])
-                angle = f' ≈ {value * 360 / (54984.83 if stage == "tripod" else 55296):.2f}°' if f.unit == 'counts' else ''
+                angle = f' ≈ {value * 360 / COUNTS_PER_TURN:.2f}°' if f.unit == 'counts' else ''
                 say(f'{index} {f.label}：{value:g} {f.unit}{angle}')
             say('p 套用調機預設　r 恢復本頁標準值（20260909 r15）　0 返回；或選一項自行填值')
             selected = ask('選項').lower()

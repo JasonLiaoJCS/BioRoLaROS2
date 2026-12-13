@@ -8,6 +8,7 @@ from pathlib import Path
 
 from .operator_tools import workspace
 from .plans import atomic_json
+from .main_encoder import COUNTS_PER_RAD
 
 PERIOD=0.473295198575171
 DIGEST='fb7e8f42b6731d9b2138135289250533525f31c529bfc14512d8319a73a5bdad'
@@ -47,7 +48,7 @@ def alignment(root,site):
         if not all(type(v) in (int,float) and math.isfinite(v) for v in (angle,slope)) or slope==0:
             raise ValueError('實測對照無效：'+n)
         angles.append(angle)
-        scales.append((1 if i<3 else -1)/slope)
+        scales.append((1 if i<3 else -1)*math.copysign(COUNTS_PER_RAD, slope))
     return angles, scales
 
 

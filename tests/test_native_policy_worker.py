@@ -71,7 +71,7 @@ def native_tripod_forward(tmp_path_factory):
     source.write_text('''#include "tripod_reference.hpp"
 #include <iostream>
 int main() {
-    auto ref=rinbo_fsm::tripod::startup(4,8,0,54984.83);
+    auto ref=rinbo_fsm::tripod::startup(4,8,0,rinbo_fsm::kMainCountsPerTurn);
     for(unsigned i=0;i<6;++i)
         std::cout << rinbo_fsm::tripod::position(i,ref.velocity) << " "
                   << rinbo_fsm::tripod::direction(i,1) << "\\n";

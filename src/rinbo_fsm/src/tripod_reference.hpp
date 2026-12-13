@@ -1,14 +1,15 @@
 #pragma once
 
+#include "main_encoder.hpp"
 #include <algorithm>
 #include <cmath>
 
 namespace rinbo_fsm::tripod {
 // Historical Tripod coordinates, deliberately NOT shared with Standing.
-// Physical direction and counts/revolution still require site verification.
+// Main encoder magnitude is shared. Tripod axis signs remain unchanged.
 inline double position(unsigned leg, double raw) { return leg < 3 ? raw : -raw; }
 inline bool direction(unsigned leg, double pwm) { return leg < 3 ? pwm >= 0 : pwm < 0; }
-constexpr double kCountsPerRevolution = 54984.83;
+inline constexpr double kCountsPerRevolution = kMainCountsPerTurn;
 constexpr float kHardPositionError = 18000.0f;
 
 struct Reference { double position; double velocity; };

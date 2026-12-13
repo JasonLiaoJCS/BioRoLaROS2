@@ -1,3 +1,4 @@
+#include "main_encoder.hpp"
 #include "motion_effort.hpp"
 #include "control_velocity.hpp"
 #include "policy_target.hpp"
@@ -307,7 +308,7 @@ private:
             for(const auto& p:params) if(p.get_name()=="safety.position_tolerance_counts") tolerance=p.as_double();
             for(int i=0;i<6;++i) if(!disabled_.contains(i)) {
                 const double standing_counts=(i<3?-1:1)*position_[i];
-                if(std::abs(standing_counts-55296.0/2)>tolerance) {
+                if(std::abs(standing_counts-rinbo_fsm::kMainCountsPerTurn/2)>tolerance) {
                     stop("Standing pose no longer matches fresh feedback",true);return;
                 }
             }

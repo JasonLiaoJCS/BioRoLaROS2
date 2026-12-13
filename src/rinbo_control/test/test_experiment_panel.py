@@ -96,7 +96,8 @@ def test_mixed606_native_standing_without_cad_measurements(tmp_path):
     assert json.loads(prepare(tmp_path,site,.1).read_text())==plan
     cad=json.loads(prepare(tmp_path,site,.1,measured=True).read_text())
     assert cad['reference']=='measured-cad' and cad['standing']==[.2]*6
-    assert cad['scales']==[1000]*3+[-1000]*3
+    from rinbo_control.main_encoder import COUNTS_PER_RAD
+    assert cad['scales']==[COUNTS_PER_RAD]*3+[-COUNTS_PER_RAD]*3
 
 
 def test_download_integrity(tmp_path):

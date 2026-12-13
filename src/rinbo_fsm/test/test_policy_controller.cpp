@@ -6,7 +6,7 @@
 struct PolicyOfflineTestAccess {
     static bool armed(const PolicyController& n){return n.announced_;}
     static std::array<double,6> feedback(const PolicyController& n) {
-        return n.servo_.initialized ? n.servo_.position : std::array<double,6>{-27648,-27648,-27648,27648,27648,27648};
+        return n.servo_.initialized ? n.servo_.position : std::array<double,6>{-rinbo_fsm::kMainCountsPerTurn/2,-rinbo_fsm::kMainCountsPerTurn/2,-rinbo_fsm::kMainCountsPerTurn/2,rinbo_fsm::kMainCountsPerTurn/2,rinbo_fsm::kMainCountsPerTurn/2,rinbo_fsm::kMainCountsPerTurn/2};
     }
     static std::string reason(const PolicyController& n){return n.reason_;}
 };

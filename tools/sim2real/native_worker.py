@@ -22,13 +22,13 @@ import onnxruntime as ort
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT/'src/redrhex_rl_controller'))
 sys.path.insert(0, str(ROOT/'src/rinbo_control'))
+from rinbo_control.main_encoder import COUNTS_PER_RAD
 from rinbo_control.policy_models import PolicyLibrary, checked_bytes, validate_record, atomic_json
 from redrhex_rl_controller.action_decoder import ActionDecoder
 from redrhex_rl_controller import redrhex_contract as C
 
 OBS = struct.Struct('=14d')
 TARGET = struct.Struct('=11d')
-COUNTS_PER_RAD = 54984.83/(2*math.pi)  # native Tripod; no site change
 POLICY_ORDER = [3, 4, 5, 0, 1, 2]
 
 

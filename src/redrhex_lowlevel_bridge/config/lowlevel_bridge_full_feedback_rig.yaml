@@ -28,7 +28,7 @@ redrhex_lowlevel_bridge:
       block_if_duplicate_command_publishers: true
       state_timeout_s: 0.25
 
-      main_position_counts_per_rev: 54984.83
+      main_position_counts_per_rev: 54984.33
       main_encoder_zero_counts_rinbo_order: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
       main_encoder_sign_rinbo_order: [-1.0, -1.0, -1.0, 1.0, 1.0, 1.0]
       main_velocity_sign_policy_order: [1.0, 1.0, 1.0, 1.0, 1.0, 1.0]

@@ -89,7 +89,7 @@ def test_feedforward_note_uses_independent_manual_profile_without_changing_plan(
     site = {'parameters': {'rinbo_manual': {'k_ff': .02, 'max_pwm': 500},
                            'rinbo_standing': {'k_ff': .005, 'max_pwm': 30}}}
     text = effort_note(plan, site)
-    assert '276 PWM' in text and '上限 80' in text
+    assert '275 PWM' in text and '上限 80' in text
     assert motion_pwm_cap(site) == 500
     assert plan['max_pwm'] == 80
     plan = quick_plan('pwm 500', plan)

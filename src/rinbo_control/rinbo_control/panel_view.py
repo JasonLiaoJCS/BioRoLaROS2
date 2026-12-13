@@ -482,6 +482,7 @@ def native_dashboard(site, snapshot, last_result, *, demo=False, plan=None, work
         lines.extend(['[r] 最近錄製　按時間選一場下載', '', '看機器人現在的狀態',
                       columns('[counts] 即時 12 路編碼器','[v] 六腳位置與八路電源'),
                       columns('[l] 通訊狀態'),
+                      '[hall-turn] 架空六腳量一圈（會轉動，需雙端錄製）',
                       '  進入讀值畫面按 r，可另存 FPGA 原始資料。',
                       '', '收一場實驗的資料',
                       columns('[n] 開始錄製','[c] 查看錄製進度'),

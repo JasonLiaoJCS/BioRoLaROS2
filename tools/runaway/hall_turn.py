@@ -117,10 +117,15 @@ def analyze(folder):
         try:
             require(not ep.any() and not hs.any(), "感測器讀取錯誤")
             turn = one_turn(p, h, r, -1 if i < 3 else 1)
+            missing = []
             for name in ("first_row", "second_row"):
                 turn[name] += window.start
                 k = turn[name]
-                require(k in matched and k-1 in matched, "Orin 缺少 Hall 切換時的編碼器資料")
+                if k not in matched or k-1 not in matched:
+                    missing.append(name)
+                    require(k-2 in matched and k+1 in matched, "Orin 無法核對 Hall 切換前後的編碼器讀值")
+            if missing:
+                turn["orin_bracket_only"] = missing
             results[leg] = dict(turn, matched_samples=len(matched))
         except ValueError as error:
             results[leg] = dict(error=str(error))

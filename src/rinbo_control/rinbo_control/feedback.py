@@ -3,6 +3,7 @@ import math
 import os
 import threading
 import time
+from .main_encoder import COUNTS_PER_TURN
 from .plans import LEGS
 
 
@@ -202,8 +203,8 @@ class Feedback:
             for name in LEGS:
                 leg = getattr(m, name.lower())
                 # Match rinbo_fsm/src/manual_motion.hpp::encoder_degrees:
-                # position is encoder counts, 55296 per turn; left is reversed.
-                angle = leg.position * (-1 if name.startswith('L') else 1) * 360.0 / 55296.0
+                # position is main encoder counts; left is reversed.
+                angle = leg.position * (-1 if name.startswith('L') else 1) * 360.0 / COUNTS_PER_TURN
                 legs[name] = dict(angle_deg=angle if math.isfinite(angle) else None,
                                   hall=bool(leg.hall_effect))
         return {'bridge_count': self.bridge_count(), 'writers': self.writers(),

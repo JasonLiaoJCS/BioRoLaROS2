@@ -28,6 +28,10 @@ struct FileCycle {
                 throw std::runtime_error("Unknown file cycle reference");
             c.standing=cfg["standing"].as<std::array<double,6>>();
             c.scales=cfg["scales"].as<std::array<double,6>>();
+            for (double& scale : c.scales) {
+                if (!std::isfinite(scale) || scale == 0) throw std::runtime_error("Invalid CAD direction");
+                scale = std::copysign(tripod::kCountsPerRevolution / (2*M_PI), scale);
+            }
         }
         c.rows=cfg["rows"].as<std::vector<Row>>();
         if(cfg["site_hash"].as<std::string>()!=hash || c.rows.size()!=473 ||

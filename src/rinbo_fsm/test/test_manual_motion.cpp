@@ -38,8 +38,8 @@ TEST(ManualTrajectory, AngleWrapAndEncoderSignMatchCalibration) {
     EXPECT_DOUBLE_EQ(nearest_angle(359, 1), 361);
     EXPECT_DOUBLE_EQ(nearest_angle(-359, -1), -361);
     EXPECT_DOUBLE_EQ(nearest_angle(0, -180), 180);
-    EXPECT_DOUBLE_EQ(encoder_degrees(0, -55296), 360);
-    EXPECT_DOUBLE_EQ(encoder_degrees(3, 55296), 360);
+    EXPECT_DOUBLE_EQ(encoder_degrees(0, -rinbo_fsm::kMainCountsPerTurn), 360);
+    EXPECT_DOUBLE_EQ(encoder_degrees(3, rinbo_fsm::kMainCountsPerTurn), 360);
 }
 TEST(ManualTrajectory, RelativeMoveIsSmallEvenFarFromTheCalibrationZero) {
     auto p = parse("duration_s: 3\nlegs: {L2: {mode: relative, move_deg: 5}}\n");

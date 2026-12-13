@@ -358,11 +358,11 @@ TEST_F(TripodMultiLegTest, Suggested20SecondRatio40ProfileFitsNominalBudget) {
 TEST_F(TripodMultiLegTest, RestToRestStartupIsMonotoneWithContinuousEndpoints) {
     double previous=0;
     for(int n=0;n<=1000;++n){
-        auto r=rinbo_fsm::tripod::startup(n*.03,30,0,54984.83);
+        auto r=rinbo_fsm::tripod::startup(n*.03,30,0,rinbo_fsm::kMainCountsPerTurn);
         EXPECT_GE(r.position+1e-7,previous);EXPECT_GE(r.velocity,0);previous=r.position;
         if(n==0||n==1000)EXPECT_NEAR(r.velocity,0,1e-8);
     }
-    EXPECT_NEAR(previous,54984.83,1e-7);
+    EXPECT_NEAR(previous,rinbo_fsm::kMainCountsPerTurn,1e-7);
 }
 TEST_F(TripodMultiLegTest, PhaseLaunchIsContinuousAndKeepsTheUnwrappedPhase) {
     const double h=.1,e=1e-8;

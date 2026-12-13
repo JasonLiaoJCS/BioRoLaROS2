@@ -11,10 +11,10 @@ import subprocess
 import sys
 import time
 
+from .main_encoder import COUNTS_PER_TURN
 from .encoder_calibration import FIELDS
 from .plans import LEGS
 
-COUNTS_PER_TURN = 55296
 POSITIONS = dict(zip(LEGS, ('左前', '左中', '左後', '右前', '右中', '右後')))
 STOPS = {'e': 'EmergencyStop', 'x': 'Stop', 's': 'StopMotion'}
 MAIN_MOVED_DEG = 0.5   # highlight threshold, display only
@@ -102,7 +102,7 @@ class SampleSource:
 def render(sample, start, note='', color=True):
     """Text table of all 12 channels; start holds the reference for Δ."""
     hi = (lambda s: f'\033[1;33m{s}\033[0m') if color else (lambda s: f'*{s}')
-    lines = ['即時編碼器　12 路（只讀，不會讓馬達動）']
+    lines = ['即時編碼器　12 路（只讀，不會讓馬達動）', f'主腳 360° = {COUNTS_PER_TURN:,.2f} 格　ABAD 顯示伺服刻度']
     if not sample:
         lines.append('等待回讀…（需要已建立通訊；若一直沒有數字，先按 b 返回，再按 1 建立通訊）')
     else:
