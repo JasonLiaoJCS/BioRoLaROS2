@@ -1,5 +1,6 @@
 #include <charconv>
 #include "checkpoint.hpp"
+#include "csv_writer.hpp"
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -75,7 +76,8 @@ public:
                     if (!recording_ || msg->data.size()>200000 ||
                         msg->data.find_first_not_of("0123456789,\n")!=std::string::npos) return;
                     std::istringstream lines(msg->data);
-                    std::string line;
+                    std::string line, batch;
+                    size_t rows=0;
                     while (std::getline(lines,line)) {
                         uint64_t fields[12]{};
                         const char* pos=line.data();
@@ -87,10 +89,13 @@ public:
                                 parsed.ptr==end || *parsed.ptr!=',')) { valid=false; break; }
                             pos=parsed.ptr+(i!=11);
                         }
-                        if(valid && fields[4]>=wire_start_ && fields[11]<=1)
-                            wire_file_<<line<<'\n';
+                        if(valid && fields[4]>=wire_start_ && fields[11]<=1) {
+                            batch+=line;
+                            batch+='\n';
+                            ++rows;
+                        }
                     }
-                    wire_file_.flush();
+                    if(rows) writer_.append(Csv::transport,std::move(batch),rows);
                     streams_ok();
                 });
             forwarded_sub_ = this->create_subscription<rinbo_msgs::msg::MotorCmdStamped>(
@@ -269,16 +274,14 @@ private:
         recording_=false;
         RCLCPP_ERROR(get_logger(), "RECORDER DISK ERROR: %s", disk_error_.c_str());
     }
+    using Csv = recorder::CsvWriter;
     bool streams_ok() {
-        if (!summary_file_ || !events_file_ || !commands_file_ || !power_file_ || !controller_file_ || !motor_file_ || !wire_file_ || checkpoint_.error()) {
-            io_failed("write_or_flush_failed: " + active_run_dir_.string()); return false;
+        const auto error=writer_.error();
+        if(error || checkpoint_.error()) {
+            io_failed(std::string(error?error:"checkpoint_sync_failed")+": "+active_run_dir_.string());
+            return false;
         }
         return true;
-    }
-    void flush_files() {
-        for(auto* f:{&summary_file_,&events_file_,&commands_file_,&power_file_,&controller_file_,&motor_file_,&wire_file_}) if(f->is_open()) f->flush();
-        if(summary_file_.is_open() && summary_file_) summary_flushed_rows_=summary_rows_;
-        if(!active_run_dir_.empty()) streams_ok();
     }
     void start_recording(const std::string& requested_name) {
         if(recording_) return;
@@ -295,40 +298,36 @@ private:
             // No previous CSV is ever appended with a potentially different schema.
             for(const auto* name:{"summary.csv","events.csv","commands.csv","power_samples.csv","controller_samples.csv","motor_samples.csv","transport.csv","checkpoint","checkpoint.tmp"})
                 if(std::filesystem::exists(active_run_dir_/name)) throw std::runtime_error("run_directory_contains_history");
-            summary_file_.open(active_run_dir_/"summary.csv"); events_file_.open(active_run_dir_/"events.csv");
-            commands_file_.open(active_run_dir_/"commands.csv"); power_file_.open(active_run_dir_/"power_samples.csv");
+            writer_.open(active_run_dir_);
+            if(!streams_ok()) { close_files(); return; }
             timespec ts{};
             clock_gettime(CLOCK_MONOTONIC,&ts);
             wire_start_=uint64_t(ts.tv_sec)*1000000000ULL+ts.tv_nsec;
-            wire_file_.open(active_run_dir_/"transport.csv");
-            wire_file_<<"bridge,command,request,source_ns,enqueue_ns,send_start_ns,send_done_ns,ok,enable_mask,dir_mask,dropped,is_send\n";
-            motor_file_.open(active_run_dir_/"motor_samples.csv");
-            motor_file_<<"receipt_ros_s,message_stamp_ns,message_seq,source_clock,receipt_monotonic_ns";
-            for(auto leg:kLegNames) motor_file_<<",motor_pos_raw_"<<leg;
-            motor_file_<<"\n";
-            controller_file_.open(active_run_dir_/"controller_samples.csv");
-            if(!streams_ok()) { close_files(); return; }
-            summary_rows_=summary_flushed_rows_=event_rows_=command_rows_=power_rows_=controller_rows_=0;
+            writer_.append(Csv::transport,"bridge,command,request,source_ns,enqueue_ns,send_start_ns,send_done_ns,ok,enable_mask,dir_mask,dropped,is_send\n",0);
+            std::string header="receipt_ros_s,message_stamp_ns,message_seq,source_clock,receipt_monotonic_ns";
+            for(auto leg:kLegNames) header+=std::string(",motor_pos_raw_")+leg;
+            writer_.append(Csv::motor,header+"\n",0);
+            summary_rows_=0;
             write_summary_header();write_events_header();write_raw_headers();write_metadata(actual_name_);
             if(!disk_error_.empty()) {close_files();return;}
             recording_=true; rows_since_flush_=0;
             for(const auto& item:power_buffer_) if(recorder::monotonic()-item.first<=2.0) {
-                write_csv_line(power_file_,item.second);power_file_.flush();
-                if(streams_ok()) ++power_rows_; else break;
+                write_csv_line(Csv::power,item.second);
+                if(!streams_ok()) break;
             }
-            flush_files();
-            if(recording_) checkpoint_.start(active_run_dir_);
+            writer_.sync();
+            if(!streams_ok()) { close_files(); return; }
+            checkpoint_.start(active_run_dir_);
             RCLCPP_INFO(get_logger(),"Recording CSV logs to: %s",active_run_dir_.c_str());
         } catch(const std::exception& e) { io_failed(e.what());close_files(); }
     }
     void stop_recording() {
-        if(recording_) flush_files();
-        recording_=false;close_files();
+        close_files();
     }
     void close_files() {
-        for(auto* f:{&summary_file_,&events_file_,&commands_file_,&power_file_,&controller_file_,&motor_file_,&wire_file_}) {
-            if(f->is_open()) {f->flush();if(!*f) io_failed("flush_failed");f->close();if(f->fail()) io_failed("close_failed");}
-        }
+        recording_=false;
+        writer_.close();
+        if(disk_error_.empty()) streams_ok();
         checkpoint_.finish(disk_error_.empty());
         if(checkpoint_.error() && disk_error_.empty()) io_failed("checkpoint_sync_failed");
     }
@@ -387,7 +386,7 @@ private:
             std::vector<std::string> fields;append_motor_cmd_header(fields);
             for(const auto& field:fields) cols.push_back(std::string(prefix)+field);
         }
-        write_csv_line(summary_file_, cols);
+        write_csv_line(Csv::summary, cols);
     }
 
     void write_events_header() {
@@ -397,19 +396,21 @@ private:
         };
         for (const auto* leg : kLegNames) cols.push_back(std::string("pos_error_") + leg);
         append(cols,{"schema_version","event_kind","event_stamp_ns","event_seq","detail_json","controller_state"});
-        write_csv_line(events_file_, cols);
+        write_csv_line(Csv::events, cols);
     }
 
     static void append(std::vector<std::string>& dst, std::initializer_list<std::string> values) {
         dst.insert(dst.end(), values.begin(), values.end());
     }
 
-    static void write_csv_line(std::ofstream& file, const std::vector<std::string>& values) {
+    void write_csv_line(Csv::Channel channel, const std::vector<std::string>& values) {
+        std::ostringstream file;
         for (std::size_t i = 0; i < values.size(); ++i) {
             if (i > 0) file << ",";
             file << csv_escape(values[i]);
         }
         file << "\n";
+        writer_.append(channel,file.str(),recording_ ? 1 : 0);
     }
 
     double age(bool has_msg, const rclcpp::Time& stamp, const rclcpp::Time& now) const {
@@ -461,7 +462,7 @@ private:
     }
 
     void summary_timer_cb() {
-        if (!recording_ || !summary_file_.is_open()) return;
+        if (!recording_) return;
 
         const auto now = this->now();
         std::vector<std::string> row;
@@ -487,12 +488,12 @@ private:
         append_motor_cmd_row(row);
         const auto saved=motor_cmd_;const bool had=has_motor_cmd_;
         motor_cmd_=forwarded_;has_motor_cmd_=has_forwarded_;append_motor_cmd_row(row);motor_cmd_=saved;has_motor_cmd_=had;
-        write_csv_line(summary_file_, row);
+        write_csv_line(Csv::summary, row);
         if(!streams_ok()) return;
         summary_rows_++;
         rows_since_flush_++;
         if (rows_since_flush_ >= static_cast<std::size_t>(flush_every_n_rows_)) {
-            flush_files();
+            writer_.request_flush();
             rows_since_flush_ = 0;
         }
     }
@@ -631,7 +632,7 @@ private:
     }
 
     void write_safety_event_row(const rinbo_msgs::msg::SafetyEventStamped& msg) {
-        if (!recording_ || !events_file_.is_open()) return;
+        if (!recording_) return;
         std::vector<std::string> row = {
             num(this->now().seconds()), wall_time_string("%Y-%m-%dT%H:%M:%S%z"), msg.source,
             msg.severity, msg.reason, num(msg.min_bus_voltage), num(msg.max_current),
@@ -639,9 +640,8 @@ private:
         };
         for (float value : msg.position_error) row.push_back(num(value));
         append(row,{"2","safety_event",std::to_string(stamp_ns(msg.header)),std::to_string(msg.header.seq),"",has_controller_debug_?controller_debug_.controller_state:""});
-        write_csv_line(events_file_, row);
-        events_file_.flush();
-        if(streams_ok()) event_rows_++;
+        write_csv_line(Csv::events, row);
+        streams_ok();
     }
 
     void set_recording_cb(const std::shared_ptr<std_srvs::srv::SetBool::Request> request,
@@ -678,11 +678,13 @@ private:
         if(recording_ && log_motor_state_) {
             const auto ns=std::chrono::duration_cast<std::chrono::nanoseconds>(
                 std::chrono::steady_clock::now().time_since_epoch()).count();
-            motor_file_<<num(motor_state_time_.seconds())<<','<<stamp_ns(msg->header)
+            std::ostringstream line;
+            line<<num(motor_state_time_.seconds())<<','<<stamp_ns(msg->header)
                        <<','<<msg->header.seq<<','<<csv_escape(msg->header.frame_id)<<','<<ns;
-            for(int i=0;i<6;++i) motor_file_<<','<<std::setprecision(9)<<leg_state(i).position;
-            motor_file_<<'\n';
-            if(!motor_file_) io_failed("motor_samples_write_failed");
+            for(int i=0;i<6;++i) line<<','<<std::setprecision(9)<<leg_state(i).position;
+            line<<'\n';
+            writer_.append(Csv::motor,line.str());
+            streams_ok();
         }
     }
 
@@ -726,8 +728,8 @@ private:
         has_controller_debug_ = true;
         if(recording_) {
             std::vector<std::string> row={num(this->now().seconds()),std::to_string(stamp_ns(msg->header)),std::to_string(msg->header.seq)};
-            append_controller_debug_row(row);write_csv_line(controller_file_,row);controller_file_.flush();
-            if(streams_ok()) ++controller_rows_;
+            append_controller_debug_row(row);write_csv_line(Csv::controller,row);
+            streams_ok();
         }
     }
 
@@ -740,7 +742,7 @@ private:
         write_safety_event_row(*msg);
     }
 
-    // API and raw diagnostics are serialized by the same ROS executor as CSV writes.
+    // All producers share one ROS executor. The CSV worker owns the streams.
     #include "recorder_methods.inc"
     int lock_fd_=-1;
     std::string command_source_,actual_name_,disk_error_;
@@ -748,12 +750,9 @@ private:
     std::map<std::string,int64_t> source_stamp_;
     std::map<std::string,uint32_t> source_seq_;
     recorder::Checkpoint checkpoint_;
-    std::ofstream motor_file_;
+    Csv writer_;
     uint64_t wire_start_=0;
-    std::ofstream wire_file_;
     rclcpp::Subscription<std_msgs::msg::String>::SharedPtr sent_sub_;
-    std::ofstream commands_file_,power_file_,controller_file_;
-    std::size_t command_rows_=0,power_rows_=0,controller_rows_=0;
     std::deque<std::pair<double,std::vector<std::string>>> power_buffer_;
     rinbo_msgs::msg::MotorCmdStamped forwarded_;
     bool has_forwarded_=false;
@@ -783,11 +782,7 @@ private:
 
     bool recording_ = false;
     std::filesystem::path active_run_dir_;
-    std::ofstream summary_file_;
-    std::ofstream events_file_;
     std::size_t summary_rows_ = 0;
-    std::size_t summary_flushed_rows_ = 0;
-    std::size_t event_rows_ = 0;
     std::size_t rows_since_flush_ = 0;
 
     rinbo_msgs::msg::MotorStateStamped motor_state_;

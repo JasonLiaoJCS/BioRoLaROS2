@@ -95,9 +95,18 @@ def test_atomic_name_repeated_start_stop_qos_and_distinct_streams(recorder):
     for topic in ('/motor/command','/power/command'):
         assert not r.node.get_subscriptions_info_by_topic(topic)
         assert not r.node.get_publishers_info_by_topic(topic)
-    r.call('stop');assert r.call('stop')['files_closed']
+    stopped=r.call('stop')
+    assert stopped['files_closed'] and stopped['pending_csv_items']==0
+    assert 'transport.csv' in {f['name'] for f in stopped['files']}
+    assert r.call('stop')['files_closed']
     directory=Path(started['run_dir'])
     rows=list(csv.DictReader((directory/'summary.csv').open()))
+    assert stopped['rows']['summary']==len(rows)
+    checkpoint=(directory/'checkpoint').read_text().splitlines()
+    assert checkpoint[0]=='closed'
+    for entry in checkpoint[1:]:
+        name,size=entry.split()
+        assert (directory/name).stat().st_size==int(size)
     assert any(x['requested_cmd_voltage_l1']=='7.250000' and x['forwarded_cmd_voltage_l1']=='0.000000' for x in rows)
     commands=list(csv.DictReader((directory/'commands.csv').open()))
     assert {x['source'] for x in commands}=={'requested','forwarded'}
@@ -196,3 +205,17 @@ def test_old_operation_cannot_close_a_new_run(recorder):
     denied=recorder.call('stop',expected=first['run_dir'])
     assert denied['exit_code'] and denied['recording'] and denied['run_dir']==second['run_dir']
     assert recorder.call('stop',expected=second['run_dir'])['files_closed']
+
+
+def test_interrupted_recording_keeps_open_checkpoint(recorder):
+    r=recorder
+    directory=Path(r.call('start','interrupted')['run_dir'])
+    r.feed(.7)
+    assert r.call('status')['rows']['summary']>0
+    r.p.kill()  # isolated child only, no graceful shutdown
+    r.p.wait(5)
+    checkpoint=(directory/'checkpoint').read_text().splitlines()
+    assert checkpoint[0]=='open'
+    for entry in checkpoint[1:]:
+        name,size=entry.split()
+        assert (directory/name).stat().st_size>=int(size)

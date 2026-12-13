@@ -10,7 +10,7 @@
 #include <unistd.h>
 
 namespace recorder {
-// The streams belong to the ROS executor. This worker only uses independent
+// The CSV worker owns the streams. This worker only uses independent
 // descriptors. The offset is a lower bound on synced bytes, not a row boundary.
 class Checkpoint {
     std::mutex lock;

@@ -1,3 +1,5 @@
+#include <algorithm>
+#include <cstdio>
 #include "wire_trace.hpp"
 #include "latest_packet.hpp"
 #include "latest_dispatch.hpp"
@@ -154,4 +156,55 @@ TEST(LatestPacket, TraceDoesNotChangeBytesOrHideSendFailure) {
     EXPECT_NE(rows.find(",1,63,18,0,1\n"),std::string::npos);
     EXPECT_NE(rows.find(",0,63,18,0,1\n"),std::string::npos);
     EXPECT_TRUE(wire_trace().drain().empty());
+}
+
+TEST(WireTrace, MultipleWritersAndConsumerPreserveIdentitiesAcrossWrap) {
+    rinbo_transport::WireTrace trace;
+    std::atomic<unsigned> done{0};
+    constexpr unsigned rounds=6, per_writer=1000;
+    for(unsigned round=0;round<rounds;++round) {
+        done=0;
+        std::vector<std::thread> threads;
+        for(unsigned id=1;id<=4;++id) threads.emplace_back([&,id]{
+            for(unsigned n=0;n<per_writer;++n) {
+                rinbo_transport::Tag tag;
+                tag.bridge=id;
+                tag.command=n;
+                tag.request=id*10000+n;
+                trace.record(tag,1,2,true);
+            }
+            ++done;
+        });
+        std::string rows;
+        while(done<4) rows+=trace.drain();
+        for(auto& thread:threads) thread.join();
+        for(;;) {auto batch=trace.drain();if(batch.empty()) break;rows+=batch;}
+        std::istringstream input(rows);
+        std::string row;
+        unsigned next[5]{};
+        while(std::getline(input,row)) {
+            unsigned id,n,req;
+            ASSERT_EQ(std::sscanf(row.c_str(),"%u,%u,%u",&id,&n,&req),3);
+            ASSERT_GE(id,1u); ASSERT_LE(id,4u);
+            ASSERT_EQ(n,next[id]++);
+            ASSERT_EQ(req,id*10000+n);
+        }
+        for(unsigned id=1;id<=4;id++) EXPECT_EQ(next[id],per_writer);
+    }
+}
+
+TEST(WireTrace, SaturationCountedAndQueueReusable) {
+    rinbo_transport::WireTrace trace;
+    rinbo_transport::Tag tag; tag.bridge=42;
+    for(unsigned i=0;i<8193;i++) trace.record(tag,0,0,false);
+    size_t received=0;
+    for(;;) {
+        const auto rows=trace.drain();
+        if(rows.empty()) break;
+        EXPECT_NE(rows.find(",1,0\n"),std::string::npos);
+        received+=std::count(rows.begin(),rows.end(),'\n');
+    }
+    EXPECT_EQ(received,8192u);
+    trace.record(tag,0,0,false);
+    EXPECT_FALSE(trace.drain().empty());
 }
