@@ -48,6 +48,7 @@ enum class CalibState {
 enum class LegState {
     SPINNING, 
     STOPPING,
+    FIRST_REST,
     RESETTING,
     DONE,
     SKIPPED
@@ -56,9 +57,11 @@ enum class LegState {
 class CalibrationFSM : public rclcpp::Node {
     friend struct CalibrationOfflineTestAccess;
 public:
-    explicit CalibrationFSM(rinbo_config::MotionSession& session)
+    explicit CalibrationFSM(rinbo_config::MotionSession& session, bool measure_turn = false)
         : Node("rinbo_cali", session.config().node_options("rinbo_cali")),
-          motion_session_(session) {
+          motion_session_(session), measure_turn_(measure_turn) {
+        if (measure_turn_ && session.active_legs().size() != 6)
+            throw std::runtime_error("Hall measurement requires six enabled legs");
 #ifndef RINBO_FSM_OFFLINE_TEST
         rinbo_fsm::wait_for_bridge_inputs(*this, [] {
             return rinbo_cali_lifecycle::stop_requested != 0;
@@ -509,6 +512,10 @@ private:
             start_time_ = now_time;
             for (int i = 0; i < 6; i++) {
                 start_positions_[i] = positions[i];
+                if (measure_turn_) {
+                    peak_travel_[i] = 0;
+                    armed_[i] = !second_pass_ && hall_effects[i];
+                }
             }
             initialized_ = true;
             RCLCPP_INFO(this->get_logger(), "DC motors initialized!");
@@ -533,7 +540,42 @@ private:
                             " expected=" + (i < 3 ? "decreasing counts" : "increasing counts"));
                         break;
                     }
-                    if (!hall_effects[i]) {
+                    bool hit = !hall_effects[i];
+                    if (measure_turn_) {
+                        const double travel = rinbo_fsm::forward_travel(i, start_positions_[i], positions[i]);
+                        const double reference = rinbo_fsm::search_reference(elapsed, target_vel_counts_).position;
+                        peak_travel_[i] = std::max(peak_travel_[i], travel);
+                        // Measurement-only plausibility bounds, never a position goal.
+                        if (travel > 60000 || std::abs(reference - travel) > 2000 ||
+                            peak_travel_[i] - travel > rinbo_fsm::kWrongWayTravelCounts ||
+                            elapsed > hall_search_timeout_s_) {
+                            trigger_safety_stop(std::string("Hall measurement tracking lost: ") + leg_name(i));
+                            break;
+                        }
+                        // A leg may settle just outside the magnet and re-enter it
+                        // during launch. Require clear signal beyond the first pulse.
+                        if (!armed_[i] && travel >= 4000) {
+                            if (hit) {
+                                trigger_safety_stop(std::string("Hall did not clear: ") + leg_name(i));
+                                break;
+                            }
+                            armed_[i] = true;
+                        }
+                        hit = hit && armed_[i];
+                        if (hit) {
+                            if (second_pass_) {
+                                const auto period = rinbo_fsm::forward_travel(i, first_edge_[i], positions[i]);
+                                if (period < 50000 || period > 60000) {
+                                    trigger_safety_stop(std::string("unexpected Hall period: ") + leg_name(i));
+                                    break;
+                                }
+                                second_edge_[i] = positions[i];
+                            } else first_edge_[i] = positions[i];
+                            RCLCPP_INFO(get_logger(), "HALL_EDGE leg=%s pass=%d raw=%.0f",
+                                leg_name(i), second_pass_ ? 2 : 1, positions[i]);
+                        }
+                    }
+                    if (hit) {
                         leg_states_[i] = LegState::STOPPING;
                         stop_start_times_[i] = now_time;
                         stopping_entry_times_[i] = now_time;
@@ -571,6 +613,24 @@ private:
                     
                     if (std::fabs(velocities[i]) < stop_velocity_threshold_) {
                         if ((now_time - stop_start_times_[i]).seconds() > 0.3) {
+                            if (measure_turn_) {
+                                const double edge = second_pass_ ? second_edge_[i] : first_edge_[i];
+                                if (std::abs(positions[i] - edge) > rinbo_fsm::kWrongWayTravelCounts) {
+                                    trigger_safety_stop(std::string("Hall stop drift: ") + leg_name(i));
+                                    break;
+                                }
+                                if (!second_pass_) {
+                                    first_rest_[i] = positions[i];
+                                    leg_states_[i] = LegState::FIRST_REST;
+                                    set_leg_cmd(cmd, i, false, 0, false);
+                                    break;
+                                }
+                                RCLCPP_INFO(get_logger(),
+                                    "HALL_TURN leg=%s first=%.0f second=%.0f edge_counts=%.0f rest_counts=%.0f",
+                                    leg_name(i), first_rest_[i], positions[i],
+                                    rinbo_fsm::forward_travel(i, first_edge_[i], second_edge_[i]),
+                                    rinbo_fsm::forward_travel(i, first_rest_[i], positions[i]));
+                            }
                             set_leg_cmd(cmd, i, false, 0, true);
                             leg_states_[i] = LegState::RESETTING;
                             stopping_entry_times_[i] = now_time;
@@ -583,6 +643,13 @@ private:
                     break;
                 }
                 
+                case LegState::FIRST_REST:
+                    set_leg_cmd(cmd, i, false, 0, false);
+                    if (std::abs(positions[i] - first_rest_[i]) > 100 ||
+                        std::abs(velocities[i]) >= stop_velocity_threshold_)
+                        trigger_safety_stop(std::string("Hall first rest lost: ") + leg_name(i));
+                    else ++done_count;
+                    break;
                 case LegState::RESETTING: {
                     set_leg_cmd(cmd, i, false, 0, false);
                     if (std::fabs(positions[i]) <= 100.0f &&
@@ -624,6 +691,13 @@ private:
             hall_effects[3], hall_effects[4], hall_effects[5]);
         
         if (!safety_stopped_ && disabled_legs_.healthy_complete(done_count)) {
+            if (measure_turn_ && !second_pass_) {
+                second_pass_ = true;
+                initialized_ = false;
+                leg_states_.fill(LegState::SPINNING);
+                RCLCPP_INFO(get_logger(), "HALL_TURN first rest confirmed, seeking next Hall on all six legs");
+                return;
+            }
             try {
                 motion_session_.complete();
             } catch (const std::exception& error) {
@@ -816,6 +890,10 @@ private:
     int64_t last_motor_command_stamp_ns_ = 0;
     std::string safety_stop_reason_;
     rinbo_config::MotionSession& motion_session_;
+    const bool measure_turn_;
+    bool second_pass_ = false;
+    std::array<bool, 6> armed_{};
+    std::array<double, 6> first_edge_{}, first_rest_{}, second_edge_{}, peak_travel_{};
     rinbo_fsm::DisabledLegs disabled_legs_;
     std::unique_ptr<rinbo_fsm::RinboPowerGuard> power_guard_;
     std::unique_ptr<rinbo_fsm::MotorArbiterHandshake> motor_handshake_;
@@ -858,14 +936,29 @@ int main(int argc, char* argv[]) {
     }
     try {
         if (argc == 2 && std::string(argv[1]) == "--help") {
-            std::cout << "rinbo_cali [--plan FILE [--check-config]]\n"
+            std::cout << "rinbo_cali [--plan FILE [--check-config] | --hall-turn [--check-config]]\n"
+                         "--hall-turn: two synchronized Hall searches, recording both stops before reset.\n"
                          "--plan: calibrate only legs selected in a validated manual plan.\n"
                          "Without --plan: calibrate all site-enabled legs.\n";
             return 0;
         }
         const bool selected_plan = argc > 1 && std::string(argv[1]) == "--plan";
+        const bool measure = argc > 1 && std::string(argv[1]) == "--hall-turn";
         std::unique_ptr<rinbo_config::MotionSession> session;
-        if (selected_plan) {
+        if (measure) {
+            if (argc != 2 && !(argc == 3 && std::string(argv[2]) == "--check-config"))
+                throw std::runtime_error("Use rinbo_cali --hall-turn [--check-config]");
+            const auto config = rinbo_config::RobotConfig::load();
+            if (config.enabled_legs().size() != 6)
+                throw std::runtime_error("Hall measurement requires six enabled legs");
+            if (argc == 3) {
+                config.print_status(std::cout, "rinbo_cali");
+                std::cout << "HALL TURN CHECK ONLY: no ROS initialized, no commands sent.\n";
+                return 0;
+            }
+            session = std::make_unique<rinbo_config::MotionSession>(
+                rinbo_config::Stage::Calibration, rinbo_config::kConfigPath);
+        } else if (selected_plan) {
             if (argc != 3 && !(argc == 4 && std::string(argv[3]) == "--check-config"))
                 throw std::runtime_error("Use rinbo_cali --plan FILE [--check-config]");
             const auto plan = rinbo_manual::load(argv[2]);
@@ -887,10 +980,10 @@ int main(int argc, char* argv[]) {
             session = std::make_unique<rinbo_config::MotionSession>(rinbo_config::Stage::Calibration, argc, argv);
         }
         session->config().print_status(std::cout, "rinbo_cali");
-        rclcpp::init(selected_plan ? 0 : argc, selected_plan ? nullptr : argv,
+        rclcpp::init(selected_plan || measure ? 0 : argc, selected_plan || measure ? nullptr : argv,
                      rclcpp::InitOptions(), rclcpp::SignalHandlerOptions::None);
         rinbo_cali_lifecycle::install_signal_handlers();
-        auto node = std::make_shared<CalibrationFSM>(*session);
+        auto node = std::make_shared<CalibrationFSM>(*session, measure);
         const int result = spin_calibration_until_stop(node);
         node.reset();
         rclcpp::shutdown();

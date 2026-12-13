@@ -89,6 +89,15 @@ struct CalibrationOfflineTestAccess {
     static std::string reason(const CalibrationFSM& f){return f.safety_stop_reason_;}
     static LegState leg(const CalibrationFSM& f,int i){return f.leg_states_[i];}
     static void skip_home(CalibrationFSM& f){f.state_=CalibState::DC_SPINNING;}
+    static auto measure(CalibrationFSM& f, double t, double travel, bool clear) {
+        std::array<float,6> p{},v{};
+        std::array<bool,6> halls{};
+        for (int i=0;i<6;++i) p[i]=(i<3?-1:1)*travel;
+        halls.fill(clear);
+        rinbo_msgs::msg::MotorCmdStamped cmd;
+        f.handle_dc_spinning(cmd,p,v,halls,time(t));
+        return cmd;
+    }
     static rinbo_msgs::msg::MotorCmdStamped servos(CalibrationFSM& f,
             const std::array<uint32_t,6>& current, bool hold=false) {
         rinbo_msgs::msg::MotorCmdStamped cmd;
@@ -126,6 +135,49 @@ protected:
         ASSERT_TRUE(output.good());
     }
 };
+TEST_F(CaliMultiLegTest, HallTurnRequiresDepartureAndSecondEntryBeforeReset) {
+    rinbo_config::MotionSession session(rinbo_config::Stage::Calibration,path);
+    CalibrationFSM f(session,true);
+    Access::skip_home(f);
+    Access::measure(f,10,0,true);
+    Access::measure(f,11,4130,false);
+    auto first=Access::measure(f,11.4,4210,false);
+    EXPECT_FALSE(first.l1.reset_position);
+    EXPECT_FALSE(first.r3.enable);
+    Access::measure(f,11.5,4210,false);
+    EXPECT_FALSE(Access::done(f));
+    EXPECT_FALSE(std::filesystem::exists(path.string()+".calibration.json"));
+    Access::measure(f,11.6,4210,false);
+    EXPECT_TRUE(Access::measure(f,11.9,4700,false).l1.enable);
+    Access::measure(f,13,10570,true);
+    Access::measure(f,21.8,59115,false);
+    auto end=Access::measure(f,22.2,59185,false);
+    EXPECT_TRUE(end.l1.reset_position);
+    EXPECT_TRUE(end.r3.reset_position);
+    Access::measure(f,22.3,0,false);
+    Access::measure(f,22.4,0,false);
+    EXPECT_FALSE(Access::stopped(f));
+    EXPECT_TRUE(Access::done(f));
+}
+
+TEST_F(CaliMultiLegTest, HallTurnRejectsStallStuckHallOrEarlyRetrigger) {
+    for(int fault=0;fault<3;++fault) {
+        rinbo_config::MotionSession session(rinbo_config::Stage::Calibration,path);
+        CalibrationFSM f(session,true);
+        Access::skip_home(f);
+        Access::measure(f,10,0,true);
+        Access::measure(f,11,4130,false);
+        Access::measure(f,11.4,4210,false);
+        Access::measure(f,11.5,4210,false);
+        Access::measure(f,11.6,4210,false);
+        Access::measure(f,13,fault==0?4210:10570,fault!=1);
+        if(fault==2) Access::measure(f,13.2,11675,false);
+        EXPECT_TRUE(Access::stopped(f));
+        EXPECT_FALSE(Access::done(f));
+        EXPECT_FALSE(std::filesystem::exists(path.string()+".calibration.json"));
+    }
+}
+
 TEST_F(CaliMultiLegTest, WrongDirectionCannotBeHiddenByFindingHall) {
     mask(62);
     for (bool hall : {false, true}) {

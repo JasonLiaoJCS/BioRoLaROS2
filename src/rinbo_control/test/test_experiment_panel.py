@@ -125,3 +125,14 @@ def test_stop_download_targets_the_recorded_run(tmp_path, monkeypatch):
     assert command not in render(dict(recording=recording))
     recording['state'] = '已確認關檔'
     assert command in render(dict(recording=recording))
+
+
+def test_hall_turn_requires_dual_recording_and_exact_payload():
+    from rinbo_control.panel_protocol import validate
+    req = request('Calibration', data={'measure': 'hall-turn'}, record=True, dual=True)
+    assert validate(req) == req
+    with pytest.raises(ValueError):
+        validate({k: v for k, v in req.items() if k != 'dual'})
+    with pytest.raises(ValueError):
+        validate(dict(req, data={'measure': 'manual'}))
+    assert validate(request('Calibration'))['action'] == 'Calibration'

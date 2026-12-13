@@ -47,6 +47,10 @@ def validate(request):
     if 'record' in request:
         from .experiment import MOTIONS
         if type(request['record']) is not bool or action not in MOTIONS: raise ValueError('invalid record option')
+    if action=='Calibration' and data is not None:
+        if data != {'measure': 'hall-turn'} or request.get('dual') is not True:
+            raise ValueError('六腳 Hall 單圈量測需要雙端錄製')
+        return request
     if action=='Tripod' and data is not None:
         if not isinstance(data,dict): raise ValueError('invalid gait selection')
         if set(data)=={'leg'} and data['leg'] in ('L1','L2','L3','R1','R2','R3'): return request

@@ -402,6 +402,13 @@ class Native:
             return self.power('ensure-on', req['request_id'])
         if action in ('Calibration', 'Standing', 'Tripod', 'RLStart'):
             gait_args=()
+            if action == 'Calibration' and req.get('data'):
+                if req['data'] != {'measure': 'hall-turn'} or not req.get('dual') or self.motion:
+                    raise NativeFailure('請先停止現有動作，Hall 單圈量測需要雙端錄製。')
+                preview = r.query('rinbo_fsm', 'rinbo_cali', '--hall-turn', '--check-config')
+                if preview.returncode or 'HALL TURN CHECK ONLY' not in preview.stdout:
+                    raise NativeFailure('請確認六腳皆已啟用，並已安裝 Hall 單圈量測版。')
+                gait_args = ('--hall-turn',)
             if action=='Tripod' and req.get('data'):
                 if self.motion_kind!='Standing' or not self.motion_ready:
                     raise NativeFailure('先完成 Standing，再進入架空單腳或檔案追軌。')

@@ -765,6 +765,16 @@ def _menu(runtime, settings, settings_path, demo, job):
                     choice = recent_recordings(job.fpga.folder, Path(settings_path).parent)
                     if choice is None:
                         continue
+                if choice == 'hall-turn' and not demo:
+                    say('六腳架空量測｜ABAD 回位，主腳同時尋找兩次 Hall。停穩後清零。')
+                    say('先完成通訊與開啟動力。請選 d 雙端錄製，其他選項不會啟動量測。')
+                    say('等候時按空白鍵停止並關電。量測完成後自動關電。')
+                    with stop_keys:
+                        result = runtime.run_action('Calibration', data={'measure':'hall-turn'})
+                    if result['status'] == 'completed':
+                        runtime.run_action('Stop', cancellable=False)
+                        last_result = '六腳 Hall 量測完成，已關電。資料頁輸入 recent 查看錄製。'
+                    continue
                 if choice == 'z':
                     choice = 'rec-export'
                 if choice in ('tr','設倍率'):
