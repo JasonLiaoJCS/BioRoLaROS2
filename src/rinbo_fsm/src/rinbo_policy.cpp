@@ -146,6 +146,10 @@ private:
         const auto input = motor_input_->accept(msg.header, info);
         if (input.pending_startup) return;
         if (input.violation) { stop(*input.violation, true); return; }
+        if (!session_.accept_sensor(msg.header.frame_id)) {
+            stop("sensor feedback unavailable or session changed; repeat Calibration and Standing", true);
+            return;
+        }
         if (!input.fresh_at_validation(state_timeout_)) { stop("motor feedback stale during validation", true); return; }
         const std::array<double, 6> raw{msg.l1.position, msg.l2.position, msg.l3.position,
                                       msg.r1.position, msg.r2.position, msg.r3.position};

@@ -34,6 +34,8 @@ def stop_reason(raw):
     if match:
         return f'{match[1]} 主腳實際位置偏離指令位置，誤差 {match[2]} 個編碼器刻度。'
     for fragment, explanation in (
+        ('sensor feedback unavailable', '腳位感測中斷或校正已過期。請檢查感測供電與線路，重新校正、站立。'),
+        ('sensor continuity lost', '感測資料中斷。請確認供電與線路，重新校正、站立。'),
         ('hard leg current exceeds 10A', '腳部電流超過 10 A 的保護上限。'),
         ('software /estop asserted', '控制器收到了軟體急停訊號。'),
         ('bridge did not acknowledge', '通訊橋接程式未確認收到馬達指令。'),

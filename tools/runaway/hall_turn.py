@@ -88,6 +88,7 @@ def analyze(folder):
             (source / "report.txt").read_text(), "底層資料不完整")
     columns = ["seq", "acq_ns", "valid_motor", "digital_req", "signal_req"] + [
         key+"_"+leg for leg in LEGS for key in ("enc", "hall", "reset", "ep_status", "hall_status")]
+    columns.extend(key+"_"+leg for leg in LEGS for key in ("enable", "pwm"))
     with (source / "driver.csv").open() as f:
         titles = next(csv.reader(f))
         session = next(csv.reader(f))[titles.index("session")]
@@ -97,16 +98,33 @@ def analyze(folder):
     require(len(data) == n and np.all(np.diff(data[:, 0]) % 2**32 == 1), "取樣缺號")
     require(np.all((np.diff(data[:, 1]) > 0) & (np.diff(data[:, 1]) < 10000000)), "取樣時間中斷")
     window = sensor_window(data[:, 3], data[:, 4])
-    require(np.all(data[window, 2] == 1), "有無效的馬達資料")
+    # Only the two initial, output-disabled samples may precede a window.
+    start = window.start
+    while start < min(window.stop, window.start+2) and data[start, 2] == 0:
+        require(not data[start, 7:35:5].any() and not data[start, 35:].any(), "暖機期間有輸出或重設")
+        start += 1
+    window = slice(start, window.stop)
+    require(start < window.stop and np.all(data[window, 2] == 1), "有無效的馬達資料")
     # The clocks on the two computers are not synchronized. Match using
     # acquisition session, sample sequence and hardware timestamp instead.
     matched = set()
+    epochs = set()
     with (folder / "motor_samples.csv").open() as f:
         for row in csv.DictReader(f):
             i = (int(row["message_seq"]) - int(data[0, 0])) % 2**32
             if i >= n:
                 continue
-            require(row["source_clock"] == f"acq:{session}:{data[i, 1]}", "兩端來源或取樣時序不符")
+            prefix = f"acq:{session}:{data[i, 1]}"
+            clock = row["source_clock"]
+            if clock != prefix:
+                tag, _, epoch = clock.rpartition(":")
+                require(tag == prefix and epoch.isdecimal() and int(epoch) <= data[i, 1] and
+                        bool(int(epoch)) == bool(data[i, 2]), "兩端來源或有效性不符")
+                if window.start <= i < window.stop:
+                    epochs.add(int(epoch))
+            elif window.start <= i < window.stop:
+                epochs.add(None)  # legacy recording
+            require(len(epochs) <= 1, "感測期間改變")
             require(all(float(row["motor_pos_raw_"+leg]) == data[i, 5+5*j]
                         for j, leg in enumerate(LEGS)), "兩端編碼器讀值不一致")
             matched.add(i)

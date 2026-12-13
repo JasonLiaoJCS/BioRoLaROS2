@@ -47,7 +47,7 @@ def capture(timeout=5):
     Uses the existing passive Feedback reader in an isolated process. Graph
     identity remains advisory: these are measurement records, not motor permits.
     """
-    from .feedback import Feedback
+    from .feedback import Feedback, sensor_window
     feedback = Feedback()
     try:
         deadline = time.monotonic()+timeout
@@ -56,7 +56,8 @@ def capture(timeout=5):
             if power is not None and power.power:
                 raise ValueError('動力仍開啟；先返回主選單用 4 關電，再用 1 建立感測通訊。')
             output = feedback.motor_output
-            if (motor is not None and power is not None and power.digital and power.signal
+            window = sensor_window(motor)
+            if (window and power is not None and power.digital and power.signal
                     and output and output[0] is False and 0 <= time.monotonic()-output[1] < .2
                     and not feedback.writers()):
                 raw = [float(getattr(motor, n).position if i < 6 else getattr(motor, n).position_encoder)
@@ -68,7 +69,7 @@ def capture(timeout=5):
                 if not all(math.isfinite(x) for x in raw):
                     raise ValueError('12 路 encoder 有無效值；未保存量測。')
                 return dict(raw=dict(zip(FIELDS, raw)), sequence=int(motor.header.seq),
-                            source_ns=source_ns, source_frame=motor.header.frame_id,
+                            source_ns=source_ns, source_frame='acq:%d:%d' % window, source_clock=motor.header.frame_id,
                             source_gid=feedback.previous['/motor/state'][2].hex(),
                             recorded_ns=time.time_ns(), motor_authority=False,
                             source='passive native Bridge feedback; sole graph publisher',

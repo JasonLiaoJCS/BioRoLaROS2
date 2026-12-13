@@ -163,6 +163,7 @@ TEST_P(ManualWireTest, RealRosHandshakeMotionAndFailClosedOutput) {
             if (fault != Fault::MotorStale) {
                 rinbo_msgs::msg::MotorStateStamped m;
                 m.header.stamp=bridge->now(); m.header.seq=seq;
+                m.header.frame_id="acq:77:"+std::to_string(seq+1)+":1";
                 const auto q = (fault == Fault::Stuck || fault == Fault::StuckVelocity)
                     ? std::array<double,6>{} : ManualOfflineTestAccess::ideal_feedback(*node);
                 m.l2.position = -q[1]*rinbo_manual::counts_per_degree;

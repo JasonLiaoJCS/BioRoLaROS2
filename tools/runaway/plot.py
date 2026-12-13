@@ -11,6 +11,7 @@ def align(m,sb):
     # Bridge transmit -> socket receive. Constant offset only within window.
     m=m[m.source_clock.fillna('').str.startswith('acq:')].copy()
     sb=sb.copy()
+    m['source_clock']=m.source_clock.str.replace(r'^(acq:[0-9]+:[0-9]+):[0-9]+$',r'\1',regex=True)
     sb['source_clock']='acq:'+sb.session.astype(str)+':'+sb.acq_ns.astype(str)
     z=m.merge(sb,left_on=['source_clock','message_seq'],right_on=['source_clock','seq'],validate='one_to_one')
     if z.empty or z.session.nunique()!=1:

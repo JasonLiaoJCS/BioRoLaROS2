@@ -218,6 +218,8 @@ def convert(run,dest=None,recover=False):
                         key='enc_'+leg
                         valid='ep_status_'+leg
                         derived.append(r[key]-prev[key] if prev and step==1 and
+                                       all(row[k]==1 for row in (r,prev) for k in
+                                           ('valid_motor','digital_req','signal_req')) and
                                        min(r[valid],prev[valid])>=0 else '')
                     if not r['register_ns']:
                         for k in KEYS:

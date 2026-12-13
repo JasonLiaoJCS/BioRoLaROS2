@@ -256,6 +256,10 @@ private:
         const auto clock_type = this->get_clock()->get_clock_type();
         const rclcpp::Time arrival_time(input.observed_ns, clock_type);
         const rclcpp::Time now_time(input.validated_ns, clock_type);
+        if (!motion_session_.accept_sensor(msg->header.frame_id)) {
+            trigger_safety_stop("sensor feedback unavailable or session changed; repeat Calibration and Standing");
+            return;
+        }
         if (!input.fresh_at_validation(motor_state_timeout_s_)) {
             trigger_safety_stop(
                 "/motor/state became stale during publisher validation");

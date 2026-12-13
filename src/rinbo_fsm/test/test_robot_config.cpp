@@ -30,6 +30,24 @@ protected:
         auto doc = YAML::LoadFile(path); fn(doc); write(doc);
     }
 };
+TEST_F(ConfigTest, SensorWindowMustSurviveEachHandoff) {
+    { MotionSession c(Stage::Calibration,path);
+      ASSERT_TRUE(c.accept_sensor("acq:10:100:90")); c.complete(); }
+    { MotionSession s(Stage::Standing,path);
+      ASSERT_TRUE(s.accept_sensor("acq:10:102:90")); s.complete(); }
+    { MotionSession t(Stage::Tripod,path);
+      ASSERT_TRUE(t.accept_sensor("acq:10:104:90"));
+      EXPECT_FALSE(t.accept_sensor("acq:10:105:0"));
+      EXPECT_FALSE(t.accept_sensor("acq:10:106:90")); }
+    for (auto bad : {"acq:10:120:110","acq:11:120:90","acq:10:120","acq:10:120:0",
+                     "acq:10:120:121","acq:10:120:90x","acq:10:120:90:",""}) {
+        { MotionSession c(Stage::Calibration,path);
+          ASSERT_TRUE(c.accept_sensor("acq:10:100:90")); c.complete(); }
+        MotionSession s(Stage::Standing,path);
+        EXPECT_FALSE(s.accept_sensor(bad));
+        EXPECT_THROW(s.complete(),std::exception);
+    }
+}
 TEST_F(ConfigTest, PolicyConsumesOnlyFreshStandingWithoutRewritingConfiguration) {
     const auto original=bytes();
     EXPECT_THROW(MotionSession(Stage::Policy,path),std::exception);

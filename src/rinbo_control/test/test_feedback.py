@@ -22,12 +22,13 @@ def test_feedback_and_humble_parameter_service():
     motor=bridge.create_publisher(MotorStateStamped,'/motor/state',1)
     power=bridge.create_publisher(PowerStateStamped,'/power/state',1)
     output=bridge.create_publisher(Bool,'/rinbo/motor_output_enabled',1)
-    values={'relay':False,'voltage':24.0,'motor':True}
+    values={'epoch':1,'relay':False,'voltage':24.0,'motor':True}
     sequence=0
     def send():
         nonlocal sequence
         sequence+=1
         m=MotorStateStamped(); m.header.seq=sequence; m.header.stamp=bridge.get_clock().now().to_msg()
+        m.header.frame_id = f"acq:1:{sequence}:{values['epoch']}"
         m.l2.position = -COUNTS_PER_TURN / 2
         m.r2.position = COUNTS_PER_TURN / 4
         m.l2.hall_effect = True
@@ -53,6 +54,16 @@ def test_feedback_and_humble_parameter_service():
         assert feedback.bridge_ip()=='192.168.30.254'
         assert not bridge.get_subscriptions_info_by_topic('/motor/command')
         feedback.wait_motor_disabled()
+        epoch=feedback.sensor_epoch
+        values['epoch']=0
+        snapshot=feedback.status()
+        assert snapshot['motor_fresh'] and not snapshot['legs'] and not snapshot['sensor_valid']
+        assert feedback.sensor_epoch > epoch
+        values['epoch']=2
+        assert feedback.status()['sensor_valid']
+        epoch=feedback.sensor_epoch
+        values['epoch']=3
+        assert feedback.status()['sensor_valid'] and feedback.sensor_epoch > epoch
         values['relay']=True
         # Wait for the source to change, then require three subsequent samples.
         feedback.spin(.1)

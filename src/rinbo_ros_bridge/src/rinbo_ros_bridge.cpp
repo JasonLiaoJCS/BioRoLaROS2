@@ -1,3 +1,4 @@
+#include "../../rinbo_fsm/src/sensor_frame.hpp"
 #include <iostream>
 #include <algorithm>
 #include <array>
@@ -119,6 +120,8 @@ bool arbiter_heartbeat_publish_time_valid = false;
 std::string bridge_boot_id;
 // Protected by mutex_grpc_motor_cmd. Identifies driver lifetime, not motor authorization.
 std::string driver_nonce;
+bool sensor_ready=false;
+uint64_t sensor_driver=0,sensor_epoch=0,sensor_stamp=0;
 const int64_t bridge_start_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
     std::chrono::steady_clock::now().time_since_epoch()).count();
 uint32_t motor_latch_generation = 0;
@@ -616,6 +619,11 @@ void ros_motor_cmd_cb(
     last_source_stamp_ns = stamp_ns;
 
     const bool active = motor_cmd_has_active_output(*cmd);
+    if (!sensor_ready) {
+        if (!motor_safety_latched) latch_motor_safety_locked("sensor feedback unavailable");
+        publish_all_disabled_locked(receive_time);
+        return;
+    }
     if (motor_safety_latched) {
         if (active) {
             motor_disabled_rearm_count = 0;
@@ -992,9 +1000,23 @@ void grpc_motor_state_cb(motor_msg::MotorStateStamped state) {
     {
         std::lock_guard<std::mutex> command_lock(mutex_grpc_motor_cmd);
         const auto& tag = source_header.frameid();
-        if (tag.compare(0,4,"acq:")==0 && tag.find(':',4)!=std::string::npos)
-            driver_nonce = tag.substr(4,tag.find(':',4)-4);
-        if (!last_servo_targets_valid) {
+        rinbo_fsm::SensorFrame frame;
+        const bool parsed=rinbo_fsm::SensorFrame::parse(tag,frame);
+        const bool ready=parsed && frame.epoch &&
+            (frame.driver!=sensor_driver || frame.stamp>sensor_stamp);
+        if (sensor_ready && (!ready || frame.driver!=sensor_driver || frame.epoch!=sensor_epoch)) {
+            latch_motor_safety_locked("sensor continuity lost; repeat Calibration and Standing");
+            last_servo_targets_valid=false;
+            publish_all_disabled_locked(std::chrono::steady_clock::now());
+        }
+        sensor_ready=ready;
+        if (parsed) {
+            driver_nonce=std::to_string(frame.driver ^ frame.epoch);
+            sensor_driver=frame.driver;
+            sensor_epoch=frame.epoch;
+            sensor_stamp=frame.stamp;
+        }
+        if (ready && !last_servo_targets_valid) {
             for (std::size_t index = 0; index < last_servo_targets.size(); ++index) {
                 last_servo_targets[index] = grpc_servos[index]->position_encoder();
             }

@@ -28,16 +28,17 @@ def degrees(leg, counts):
 
 def stream(period=.2):
     """Child-process entry: print one JSON sample per period until killed."""
-    from .feedback import Feedback
+    from .feedback import Feedback, sensor_window
     feedback = Feedback()
     try:
         while True:
             motor, power = feedback.fresh('/motor/state'), feedback.fresh('/power/state')
-            row = dict(t=time.time(), fresh=motor is not None,
+            window = sensor_window(motor) if power and power.digital and power.signal else None
+            row = dict(t=time.time(), fresh=bool(window), window=window,
                        sensors_on=bool(power and power.digital and power.signal),
                        relay_on=bool(power.power) if power is not None else None,
                        voltage=power.v_7 if power is not None and math.isfinite(power.v_7) else None)
-            if motor is not None:
+            if window:
                 raw = {}
                 for i, name in enumerate(FIELDS):
                     value = float(getattr(motor, name).position if i < 6 else getattr(motor, name).position_encoder)
@@ -150,11 +151,15 @@ def watch(runtime, draw, ask, source=None, period=.2):
     from .terminal import stop_keys
     from .demo import DemoRuntime
     source = source or (SampleSource(runtime) if isinstance(runtime, DemoRuntime) else ProcessSource())
-    start, note, sample = {}, '', None
+    start, note, sample, window = {}, '', None, None
     try:
         with stop_keys:
             while True:
                 sample = source.poll() or sample
+                if (sample or {}).get('window') != window:
+                    window = sample.get('window')
+                    if start:
+                        start, note = {}, '感測期間改變，Δ 重新起算。'
                 raw = (sample or {}).get('raw') or {}
                 for key, value in raw.items():
                     if start.get(key) is None and value is not None:

@@ -11,7 +11,7 @@ from recover_orin import recover
 class Tests(unittest.TestCase):
     def test_alignment(self):
         # Two machines with arbitrary epoch offset. No nearest-wall joins.
-        m=pd.DataFrame(dict(source_clock=['acq:7:100','acq:7:500'],message_seq=[11,12],
+        m=pd.DataFrame(dict(source_clock=['acq:7:100','acq:7:500:80'],message_seq=[11,12],
                             message_stamp_ns=[1100,1500]))
         r=pd.DataFrame(dict(session=[7,7],seq=[11,12],acq_ns=[100,500],
                             rx_ns=[50,450],request_wall_ns=[950,1350],updated=[1,1]))
@@ -28,9 +28,9 @@ class Tests(unittest.TestCase):
         with TemporaryDirectory() as d:
             run=Path(d)
             data=[]
-            for i in range(5):
+            for i in range(7):
                 sample=dict.fromkeys(sb.KEYS,0)
-                sample.update(session=4,seq=i,start_ns=100*i,enc_r3=0 if i==4 else 12345,
+                sample.update(digital_req=1,signal_req=int(i!=5),session=4,seq=i,start_ns=100*i,enc_r3=0 if i==4 else 12345,
                               ep_status_r3=-501 if i==2 else 0,valid_motor=int(i!=2))
                 data.append(sb.FRAME.pack(*[sample[k] for k in sb.KEYS]))
             (run/'00000000.bin').write_bytes(sb.encode(0,b''.join(data)))
@@ -41,6 +41,7 @@ class Tests(unittest.TestCase):
             self.assertTrue(r.delta_r3[2:4].isna().all())
             self.assertEqual(r.delta_r3[4],-12345)
             self.assertFalse(r.valid_motor[2])
+            self.assertTrue(r.delta_r3[5:].isna().all())
             with self.assertRaises(FileExistsError): sb.convert(run,out,True)
 
     def test_csv(self):

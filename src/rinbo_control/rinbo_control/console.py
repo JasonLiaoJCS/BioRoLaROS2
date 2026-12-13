@@ -391,7 +391,7 @@ def print_status(status):
     if status.get('status_read_deferred'):
         bridge = '原生操作處理中，暫緩讀取（不表示程序不存在）'
     relay = {None:'未知（沒有新回讀）', True:'已開啟', False:'已關閉'}[status['relay_on']]
-    say(f"連線程式（Bridge）：{bridge}｜腳位置：{'有新資料' if status['motor_fresh'] else '沒有新資料'}｜馬達電源：{relay}")
+    say(f"連線程式（Bridge）：{bridge}｜腳位置：{'有新資料' if status.get('sensor_valid', status['motor_fresh']) else '尚無有效位置'}｜馬達電源：{relay}")
     if status['voltage'] is not None:
         say(f"量到的電壓：{status['voltage']:.1f} V（這是機器回報的數字，不用填）")
         if status['relay_on'] is False:
@@ -647,7 +647,7 @@ def _menu(runtime, settings, settings_path, demo, job):
             last_result = '回讀檢查未完成：'+str(exc)
         repeat = bool(last_run is not None and last_run[0] == plan and snapshot
                       and snapshot['bridge_count'] == 1 and not snapshot['writers']
-                      and snapshot['sensors_on'] and snapshot['motor_fresh'] and snapshot['power_fresh'])
+                      and snapshot['sensors_on'] and snapshot.get('sensor_valid', snapshot['motor_fresh']) and snapshot['power_fresh'])
         if shared:
             clear_panel()
             say_panel(native_dashboard(site, snapshot, last_result, demo=demo, plan=plan,

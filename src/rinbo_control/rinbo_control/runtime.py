@@ -473,7 +473,7 @@ class Runtime:
             self.calibration_reason = '本次控制台尚未建立可沿用的校正狀態。'
         elif self.calibration_epoch != self.probe().sensor_epoch:
             self.calibration_reason = '腳位置或電源回讀曾中斷／更換來源，需要重新確認零點。'
-        elif not status['motor_fresh'] or not status.get('power_fresh', True):
+        elif not status.get('sensor_valid', status['motor_fresh']) or not status.get('power_fresh', True):
             self.calibration_reason = '目前沒有完整的新回讀，不能沿用先前校正。'
         elif not self.calibration_ready(path):
             self.calibration_reason = self.calibration_problem or '所選腳沒有有效的校正完成紀錄。'
@@ -569,7 +569,10 @@ class Runtime:
                     raise RuntimeError('感測器上電後仍收不到新資料，請檢查 sbRIO 與網路')
                 self.probe().spin(.03)
             self.probe().wait_motor_disabled(self.cancel)
-            if self.status()['relay_on'] is True:
+            current = self.status()
+            if current.get('sensor_valid') is False:
+                raise RuntimeError('腳位回讀尚未有效，停止上電')
+            if current['relay_on'] is True:
                 self.progress('Relay 已開啟：只核對連續電源回讀，不重送上電指令。')
                 self.probe().wait_power_ready(self.site()['disabled_legs'], self.cancel)
                 self.power_touched = True
@@ -592,7 +595,7 @@ class Runtime:
                 raise RuntimeError('校正完成紀錄未通過檢查，停止操作')
             status = self.status()
             if (epoch != self.probe().sensor_epoch or
-                    not status['sensors_on'] or not status['motor_fresh']):
+                    not status['sensors_on'] or not status.get('sensor_valid', status['motor_fresh'])):
                 raise RuntimeError('感測器回讀曾中斷或已失效，請重新確認校正')
             if calibrate:
                 self.calibration_epoch = epoch

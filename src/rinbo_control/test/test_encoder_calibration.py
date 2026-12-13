@@ -63,7 +63,7 @@ def test_capture_refuses_power_without_sending_any_commands(monkeypatch):
 
 def test_capture_preserves_twelve_raw_channels_and_bridge_identity(monkeypatch):
     now=time.time_ns()
-    msg=SimpleNamespace(header=SimpleNamespace(seq=42,frame_id='motor',
+    msg=SimpleNamespace(header=SimpleNamespace(seq=42,frame_id='acq:7:90:42',
         stamp=SimpleNamespace(sec=now//10**9,nanosec=now%10**9)))
     for i,field in enumerate(FIELDS):
         setattr(msg,field,SimpleNamespace(**{'position' if i<6 else 'position_encoder':100+i}))
@@ -79,6 +79,7 @@ def test_capture_preserves_twelve_raw_channels_and_bridge_identity(monkeypatch):
     monkeypatch.setattr('rinbo_control.feedback.Feedback',lambda:fb)
     value=capture()
     assert value['raw']==dict(zip(FIELDS,range(100,112)))
+    assert value['source_frame']=='acq:7:42' and value['source_clock']=='acq:7:90:42'
     assert value['source_gid']==b'bridge-id'.hex()
     assert value['motor_authority'] is False and fb.closed
 

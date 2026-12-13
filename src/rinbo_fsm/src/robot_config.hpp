@@ -91,6 +91,8 @@ public:
     const RobotConfig& config() const { return config_; }
     const std::vector<std::string>& active_legs() const { return active_legs_; }
     bool scoped() const { return scoped_; }
+    // Validate once per motor sample, before any Hall/position/velocity use.
+    bool accept_sensor(const std::string& frame);
     void complete();
     void invalidate();
 private:
@@ -100,5 +102,8 @@ private:
     Stage stage_;
     std::vector<std::string> active_legs_;
     bool scoped_ = false;
+    std::string sensor_window_;
+    uint64_t sensor_driver_=0, sensor_epoch_=0, sensor_stamp_=0;
+    bool sensor_failed_=false;
 };
 }  // namespace rinbo_config

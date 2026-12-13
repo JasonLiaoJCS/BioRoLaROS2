@@ -1,3 +1,4 @@
+#include "sensor_frame.hpp"
 #include "motion_effort.hpp"
 #include "robot_config.hpp"
 #include "safety_invariants.hpp"
@@ -389,7 +390,7 @@ std::vector<std::string> motion_legs(const RobotConfig& config,
             fail(leg + " is disabled in the site configuration");
     return legs;
 }
-void require_receipt(const RobotConfig& config, Stage stage,
+std::string require_receipt(const RobotConfig& config, Stage stage,
                      const std::vector<std::string>& selected = {}) {
     const std::string label = stage == Stage::Calibration ? "Calibration" : "Standing";
     const auto path = receipt_path(config, stage);
@@ -399,10 +400,13 @@ void require_receipt(const RobotConfig& config, Stage stage,
         const auto root = docs.front(); validate_tree(root, path);
         const auto version = strict_int(root["schema_version"], path);
         const bool scoped = stage == Stage::Calibration && version == 2;
-        if (scoped)
-            require_keys(root, {"schema_version", "revision", "hash", "stage", "boot_id", "legs"}, path);
-        else
-            require_keys(root, {"schema_version", "revision", "hash", "stage", "boot_id"}, path);
+        std::set<std::string> keys{"schema_version","revision","hash","stage","boot_id"};
+        if (scoped) keys.insert("legs");
+        if (root["sensor_window"]) keys.insert("sensor_window");
+        require_keys(root,keys,path);
+        const auto window=root["sensor_window"] ? root["sensor_window"].as<std::string>() : "";
+        if (config.path()==kConfigPath && window.empty())
+            fail("missing sensor continuity proof");
         const std::string boot = read_file("/proc/sys/kernel/random/boot_id");
         if ((!scoped && version != 1) ||
             strict_int(root["revision"], path) != config.revision() ||
@@ -418,6 +422,7 @@ void require_receipt(const RobotConfig& config, Stage stage,
                 if (std::find(covered.begin(), covered.end(), leg) == covered.end())
                     fail("calibration does not cover " + leg);
         }
+    return window;
     } catch (const std::exception& e) {
         fail(label + " result missing/invalid for current config revision/hash: " + e.what() +
              ". Run Calibration -> Standing again before this action.");
@@ -1012,14 +1017,41 @@ MotionSession::MotionSession(Stage stage, const std::string& path,
     active_legs_ = motion_legs(config_, selected);
     scoped_ = !selected.empty();
     if (stage_ == Stage::Wiring && selected.size() != 1) fail("Wiring trial requires exactly one leg");
-    if (stage_ != Stage::Calibration && stage_ != Stage::Wiring) require_receipt(config_, Stage::Calibration, active_legs_);
-    if (stage_ == Stage::Tripod || stage_ == Stage::Policy) require_receipt(config_, Stage::Standing);
+    if (stage_ != Stage::Calibration && stage_ != Stage::Wiring)
+        sensor_window_=require_receipt(config_, Stage::Calibration, active_legs_);
+    if ((stage_ == Stage::Tripod || stage_ == Stage::Policy) &&
+        require_receipt(config_, Stage::Standing)!=sensor_window_)
+        fail("Calibration and Standing sensor windows differ");
     if (stage_ == Stage::Calibration || stage_ == Stage::Wiring) invalidate_all(config_);
     else if (stage_ == Stage::Standing || stage_ == Stage::Manual || stage_ == Stage::Policy) {
         remove_receipt(config_, Stage::Standing); sync_directory(config_.path());
     }
 }
+bool MotionSession::accept_sensor(const std::string& frame) {
+    rinbo_fsm::SensorFrame f;
+    if (sensor_failed_) return false;
+    if (!rinbo_fsm::SensorFrame::parse(frame,f) || !f.epoch ||
+        (sensor_driver_ && (f.driver!=sensor_driver_ || f.epoch!=sensor_epoch_ || f.stamp<=sensor_stamp_))) {
+        sensor_failed_=true;
+        return false;
+    }
+    if (!sensor_driver_) {
+        if (!sensor_window_.empty() && sensor_window_!=f.identity()) {
+            sensor_failed_=true;
+            return false;
+        }
+        sensor_window_=f.identity();
+        sensor_driver_=f.driver;
+        sensor_epoch_=f.epoch;
+    }
+    sensor_stamp_=f.stamp;
+    return true;
+}
 void MotionSession::complete() {
+    if (sensor_failed_ || (config_.path()==kConfigPath && !sensor_driver_)) {
+        invalidate();
+        fail("No continuous sensor feedback for this completion");
+    }
     // Never approve a process whose source was manually edited during runtime.
     const auto current = RobotConfig::load(config_.path());
     if (current.hash() != config_.hash() || current.revision() != config_.revision()) {
@@ -1033,6 +1065,7 @@ void MotionSession::complete() {
             << ",\"hash\":" << quote_json(config_.hash()) << ",\"stage\":" << quote_json(label)
             << ",\"boot_id\":" << quote_json(read_file("/proc/sys/kernel/random/boot_id"));
     if (stage_ == Stage::Calibration) receipt << ",\"legs\":" << json_array(active_legs_);
+    if (!sensor_window_.empty()) receipt << ",\"sensor_window\":" << quote_json(sensor_window_);
     receipt << "}\n";
     atomic_write(receipt_path(config_, stage_), receipt.str());
 }

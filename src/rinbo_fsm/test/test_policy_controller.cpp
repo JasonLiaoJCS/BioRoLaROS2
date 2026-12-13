@@ -81,6 +81,7 @@ TEST_P(PolicyWireTest, AckForwardMaskAndStopsUseActualNativeWriter) {
             rinbo_msgs::msg::Header h;h.stamp=bridge->now();h.seq=1;h.frame_id=fault==PolicyFault::Epoch?"other-boot":"test-boot";epoch->publish(h);
             if(fault!=PolicyFault::MotorStale) {
                 rinbo_msgs::msg::MotorStateStamped m;m.header.stamp=bridge->now();m.header.seq=seq;
+                m.header.frame_id="acq:77:"+std::to_string(seq+1)+":1";
                 auto q=PolicyOfflineTestAccess::feedback(*node);
                 m.l1.position=q[0];m.l2.position=q[1];m.l3.position=q[2];m.r1.position=q[3];m.r2.position=q[4];m.r3.position=q[5];motors->publish(m);
             }

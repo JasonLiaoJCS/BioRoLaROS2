@@ -1,11 +1,13 @@
 --- a/rinbo_fpga_driver/src/fpga_server.cpp
 +++ b/rinbo_fpga_driver/src/fpga_server.cpp
-@@ -1,4 +1,14 @@
+@@ -1,4 +1,16 @@
  #include "fpga_server.hpp"
 +#include "capture.hpp"
 +#include "command_order.hpp"
 +#include <cmath>
 +#include <random>
++#include "sensor_window.hpp"
++static rslip_trace::SensorWindow sensors;
 +
 +static rslip_trace::Tap capture;
 +static rslip_trace::Frame sample{};
@@ -15,7 +17,7 @@
  
  volatile int motor_message_updated = 0;
  volatile int fpga_message_updated = 0;
-@@ -8,10 +18,34 @@
+@@ -8,10 +20,35 @@
  motor_msg::MotorCmdStamped motor_cmd_data;
  void motor_data_cb(motor_msg::MotorCmdStamped motor_msg)
  {
@@ -28,15 +30,16 @@
 +    bool disabled=true;
 +    for (auto leg:{&m.l1(),&m.l2(),&m.l3(),&m.r1(),&m.r2(),&m.r3()}) {
 +        if (!std::isfinite(leg->voltage())) { ++order.rejected; return; }
-+        if (leg->enable()) disabled=false;
++        if (leg->enable() || leg->reset_position() || leg->voltage()!=0) disabled=false;
 +    }
 +    if (!(m.has_header() && m.has_l1() && m.has_l2() && m.has_l3() &&
 +          m.has_r1() && m.has_r2() && m.has_r3() && m.has_sl1() && m.has_sl2() &&
 +          m.has_sl3() && m.has_sr1() && m.has_sr2() && m.has_sr3())) {
 +        ++order.rejected; return;
 +    }
++    if (m.servo_control_mode()!=0) disabled=false;
 +    const auto duplicates=order.duplicate;
-+    if (!order.accept(m.header().frameid(),sample.nonce,m.header().seq(),disabled)) {
++    if (!order.accept(m.header().frameid(),sample.nonce ^ sensors.epoch,m.header().seq(),disabled)) {
 +        // Never block an all-disabled packet, never replay its servo/reset payload.
 +        if (disabled && duplicates==order.duplicate) {
 +            disable_only=true;
@@ -52,7 +55,13 @@
  }
  
  power_msg::PowerCmdStamped power_cmd_data;
-@@ -155,6 +189,8 @@
+@@ -44 +81 @@
+-    servo_control_mode_ = 1;
++    servo_control_mode_ = 0;
+@@ -51 +88 @@
+-    fpga_.moduleIO.write_cm_(1);
++    fpga_.moduleIO.write_cm_(0);
+@@ -155,6 +192,8 @@
      motor_state_reply.mutable_header()->mutable_stamp()->set_sec(t_stamp.tv_sec);
      motor_state_reply.mutable_header()->mutable_stamp()->set_usec(t_stamp.tv_usec);
  
@@ -61,7 +70,7 @@
      motor_msg::LegState* legs[6] = {
          motor_state_reply.mutable_l1(),
          motor_state_reply.mutable_l2(),
-@@ -166,10 +202,16 @@
+@@ -166,10 +205,16 @@
      for(int i = 0; i < 6; i++) {
          auto* motor = legs[i];
  
@@ -79,16 +88,37 @@
          motor->set_position(current_position);
          motor->set_tick_count(current_tick);
          motor->set_hall_effect(hall_effect);
-@@ -199,6 +241,7 @@
+@@ -199,14 +244,63 @@
                << motor_state_reply.sr3().position_encoder() << std::endl;
      }
      
-+    motor_state_reply.mutable_header()->set_frameid("acq:"+std::to_string(sample.nonce)+":"+std::to_string(sample.acq));
++
      motor_state_reply.set_servo_control_mode(servo_control_mode_);
  
      mutex_.unlock();
-@@ -206,7 +249,34 @@
+ }
  
++// Drop every pending payload on loss, including reset and servo targets.
++static void sensorDisable(FpgaHandler& fpga) {
++    for (int i=0;i<6;++i) {
++        fpga.moduleIO.write_en_(i,NiFpga_False);
++        sample.write_status[i]=fpga.moduleIO.last_op;
++        fpga.moduleIO.write_iv_(i,0);
++        NiFpga_MergeStatus(&sample.write_status[i],fpga.moduleIO.last_op);
++        fpga.moduleIO.write_rp_(i,NiFpga_False);
++        NiFpga_MergeStatus(&sample.write_status[i],fpga.moduleIO.last_op);
++        sample.enable[i]=0;
++        sample.pwm[i]=0;
++        sample.reset[i]=0;
++        sample.requested[i]=0;
++    }
++    fpga.moduleIO.write_cm_(0);
++    sample.updated=2;
++    motor_message_updated=0;
++    disable_only=false;
++    sensors.armed=false;
++}
++
  void Rinbo::processMotorCommands()
  {
 +    sample.updated=0;
@@ -122,7 +152,7 @@
      
      const motor_msg::LegCmd* cmds[6] = {
          &motor_cmd_data.l1(),
-@@ -221,22 +291,35 @@
+@@ -221,22 +315,35 @@
          const auto* cmd = cmds[i]; 
  
          
@@ -153,14 +183,15 @@
 -            
 +            NiFpga_MergeStatus(&sample.write_status[i],fpga_.moduleIO.last_op);
          }
+-    }
 +        sample.pwm[i]=uint16_t(v);
 +        writes_ok=writes_ok && sample.write_status[i]>=0;
-     }
++    }
 +    if (writes_ok) sample.write=rslip_trace::now();
  
      const motor_msg::ServoCmd* servo_cmds[6] = {
          &motor_cmd_data.sl1(),
-@@ -264,6 +347,8 @@
+@@ -264,16 +371,26 @@
                        core::Subscriber<motor_msg::MotorCmdStamped>& cmd_sub_,
  				      core::Publisher<motor_msg::MotorStateStamped>& state_pub_)
  {
@@ -169,7 +200,26 @@
      core::spinOnce();
      std::lock_guard<std::mutex> device_lock(main_mtx_);
      mutex_.lock();
-@@ -282,8 +367,25 @@
+-    processMotorCommands();
+     if (fpga_message_updated)
+     {
+         powerboard_state_.at(0) = power_cmd_data.digital();
+         powerboard_state_.at(1) = power_cmd_data.signal();
+         powerboard_state_.at(2) = power_cmd_data.power();
+         fpga_message_updated = 0;
++    }
++    const bool requested=powerboard_state_[0] && powerboard_state_[1];
++    const bool relay=requested && powerboard_state_[2];
++    // Remove outputs before switching off. Never write an enabled payload
++    // during the same iteration as a rail loss.
++    const bool dropping=!relay && sensors.armed;
++    if (dropping) {
++        sensorDisable(fpga_);
++        servo_control_mode_=0;
+     }
+     mutex_.unlock();
+     fpga_.write_powerboard_(&powerboard_state_);
+@@ -282,8 +399,53 @@
      motor_msg::MotorStateStamped motor_fb_msg;
      powerboardPack(power_fb_msg);
      motorPack(motor_fb_msg);
@@ -187,9 +237,37 @@
 +    sample.digital=powerboard_state_[0];
 +    sample.signal=powerboard_state_[1];
 +    sample.relay=powerboard_state_[2];
-+    sample.valid_motor=valid;
++    NiFpga_Bool digital=0,signal=0,power=0;
++    const bool rails=requested && fpga_.status_>=0 && sample.power>=0 &&
++        NiFpga_ReadBool(fpga_.session_,fpga_.w_pb_digital_,&digital)>=0 && digital &&
++        NiFpga_ReadBool(fpga_.session_,fpga_.w_pb_signal_,&signal)>=0 && signal &&
++        NiFpga_ReadBool(fpga_.session_,fpga_.w_pb_power_,&power)>=0 && bool(power)==relay;
++    {
++        std::lock_guard<std::mutex> command_lock(mutex_);
++        const bool had_output=sensors.armed;
++        sample.valid_motor=sensors.update(valid && rails && fpga_.moduleIO.status_>=0,sample.acq);
++        const auto& m=motor_cmd_data;
++        bool disabled=motor_message_updated && m.servo_control_mode()==0;
++        for (auto leg:{&m.l1(),&m.l2(),&m.l3(),&m.r1(),&m.r2(),&m.r3()})
++            disabled=disabled && !leg->enable() && !leg->reset_position() && leg->voltage()==0;
++        // Never arm on a command received before this sensor window began.
++        if (sensors.epoch==sample.acq) motor_message_updated=0;
++        if (!sensors.allow(relay,disabled && motor_message_updated)) {
++            const bool clear=dropping || had_output || (!disabled && motor_message_updated) ||
++                disable_only || !sample.end || fpga_.moduleIO.status_<0;
++            motor_message_updated=0;
++            disable_only=false;
++            processMotorCommands(); // refresh packet counters, no command
++            if (clear) { sensorDisable(fpga_); servo_control_mode_=0; }
++        } else {
++            processMotorCommands();
++        }
++        motor_fb_msg.mutable_header()->set_frameid("acq:"+std::to_string(sample.nonce)+":"+
++            std::to_string(sample.acq)+":"+std::to_string(sensors.epoch));
++    }
 +    for (int i=0;i<16;++i) sample.adc[i]=fpga_.raw_adc[i];
 +    if (sample.power>=0) state_pb_pub_.publish(power_fb_msg);
++    // A readable but unpowered position is diagnostic only (epoch 0).
 +    if (valid) state_pub_.publish(motor_fb_msg);
 +    sample.end=rslip_trace::now();
 +    sample.readback=rslip_trace::registers();
@@ -197,7 +275,7 @@
      console_.deviceUpdated();
  
  }
-@@ -302,6 +404,9 @@
+@@ -302,6 +464,9 @@
  
      important_message("[FPGA Server] : Launched");
      
@@ -744,3 +822,27 @@
 +
 +#endif
 \ No newline at end of file
+--- /dev/null
++++ b/rinbo_fpga_driver/src/sensor_window.hpp
+@@ -0,0 +1,21 @@
++#pragma once
++#include <cstdint>
++namespace rslip_trace {
++// A window starts after three consecutive reads with both sensor control bits
++// asserted. This confirms command/readback agreement, not physical rail voltage.
++struct SensorWindow {
++    uint64_t epoch=0;
++    unsigned good=0;
++    bool armed=false;
++    bool update(bool valid,uint64_t acq) {
++        if (!valid || !acq) { epoch=0; good=0; armed=false; return false; }
++        if (good<3 && ++good==3) epoch=acq;
++        return epoch!=0;
++    }
++    bool allow(bool relay,bool disabled) {
++        if (!relay || !epoch) { armed=false; return false; }
++        if (disabled) armed=true;
++        return armed;
++    }
++};
++}

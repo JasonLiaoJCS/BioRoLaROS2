@@ -198,6 +198,10 @@ class Dashboard:
         with self.lock:
             row=self.last
             state='即時' if row and not self.error and time.monotonic()-self.seen<2 else '過期／無資料'
+            if page != 'power' and row and not all(
+                    row.get(group+'_'+rail) == 1 for group in ('power_requested','power_register')
+                    for rail in ('digital','signal')):
+                state += '　感測供電未確認，原始值僅供診斷'
             if page != 'raw':
                 from .wiring import POSITIONS
                 lines = ['六腳位置' if page == 'legs' else '電源讀值',

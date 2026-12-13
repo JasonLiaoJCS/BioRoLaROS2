@@ -1,6 +1,7 @@
 """Read-only ROS view. Never subscribes to /motor/command or publishes commands."""
 import math
 import os
+import re
 import threading
 import time
 from .main_encoder import COUNTS_PER_TURN
@@ -11,6 +12,16 @@ class MotionStopUnknown(RuntimeError):
     def __init__(self, reason, data, code=31):
         super().__init__(reason)
         self.code, self.data = code, data
+
+
+def sensor_window(msg):
+    tag = getattr(getattr(msg, 'header', None), 'frame_id', '')
+    match = re.fullmatch(r'acq:([0-9]{1,20}):([0-9]{1,20}):([0-9]{1,20})', tag)
+    if match:
+        driver, stamp, epoch = map(int, match.groups())
+        if 0 < driver < 2**64 and 0 < epoch <= stamp < 2**64:
+            return driver, epoch
+    return None
 
 
 class Feedback:
@@ -29,6 +40,7 @@ class Feedback:
         self.motor_output = None
         self.sensor_epoch = 0
         self._sensors_were_fresh = False
+        self._window = None
         self._stopping = threading.Event()
         qos = QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT)
         self.subs = []
@@ -51,7 +63,7 @@ class Feedback:
                 p = self.fresh('/power/state')
                 # Preserve calibration only while both encoder and power
                 # feedback remain continuous, including while input() waits.
-                good = bool(p and p.digital and p.signal and self.fresh('/motor/state'))
+                good = bool(p and p.digital and p.signal and sensor_window(self.fresh('/motor/state')))
                 if self._sensors_were_fresh and not good:
                     self.sensor_epoch += 1
                 self._sensors_were_fresh = good
@@ -84,6 +96,11 @@ class Feedback:
         if old and old[2] == gid and (stamp <= old[0] or not 0 < ((h.seq-old[1]) & 0xffffffff) < 2**31):
             self.samples.pop(topic, None)
             return
+        if topic == '/motor/state':
+            window = sensor_window(msg)
+            if self._window and self._window != window:
+                self.sensor_epoch += 1
+            self._window = window
         self.previous[topic] = (stamp, h.seq, gid)
         self.samples[topic] = (msg, observed)
 
@@ -155,6 +172,8 @@ class Feedback:
                 violation = _relay_feedback_violation(p, tuple(disabled_legs))
                 if violation:
                     raise RuntimeError('電源回讀未通過：'+violation)
+                if not sensor_window(self.fresh('/motor/state')):
+                    raise RuntimeError('腳位回讀無效，請檢查感測供電和 Driver 版本，再重新校正')
                 count += 1
                 if count >= 3:
                     return
@@ -199,7 +218,8 @@ class Feedback:
         p = self.fresh('/power/state')
         m = self.fresh('/motor/state')
         legs = {}
-        if m is not None:
+        valid = bool(p and p.digital and p.signal and sensor_window(m))
+        if valid:
             for name in LEGS:
                 leg = getattr(m, name.lower())
                 # Match rinbo_fsm/src/manual_motion.hpp::encoder_degrees:
@@ -208,7 +228,7 @@ class Feedback:
                 legs[name] = dict(angle_deg=angle if math.isfinite(angle) else None,
                                   hall=bool(leg.hall_effect))
         return {'bridge_count': self.bridge_count(), 'writers': self.writers(),
-                'motor_fresh': m is not None, 'power_fresh': p is not None,
+                'sensor_valid': valid, 'motor_fresh': m is not None, 'power_fresh': p is not None,
                 'sensors_on': bool(p and p.digital and p.signal),
                 'relay_on': bool(p.power) if p else None,
                 'voltage': p.v_7 if p and math.isfinite(p.v_7) else None,

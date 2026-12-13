@@ -16,6 +16,13 @@ struct AcquisitionClock {
     bool advance(std::string_view id, double limit, double& interval) {
         interval=0;
         if (id.substr(0,4)!="acq:") return !session;
+        // MotionSession has already authenticated continuity in production.
+        const auto suffix=id.find(':',id.find(':',4)==id.npos ? id.size() : id.find(':',4)+1);
+        if (suffix!=id.npos) {
+            uint64_t window;
+            if (!number(id.substr(suffix+1),window)) return false;
+            id=id.substr(0,suffix);
+        }
         id.remove_prefix(4);
         auto sep=id.find(':');
         uint64_t epoch, stamp;
