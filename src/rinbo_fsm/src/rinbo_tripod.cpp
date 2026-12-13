@@ -1,3 +1,4 @@
+#include "acquisition_clock.hpp"
 #include "file_cycle.hpp"
 #include "motion_effort.hpp"
 #include "tripod_reference.hpp"
@@ -863,7 +864,12 @@ private:
 
     bool trigger_safety_stop(const std::string& reason) {
         const bool first_failure = state_ != State::SAFETY_STOP;
-        if(first_failure) first_fault_phase_=state_name(state_);
+        if (first_failure) {
+            first_fault_phase_=state_name(state_);
+            for (auto& filter : velocity_filter_) filter.reset();
+            acquisition_ = {};
+            measurement_dt_ = 0;
+        }
         state_ = State::SAFETY_STOP;
         if (first_failure) safety_stop_reason_ = reason;
         // ROS may already be shutting down. Publication failure must not skip
@@ -1016,10 +1022,21 @@ private:
     }
 
     void update_previous_samples(const std::array<float, 6>& positions, rclcpp::Time now_time) {
+        if (state_ == State::SAFETY_STOP) return;
         for (int i = 0; i < 6; i++) {
             prev_positions_[i] = positions[i];
         }
         prev_time_ = now_time;
+    }
+
+    bool accept_acquisition(const std::string& frame_id,rclcpp::Time now_time) {
+        if (state_ == State::SAFETY_STOP) return false;
+        if (!acquisition_.advance(frame_id, safety_.motor_state_stale_seconds, measurement_dt_) ||
+            (initialized_ && (now_time-prev_time_).seconds()>safety_.motor_state_stale_seconds)) {
+            trigger_safety_stop("invalid motor acquisition clock or stale motion sample");
+            return false;
+        }
+        return true;
     }
 
     void state_callback(
@@ -1039,8 +1056,16 @@ private:
                 "/motor/state became stale during publisher validation");
             return;
         }
-        if (motor_state_received_ && arrival_time < last_motor_state_time_) {
-            motor_state_clock_rollback_detected_ = true;
+        // Enforce the existing watchdog even when a queued sample runs
+        // before the delayed 50 ms timer. Never integrate across that hole.
+        if (state_ == State::SAFETY_STOP) {
+            publish_stop_command();
+            return;
+        }
+        if (motor_state_received_ && (arrival_time < last_motor_state_time_ ||
+                (arrival_time-last_motor_state_time_).seconds() > safety_.motor_state_stale_seconds)) {
+            trigger_safety_stop("/motor/state stale or clock rollback before next callback");
+            return;
         }
         last_motor_state_time_ = arrival_time;
         motor_state_received_ = true;
@@ -1070,17 +1095,9 @@ private:
             static_cast<float>(rinbo_fsm::tripod::position(5, msg->r3.position))
         };
         
-        if (state_ == State::SAFETY_STOP) {
-            publish_stop_command();
-            // Keep the first fault frame intact; do not replace it with zeros.
-            update_previous_samples(positions, now_time);
-            return;
-        }
-
         for (int i = 0; i < 6; ++i) {
             if (!disabled_legs_.contains(i) && !std::isfinite(positions[i])) {
                 trigger_safety_stop(std::string("invalid motor position: ") + leg_name(i));
-                update_previous_samples(positions, now_time);
                 return;
             }
         }
@@ -1130,6 +1147,7 @@ private:
             return;
         }
         
+        if (!accept_acquisition(msg->header.frame_id,now_time)) return;
         if (!initialized_) {
             start_time_ = now_time;
             prev_time_ = now_time;
@@ -1166,13 +1184,15 @@ private:
             return;
         }
         const State sample_state = state_;
+        // The gait keeps its original clock. Only the derivative uses acquisition time.
+        const double sample_dt = measurement_dt_ > 0 ? measurement_dt_ : dt;
 
         std::array<float, 6> actual_velocities {};
         for (int i = 0; i < 6; i++) {
-            actual_velocities[i] = (positions[i] - prev_positions_[i]) / dt;
+            actual_velocities[i] = (positions[i] - prev_positions_[i]) / sample_dt;
             if (disabled_legs_.contains(i)) actual_velocities[i] = 0.0f;
             control_velocity_[i] = velocity_filter_[i].update(
-                actual_velocities[i], dt, velocity_filter_time_constant_s_);
+                actual_velocities[i], sample_dt, velocity_filter_time_constant_s_);
         }
         
         std::array<float, 6> pwms {};
@@ -1749,6 +1769,8 @@ private:
 #endif
     int cycle_count_;
     rclcpp::Time start_time_;
+    rinbo_fsm::AcquisitionClock acquisition_;
+    double measurement_dt_ = 0;
     rclcpp::Time prev_time_;
     rclcpp::Time node_start_time_;
     rclcpp::Time last_motor_state_time_;

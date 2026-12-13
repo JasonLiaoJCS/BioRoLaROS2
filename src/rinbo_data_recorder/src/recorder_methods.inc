@@ -35,7 +35,7 @@
                  <<",\"source_seq\":"<<(source_seq_.count(key)?std::to_string(source_seq_.at(key)):"null")<<"}";}
         }
         s<<"},\"files\":[";first=true;
-        if(!active_run_dir_.empty()) for(const auto* file:{"metadata.yaml","summary.csv","events.csv","commands.csv","power_samples.csv","controller_samples.csv"}) {
+        if(!active_run_dir_.empty()) for(const auto* file:{"metadata.yaml","summary.csv","events.csv","commands.csv","power_samples.csv","controller_samples.csv","motor_samples.csv","checkpoint"}) {
             const auto path=active_run_dir_/file;
             std::error_code ec;const auto size=std::filesystem::file_size(path,ec);
             if(!first)s<<',';

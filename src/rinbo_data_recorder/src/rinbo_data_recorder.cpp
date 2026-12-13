@@ -1,3 +1,4 @@
+#include "checkpoint.hpp"
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -90,6 +91,18 @@ public:
             std::chrono::milliseconds(period_ms),
             std::bind(&RinboDataRecorder::summary_timer_cb, this));
 
+        // Advisory only. Never rewrite prior logs or assume an older schema
+        // must have a checkpoint. The per-domain recorder lock is already held.
+        std::error_code scan_error;
+        unsigned incomplete=0;
+        for (std::filesystem::directory_iterator it(output_root_,scan_error),end;
+                !scan_error && it!=end;it.increment(scan_error)) {
+            std::ifstream checkpoint(it->path()/"checkpoint");
+            std::string state;
+            if (checkpoint && (!(checkpoint>>state) || state!="closed")) ++incomplete;
+        }
+        if (incomplete)
+            RCLCPP_WARN(get_logger(),"%u unfinished recording(s). Inspect with tools/runaway/recover_orin.py",incomplete);
         if (auto_start_) {
             start_recording(run_name_);
         }
@@ -232,13 +245,13 @@ private:
         RCLCPP_ERROR(get_logger(), "RECORDER DISK ERROR: %s", disk_error_.c_str());
     }
     bool streams_ok() {
-        if (!summary_file_ || !events_file_ || !commands_file_ || !power_file_ || !controller_file_) {
+        if (!summary_file_ || !events_file_ || !commands_file_ || !power_file_ || !controller_file_ || !motor_file_ || checkpoint_.error()) {
             io_failed("write_or_flush_failed: " + active_run_dir_.string()); return false;
         }
         return true;
     }
     void flush_files() {
-        for(auto* f:{&summary_file_,&events_file_,&commands_file_,&power_file_,&controller_file_}) if(f->is_open()) f->flush();
+        for(auto* f:{&summary_file_,&events_file_,&commands_file_,&power_file_,&controller_file_,&motor_file_}) if(f->is_open()) f->flush();
         if(summary_file_.is_open() && summary_file_) summary_flushed_rows_=summary_rows_;
         if(!active_run_dir_.empty()) streams_ok();
     }
@@ -255,10 +268,14 @@ private:
             }
             std::filesystem::create_directories(active_run_dir_);
             // No previous CSV is ever appended with a potentially different schema.
-            for(const auto* name:{"summary.csv","events.csv","commands.csv","power_samples.csv","controller_samples.csv"})
+            for(const auto* name:{"summary.csv","events.csv","commands.csv","power_samples.csv","controller_samples.csv","motor_samples.csv","checkpoint","checkpoint.tmp"})
                 if(std::filesystem::exists(active_run_dir_/name)) throw std::runtime_error("run_directory_contains_history");
             summary_file_.open(active_run_dir_/"summary.csv"); events_file_.open(active_run_dir_/"events.csv");
             commands_file_.open(active_run_dir_/"commands.csv"); power_file_.open(active_run_dir_/"power_samples.csv");
+            motor_file_.open(active_run_dir_/"motor_samples.csv");
+            motor_file_<<"receipt_ros_s,message_stamp_ns,message_seq,source_clock,receipt_monotonic_ns";
+            for(auto leg:kLegNames) motor_file_<<",motor_pos_raw_"<<leg;
+            motor_file_<<"\n";
             controller_file_.open(active_run_dir_/"controller_samples.csv");
             if(!streams_ok()) { close_files(); return; }
             summary_rows_=summary_flushed_rows_=event_rows_=command_rows_=power_rows_=controller_rows_=0;
@@ -270,6 +287,7 @@ private:
                 if(streams_ok()) ++power_rows_; else break;
             }
             flush_files();
+            if(recording_) checkpoint_.start(active_run_dir_);
             RCLCPP_INFO(get_logger(),"Recording CSV logs to: %s",active_run_dir_.c_str());
         } catch(const std::exception& e) { io_failed(e.what());close_files(); }
     }
@@ -278,9 +296,11 @@ private:
         recording_=false;close_files();
     }
     void close_files() {
-        for(auto* f:{&summary_file_,&events_file_,&commands_file_,&power_file_,&controller_file_}) {
+        for(auto* f:{&summary_file_,&events_file_,&commands_file_,&power_file_,&controller_file_,&motor_file_}) {
             if(f->is_open()) {f->flush();if(!*f) io_failed("flush_failed");f->close();if(f->fail()) io_failed("close_failed");}
         }
+        checkpoint_.finish(disk_error_.empty());
+        if(checkpoint_.error() && disk_error_.empty()) io_failed("checkpoint_sync_failed");
     }
 
     void write_metadata(const std::string& requested_name) {
@@ -306,6 +326,9 @@ private:
         metadata << "workspace_root: " << workspace_root_ << "\n";
         metadata << "executable: " << std::filesystem::read_symlink("/proc/self/exe").string() << "\n";
         metadata << "record_csv: " << (record_csv_ ? "true" : "false") << "\n";
+        std::string boot;
+        std::ifstream("/proc/sys/kernel/random/boot_id") >> boot;
+        metadata << "boot_id: " << boot << "\ncheckpoint_interval_ms: 250\n";
         metadata << "summary_hz: " << summary_hz_ << "\n";
         metadata << "csv_flush_every_n_rows: " << flush_every_n_rows_ << "\n";
         metadata << "bag_topics:\n";
@@ -622,6 +645,15 @@ private:
         source_stamp_["motor"]=stamp_ns(msg->header);source_seq_["motor"]=msg->header.seq;
         motor_state_time_ = this->now();
         has_motor_state_ = true;
+        if(recording_ && log_motor_state_) {
+            const auto ns=std::chrono::duration_cast<std::chrono::nanoseconds>(
+                std::chrono::steady_clock::now().time_since_epoch()).count();
+            motor_file_<<num(motor_state_time_.seconds())<<','<<stamp_ns(msg->header)
+                       <<','<<msg->header.seq<<','<<csv_escape(msg->header.frame_id)<<','<<ns;
+            for(int i=0;i<6;++i) motor_file_<<','<<std::setprecision(9)<<leg_state(i).position;
+            motor_file_<<'\n';
+            if(!motor_file_) io_failed("motor_samples_write_failed");
+        }
     }
 
     void motor_cmd_cb(const rinbo_msgs::msg::MotorCmdStamped::SharedPtr msg) {
@@ -685,6 +717,8 @@ private:
     std::map<std::string,double> seen_;
     std::map<std::string,int64_t> source_stamp_;
     std::map<std::string,uint32_t> source_seq_;
+    recorder::Checkpoint checkpoint_;
+    std::ofstream motor_file_;
     std::ofstream commands_file_,power_file_,controller_file_;
     std::size_t command_rows_=0,power_rows_=0,controller_rows_=0;
     std::deque<std::pair<double,std::vector<std::string>>> power_buffer_;

@@ -35,6 +35,47 @@ struct TripodOfflineTestAccess {
             } else EXPECT_TRUE(std::isfinite(f.prev_command_pwms_[i]));
         }
     }
+    static void acquisition_fault(PIDController& f) {
+        initialize(f);
+        ASSERT_TRUE(f.accept_acquisition("acq:11:1000000",time(10)));
+        std::array<float,6> p{};
+        for(int i=1;i<=2;++i) {
+            double now=i==1?10.001764:10.002;
+            ASSERT_TRUE(f.accept_acquisition("acq:11:"+std::to_string((i+1)*1000000),time(now)));
+            p.fill(42*i);
+            tick(f,now,p);
+            for(auto v:f.control_velocity_) EXPECT_NEAR(v,42000,.1);
+        }
+        const auto phase=f.tau_;
+        const auto startup=f.startup_time_;
+        const auto previous=f.prev_positions_;
+        ASSERT_FALSE(f.accept_acquisition("acq:11:303000000",time(10.302)));
+        EXPECT_TRUE(stopped(f));
+        EXPECT_FALSE(f.accept_acquisition("acq:11:304000000",time(10.303)));
+        EXPECT_EQ(f.tau_,phase);
+        EXPECT_EQ(f.startup_time_,startup);
+        EXPECT_EQ(f.prev_positions_,previous);
+        EXPECT_EQ(f.measurement_dt_,0);
+        EXPECT_EQ(f.acquisition_.session,0u);
+    }
+    static void six_leg_equivalence(PIDController& f,bool with_clock,
+                                    std::vector<std::array<float,6>>& output) {
+        boundary(f);
+        if(with_clock) ASSERT_TRUE(f.accept_acquisition("acq:77:10000000",time(10.1)));
+        for(int i=1;i<=600;++i) {
+            double now=10.1+i*.005;
+            if(with_clock) ASSERT_TRUE(f.accept_acquisition(
+                "acq:77:"+std::to_string(10000000+i*5000000LL),time(now)));
+            tick(f,now,next_reference(f,.005));
+            ASSERT_TRUE(running(f));
+            output.push_back(f.trace_debug_.limited_pwm);
+            output.push_back(f.trace_debug_.position_error);
+            output.push_back(f.trace_debug_.actual_velocity);
+            output.push_back(f.trace_debug_.raw_pwm);
+            output.push_back(f.trace_debug_.target_position);
+        }
+        EXPECT_TRUE(group_b(f));
+    }
     static void boundary(PIDController& f, float error=0) {
         initialize(f);
         auto p=endpoint(f); p[1]-=error;
@@ -608,4 +649,22 @@ TEST(FileCyclePlayback, WrapAndStandingAlignmentAreContinuousOnAllSixLegs) {
         EXPECT_NEAR(after.position-start.position,2*M_PI*c.scales[i],1e-8);
         EXPECT_NEAR(after.velocity,.1*2*M_PI*c.scales[i],1e-9);
     }
+}
+
+TEST_F(TripodMultiLegTest, AcquisitionBurstAndExpiredFeedbackDoNotResumeMotion) {
+    fixture(0,true);
+    rinbo_config::MotionSession s(rinbo_config::Stage::Tripod,path);
+    PIDController f(s);
+    Access::acquisition_fault(f);
+}
+
+TEST_F(TripodMultiLegTest, NormalAcquisitionPreservesSixLegMotion) {
+    std::vector<std::array<float,6>> fallback,tagged;
+    for(bool clock:{false,true}) {
+        fixture(0,true);
+        rinbo_config::MotionSession s(rinbo_config::Stage::Tripod,path);
+        PIDController f(s);
+        Access::six_leg_equivalence(f,clock,clock?tagged:fallback);
+    }
+    EXPECT_EQ(fallback,tagged);
 }

@@ -1,0 +1,738 @@
+--- a/rinbo_fpga_driver/src/fpga_server.cpp
++++ b/rinbo_fpga_driver/src/fpga_server.cpp
+@@ -1,4 +1,14 @@
+ #include "fpga_server.hpp"
++#include "capture.hpp"
++#include "command_order.hpp"
++#include <cmath>
++#include <random>
++
++static rslip_trace::Tap capture;
++static rslip_trace::Frame sample{};
++static rslip_trace::Order order;
++static uint64_t packet_count=0, packet_ns=0, accepted_rx=0;
++static bool disable_only=false;
+ 
+ volatile int motor_message_updated = 0;
+ volatile int fpga_message_updated = 0;
+@@ -8,10 +18,34 @@
+ motor_msg::MotorCmdStamped motor_cmd_data;
+ void motor_data_cb(motor_msg::MotorCmdStamped motor_msg)
+ {
+-    mutex_.lock();
++    std::lock_guard<std::mutex> lock(mutex_);
++    if (packet_count==core::dispatch_count) return; // dispatch_latest can repeat indefinitely
++    packet_count=core::dispatch_count;
++    packet_ns=core::dispatch_rx_ns;
++    const auto& m=motor_msg;
++    bool disabled=true;
++    for (auto leg:{&m.l1(),&m.l2(),&m.l3(),&m.r1(),&m.r2(),&m.r3()}) {
++        if (!std::isfinite(leg->voltage())) { ++order.rejected; return; }
++        if (leg->enable()) disabled=false;
++    }
++    if (!(m.has_header() && m.has_l1() && m.has_l2() && m.has_l3() &&
++          m.has_r1() && m.has_r2() && m.has_r3() && m.has_sl1() && m.has_sl2() &&
++          m.has_sl3() && m.has_sr1() && m.has_sr2() && m.has_sr3())) {
++        ++order.rejected; return;
++    }
++    const auto duplicates=order.duplicate;
++    if (!order.accept(m.header().frameid(),sample.nonce,m.header().seq(),disabled)) {
++        // Never block an all-disabled packet, never replay its servo/reset payload.
++        if (disabled && duplicates==order.duplicate) {
++            disable_only=true;
++            motor_message_updated=0;
++        }
++        return;
++    }
++    disable_only=false;
++    accepted_rx=packet_ns;
+     motor_message_updated = 1;
+     motor_cmd_data = motor_msg;
+-    mutex_.unlock();
+ }
+ 
+ power_msg::PowerCmdStamped power_cmd_data;
+@@ -155,6 +189,8 @@
+     motor_state_reply.mutable_header()->mutable_stamp()->set_sec(t_stamp.tv_sec);
+     motor_state_reply.mutable_header()->mutable_stamp()->set_usec(t_stamp.tv_usec);
+ 
++    sample.seq=seq;
++    sample.acq=rslip_trace::now();
+     motor_msg::LegState* legs[6] = {
+         motor_state_reply.mutable_l1(),
+         motor_state_reply.mutable_l2(),
+@@ -166,10 +202,16 @@
+     for(int i = 0; i < 6; i++) {
+         auto* motor = legs[i];
+ 
+-        float current_position = (float)fpga_.moduleIO.read_ep_(i);
++        sample.enc[i]=fpga_.moduleIO.read_ep_(i);
++        sample.ep_status[i]=fpga_.moduleIO.last_op;
++        float current_position=float(sample.enc[i]);
+         uint32_t current_tick  = fpga_.moduleIO.read_tc_(i);
++        sample.tick[i]=current_tick;
++        sample.tick_status[i]=fpga_.moduleIO.last_op;
+         bool hall_effect       = fpga_.moduleIO.read_he_(i);
+ 
++        sample.hall[i]=hall_effect;
++        sample.hall_status[i]=fpga_.moduleIO.last_op;
+         motor->set_position(current_position);
+         motor->set_tick_count(current_tick);
+         motor->set_hall_effect(hall_effect);
+@@ -199,6 +241,7 @@
+               << motor_state_reply.sr3().position_encoder() << std::endl;
+     }
+     
++    motor_state_reply.mutable_header()->set_frameid("acq:"+std::to_string(sample.nonce)+":"+std::to_string(sample.acq));
+     motor_state_reply.set_servo_control_mode(servo_control_mode_);
+ 
+     mutex_.unlock();
+@@ -206,7 +249,34 @@
+ 
+ void Rinbo::processMotorCommands()
+ {
++    sample.updated=0;
++    sample.packets=packet_count;
++    sample.packet_ns=packet_ns;
++    sample.accepted=order.accepted;
++    sample.duplicate=order.duplicate;
++    sample.rejected=order.rejected;
++    sample.skipped=order.skipped;
++    sample.out_of_order=order.out_of_order;
++    if (disable_only) {
++        for (int i=0;i<6;++i) {
++            fpga_.moduleIO.write_en_(i,NiFpga_False);
++            sample.write_status[i]=fpga_.moduleIO.last_op;
++            sample.enable[i]=0;
++        }
++        sample.updated=2;
++        disable_only=false;
++    }
+     if (!motor_message_updated) return;
++    sample.updated=1;
++    sample.rx=accepted_rx;
++    sample.valid=rslip_trace::now();
++    sample.bridge=order.bridge;
++    sample.latch=order.latch;
++    sample.command=order.seq;
++    sample.request=order.request;
++    const auto& stamp=motor_cmd_data.header().stamp();
++    sample.cmd_wall=uint64_t(stamp.sec())*1000000000+stamp.usec()*1000;
++    bool writes_ok=true;
+     
+     const motor_msg::LegCmd* cmds[6] = {
+         &motor_cmd_data.l1(),
+@@ -221,22 +291,35 @@
+         const auto* cmd = cmds[i]; 
+ 
+         
++        sample.write_status[i]=0;
++        sample.enable[i]=cmd->enable();
++        sample.direction[i]=cmd->direction();
++        sample.reset[i]=cmd->reset_position();
++        sample.requested[i]=cmd->voltage();
+         fpga_.moduleIO.write_en_(i, cmd->enable());
++        NiFpga_MergeStatus(&sample.write_status[i],fpga_.moduleIO.last_op);
+         fpga_.moduleIO.write_dir_(i, cmd->direction());
++        NiFpga_MergeStatus(&sample.write_status[i],fpga_.moduleIO.last_op);
+         float v = cmd->voltage();
+ 	if (v < 0.0f || v > 4096.0f)
+ 	      printf("[WARN] leg %d voltage clamped: %f\n", i, v);
+         if (v < 0.0f) v = 0.0f;    
+ 	if (v > 4096.0f) v = 4096.0f;
+-	fpga_.moduleIO.write_iv_(i, (uint16_t)v); 
++	fpga_.moduleIO.write_iv_(i, (uint16_t)v);
++        NiFpga_MergeStatus(&sample.write_status[i],fpga_.moduleIO.last_op);
+         fpga_.moduleIO.write_state_(i, NiFpga_True);
++        NiFpga_MergeStatus(&sample.write_status[i],fpga_.moduleIO.last_op);
+         
+         if(cmd->reset_position()) {
+             fpga_.moduleIO.write_rp_(i, NiFpga_True);
++            NiFpga_MergeStatus(&sample.write_status[i],fpga_.moduleIO.last_op);
+             fpga_.moduleIO.write_rp_(i, NiFpga_False);
+-            
++            NiFpga_MergeStatus(&sample.write_status[i],fpga_.moduleIO.last_op);
+         }
++        sample.pwm[i]=uint16_t(v);
++        writes_ok=writes_ok && sample.write_status[i]>=0;
+     }
++    if (writes_ok) sample.write=rslip_trace::now();
+ 
+     const motor_msg::ServoCmd* servo_cmds[6] = {
+         &motor_cmd_data.sl1(),
+@@ -264,6 +347,8 @@
+                       core::Subscriber<motor_msg::MotorCmdStamped>& cmd_sub_,
+ 				      core::Publisher<motor_msg::MotorStateStamped>& state_pub_)
+ {
++    sample.start=rslip_trace::now();
++    sample.wall=rslip_trace::now(CLOCK_REALTIME);
+     core::spinOnce();
+     std::lock_guard<std::mutex> device_lock(main_mtx_);
+     mutex_.lock();
+@@ -282,8 +367,25 @@
+     motor_msg::MotorStateStamped motor_fb_msg;
+     powerboardPack(power_fb_msg);
+     motorPack(motor_fb_msg);
+-    state_pb_pub_.publish(power_fb_msg);
+-    state_pub_.publish(motor_fb_msg);
++    sample.driver=fpga_.status_;
++    sample.power=fpga_.power_read;
++    bool valid=true;
++    for (int i=0;i<6;++i)
++        valid=valid && sample.ep_status[i]>=0 && sample.hall_status[i]>=0 && sample.tick_status[i]>=0;
++    for (int i=0;i<8;++i) {
++        sample.volts[i]=fpga_.powerboard_V_list_[i];
++        sample.amps[i]=fpga_.powerboard_I_list_[i];
++    }
++    sample.digital=powerboard_state_[0];
++    sample.signal=powerboard_state_[1];
++    sample.relay=powerboard_state_[2];
++    sample.valid_motor=valid;
++    for (int i=0;i<16;++i) sample.adc[i]=fpga_.raw_adc[i];
++    if (sample.power>=0) state_pb_pub_.publish(power_fb_msg);
++    if (valid) state_pub_.publish(motor_fb_msg);
++    sample.end=rslip_trace::now();
++    sample.readback=rslip_trace::registers();
++    capture.push(sample);
+     console_.deviceUpdated();
+ 
+ }
+@@ -302,6 +404,9 @@
+ 
+     important_message("[FPGA Server] : Launched");
+     
++    std::random_device entropy;
++    sample.nonce=(uint64_t(entropy())<<32)|entropy()|1;
++    capture.start();
+     Rinbo rinbo;
+     
+     std::cout << "[Debug] Rinbo init done. Entering loop..." << std::endl;
+--- a/rinbo_fpga_driver/src/fpga_handler.cpp
++++ b/rinbo_fpga_driver/src/fpga_handler.cpp
+@@ -112,78 +112,78 @@
+ 
+ // Write FPGA status
+ void ModuleIO::write_motor_(uint32_t value){
+-    NiFpga_MergeStatus(&status_, NiFpga_WriteU32(fpga_session_, r_motor_, value));
++    NiFpga_MergeStatus(&status_, last_op=NiFpga_WriteU32(fpga_session_, r_motor_, value));
+ }
+ void ModuleIO::write_dir_(int index, NiFpga_Bool value){
+-    NiFpga_MergeStatus(&status_, NiFpga_WriteBool(fpga_session_, r_dir_[index], value));
++    NiFpga_MergeStatus(&status_, last_op=NiFpga_WriteBool(fpga_session_, r_dir_[index], value));
+ }
+ 
+ void ModuleIO::write_en_(int index, NiFpga_Bool value){
+-    NiFpga_MergeStatus(&status_, NiFpga_WriteBool(fpga_session_, r_en_[index], value));
++    NiFpga_MergeStatus(&status_, last_op=NiFpga_WriteBool(fpga_session_, r_en_[index], value));
+ }
+ 
+ void ModuleIO::write_iv_(int index, uint16_t value){
+-    NiFpga_MergeStatus(&status_, NiFpga_WriteU16(fpga_session_, r_iv_[index], value));
++    NiFpga_MergeStatus(&status_, last_op=NiFpga_WriteU16(fpga_session_, r_iv_[index], value));
+ }
+ 
+ void ModuleIO::write_rp_(int index, NiFpga_Bool value){
+-    NiFpga_MergeStatus(&status_, NiFpga_WriteBool(fpga_session_, r_rp_[index], value));
++    NiFpga_MergeStatus(&status_, last_op=NiFpga_WriteBool(fpga_session_, r_rp_[index], value));
+ }
+ 
+ void ModuleIO::write_state_(int index, NiFpga_Bool value){
+-    NiFpga_MergeStatus(&status_, NiFpga_WriteBool(fpga_session_, r_state_[index], value));
++    NiFpga_MergeStatus(&status_, last_op=NiFpga_WriteBool(fpga_session_, r_state_[index], value));
+ }
+ 
+ void ModuleIO::write_tx_data_(const uint8_t *tx_arr){
+-    NiFpga_MergeStatus(&status_, NiFpga_WriteArrayU8(fpga_session_, r_tx_, tx_arr, r_tx_size_));
++    NiFpga_MergeStatus(&status_, last_op=NiFpga_WriteArrayU8(fpga_session_, r_tx_, tx_arr, r_tx_size_));
+ }
+ 
+ void ModuleIO::write_cm_(uint16_t value){
+-    NiFpga_MergeStatus(&status_, NiFpga_WriteU16(fpga_session_, r_cm_, value));
++    NiFpga_MergeStatus(&status_, last_op=NiFpga_WriteU16(fpga_session_, r_cm_, value));
+ }
+ 
+ void ModuleIO::write_position_bus_(int index, uint16_t value){
+-    NiFpga_MergeStatus(&status_, NiFpga_WriteU16(fpga_session_, r_position_bus_[index], value));
++    NiFpga_MergeStatus(&status_, last_op=NiFpga_WriteU16(fpga_session_, r_position_bus_[index], value));
+ }
+ 
+ NiFpga_Bool ModuleIO::read_dir_(int index){
+-    NiFpga_Bool value;
+-    NiFpga_MergeStatus(&status_, NiFpga_ReadBool(fpga_session_, r_dir_[index], &value));
++    NiFpga_Bool value{};
++    NiFpga_MergeStatus(&status_, last_op=NiFpga_ReadBool(fpga_session_, r_dir_[index], &value));
+     return value;
+ }
+ 
+ NiFpga_Bool ModuleIO::read_he_(int index){
+-    NiFpga_Bool value;
+-    NiFpga_MergeStatus(&status_, NiFpga_ReadBool(fpga_session_, r_he_[index], &value));
++    NiFpga_Bool value{};
++    NiFpga_MergeStatus(&status_, last_op=NiFpga_ReadBool(fpga_session_, r_he_[index], &value));
+     return value;
+ }
+ int32_t ModuleIO::read_ep_(int index){
+-    int32_t value;
+-    NiFpga_MergeStatus(&status_, NiFpga_ReadI32(fpga_session_, r_ep_[index], &value));
++    int32_t value{};
++    NiFpga_MergeStatus(&status_, last_op=NiFpga_ReadI32(fpga_session_, r_ep_[index], &value));
+     return value;
+ }   
+ 
+ uint32_t ModuleIO::read_tc_(int index){
+-    uint32_t value;
+-    NiFpga_MergeStatus(&status_, NiFpga_ReadU32(fpga_session_, r_tc_[index], &value));
++    uint32_t value{};
++    NiFpga_MergeStatus(&status_, last_op=NiFpga_ReadU32(fpga_session_, r_tc_[index], &value));
+     return value;
+ }
+ 
+ void ModuleIO::read_rx_data_(uint8_t *rx_arr){
+-    NiFpga_MergeStatus(&status_, NiFpga_ReadArrayU8(fpga_session_, r_rx_, rx_arr, r_rx_size_));
++    NiFpga_MergeStatus(&status_, last_op=NiFpga_ReadArrayU8(fpga_session_, r_rx_, rx_arr, r_rx_size_));
+ }
+ 
+ uint16_t ModuleIO::read_position_encoder_(int index){
+     
+     uint16_t result_value = 0; 
+-    NiFpga_MergeStatus(&status_, NiFpga_ReadU16(fpga_session_, r_position_encoder_[index], &result_value));
++    NiFpga_MergeStatus(&status_, last_op=NiFpga_ReadU16(fpga_session_, r_position_encoder_[index], &result_value));
+ 
+     return result_value;
+ }
+ 
+ NiFpga_Bool ModuleIO::read_stop_(){
+-    NiFpga_Bool value;
+-    NiFpga_MergeStatus(&status_, NiFpga_ReadBool(fpga_session_, r_stop_, &value));
++    NiFpga_Bool value{};
++    NiFpga_MergeStatus(&status_, last_op=NiFpga_ReadBool(fpga_session_, r_stop_, &value));
+     return value;
+ }
+ 
+@@ -270,11 +270,12 @@
+ void FpgaHandler::read_powerboard_data_()
+ {
+     
+-    uint16_t rx_arr[16];
+-    NiFpga_MergeStatus(&status_, NiFpga_ReadArrayU16(session_, NiFpga_FPGA_POWER_RS485_v2_IndicatorArrayU16_Data, rx_arr, NiFpga_FPGA_POWER_RS485_v2_IndicatorArrayU16Size_Data));
++    uint16_t rx_arr[16]{};
++    NiFpga_MergeStatus(&status_, power_read=NiFpga_ReadArrayU16(session_, NiFpga_FPGA_POWER_RS485_v2_IndicatorArrayU16_Data, rx_arr, NiFpga_FPGA_POWER_RS485_v2_IndicatorArrayU16Size_Data));
+ 
+     for (int i = 0; i < 16; i++)
+     {
++        raw_adc[i]=rx_arr[i];
+         if (i % 2 == 0)powerboard_I_list_[i / 2] = rx_arr[i] * powerboard_Ifactor[i / 2] + powerboard_Ioffset[i / 2];
+         if (i % 2 == 1)powerboard_V_list_[(i - 1) / 2] = rx_arr[i] * powerboard_Vfactor[(i - 1) / 2] + powerboard_Voffset[(i - 1) / 2];
+     }
+--- /dev/null
++++ b/rinbo_fpga_driver/src/capture.hpp
+@@ -0,0 +1,87 @@
++#pragma once
++#include <atomic>
++#include <cstdint>
++#include <cstdio>
++#include <thread>
++#include <sys/socket.h>
++#include <sys/un.h>
++#include <unistd.h>
++#include <ctime>
++#include <cstddef>
++#include <cstring>
++
++namespace rslip_trace {
++inline uint64_t now(clockid_t id=CLOCK_MONOTONIC) {
++    timespec t{};
++    clock_gettime(id,&t);
++    return uint64_t(t.tv_sec)*1000000000+t.tv_nsec;
++}
++// Linux x86-64 / aarch64, little endian, fixed offsets. No pointers.
++struct Registers {
++    uint64_t stamp;
++    int32_t status;
++    uint16_t input[6];
++    uint8_t enable[6],direction[6],power[3],stop;
++};
++// Access only while holding the already shared device mutex.
++inline Registers& registers() { static Registers snapshot{}; return snapshot; }
++struct Frame {
++    uint64_t nonce, start, wall, acq, end, rx, valid, write, bridge, cmd_wall;
++    uint32_t seq, command, request, latch, accepted, duplicate, rejected, skipped, overflow, updated;
++    int32_t driver, power;
++    int32_t enc[6], ep_status[6], hall_status[6], tick_status[6], write_status[6];
++    uint32_t tick[6];
++    float requested[6], volts[8], amps[8];
++    uint16_t pwm[6];
++    uint8_t enable[6], direction[6], reset[6], hall[6];
++    uint32_t send_failures;
++    uint64_t packets, packet_ns;
++    uint16_t adc[16];
++    uint8_t digital,signal,relay,valid_motor;
++    uint32_t out_of_order;
++    Registers readback;
++};
++static_assert(sizeof(Frame)==496,"update trace decoder with schema");
++class Tap {
++    static constexpr unsigned size=1024;
++    Frame slots[size]{};
++    std::atomic<unsigned> head{0},tail{0};
++    std::atomic<bool> done{false};
++    std::thread worker;
++    uint32_t drops=0;
++    void drain() {
++        int fd=socket(AF_UNIX,SOCK_DGRAM|SOCK_NONBLOCK|SOCK_CLOEXEC,0);
++        if (fd<0) return;
++        sockaddr_un addr{};
++        addr.sun_family=AF_UNIX;
++        const char name[]="rslip.trace.v1";
++        memcpy(addr.sun_path+1,name,sizeof(name)-1);
++        uint32_t failed=0;
++        while (!done.load() || head.load()!=tail.load()) {
++            unsigned t=tail.load();
++            if (t==head.load()) { usleep(2000); continue; }
++            Frame& f=slots[t];
++            f.send_failures=failed;
++            if (sendto(fd,&f,sizeof(f),MSG_DONTWAIT|MSG_NOSIGNAL,
++                reinterpret_cast<sockaddr*>(&addr),offsetof(sockaddr_un,sun_path)+sizeof(name))<0)
++                ++failed;
++            tail.store((t+1)%size);
++        }
++        close(fd);
++    }
++public:
++    void start() noexcept {
++        try { worker=std::thread(&Tap::drain,this); }
++        catch (...) { std::fputs("trace worker unavailable\n",stderr); }
++    }
++    ~Tap() { done=true; if(worker.joinable()) worker.join(); }
++    bool push(const Frame& frame) {
++        unsigned h=head.load(), next=(h+1)%size;
++        if (next==tail.load()) { ++drops; return false; }
++        slots[h]=frame;
++        slots[h].overflow=drops;
++        head.store(next);
++        return true;
++    }
++};
++}
+--- /dev/null
++++ b/rinbo_fpga_driver/src/command_order.hpp
+@@ -0,0 +1,41 @@
++#pragma once
++#include <cstdint>
++#include <string>
++#include <limits>
++namespace rslip_trace {
++// Bound the sender to this driver's lifetime. Only disabled frames can
++// establish the initial stream or move the existing Bridge generation.
++struct Order {
++    uint64_t bridge=0;
++    uint32_t latch=0,seq=0,request=0,accepted=0,duplicate=0,rejected=0,skipped=0,out_of_order=0;
++    static bool field(const char*& p,uint64_t& value,char end) {
++        value=0;
++        if(*p<'0'||*p>'9') return false;
++        while (*p>='0' && *p<='9') {
++            unsigned d=unsigned(*p++-'0');
++            if (value>(UINT64_MAX-d)/10) return false;
++            value=value*10+d;
++        }
++        return *p++==end;
++    }
++    bool accept(const std::string& id,uint64_t nonce,uint32_t n,bool disabled) {
++        const char* p=id.c_str();
++        uint64_t driver,b,g,r;
++        if (!field(p,driver,':') || !field(p,b,':') || !field(p,g,':') ||
++            !field(p,r,0) || p!=id.c_str()+id.size()+1 || !b || driver!=nonce ||
++            g>UINT32_MAX || r>UINT32_MAX || b<bridge || (b==bridge && g<latch)) {
++            ++rejected; return false;
++        }
++        if (b!=bridge || g!=latch) {
++            if (!disabled) { ++rejected; return false; }
++        } else {
++            uint32_t delta=n-seq;
++            if (!delta) { ++duplicate; return false; }
++            if (delta>=0x80000000u) { ++out_of_order; ++rejected; return false; }
++            skipped+=delta-1;
++        }
++        bridge=b; latch=g; seq=n; request=r; ++accepted;
++        return true;
++    }
++};
++}
+--- a/rinbo_fpga_driver/src/dashboard.hpp
++++ b/rinbo_fpga_driver/src/dashboard.hpp
+@@ -1,3 +1,4 @@
++#include "capture.hpp"
+ // Private AF_UNIX endpoint, reachable only through authenticated sbRIO SSH.
+ #include <sys/socket.h>
+ #include <sys/un.h>
+@@ -40,18 +41,21 @@
+     auto u16=[&](uint32_t reg) {uint16_t v=0;merge(NiFpga_ReadU16(io.fpga_session_,reg,&v));return v;};
+     auto u32=[&](uint32_t reg) {uint32_t v=0;merge(NiFpga_ReadU32(io.fpga_session_,reg,&v));return v;};
+     auto i32=[&](uint32_t reg) {int32_t v=0;merge(NiFpga_ReadI32(io.fpga_session_,reg,&v));return v;};
++    // Opportunistic copy only: never initiate a dashboard request for recording.
++    auto& rb=rslip_trace::registers();
++    rb.stamp=rslip_trace::now();
+     const char* mode=getenv("RSLIP_FPGA_GUI_MODE");
+     std::ostringstream out;
+     out<<"{\"protocol\":3,\"pid\":"<<getpid()<<",\"instance\":"<<jsonString(mode?mode:"")
+        <<",\"updates\":"<<updates_.load()<<",\"age_ms\":"<<(updated_ms_?dashMillis()-updated_ms_.load():999999)
+        <<",\"manual\":"<<(mode&&*mode?"true":"false")<<",\"power_requested\":[";
+     for(int i=0;i<3;++i)out<<(i?",":"")<<int(power_->at(i));
+-    out<<"],\"power_register\":["<<bit(fpga_->w_pb_digital_)<<","<<bit(fpga_->w_pb_signal_)<<","<<bit(fpga_->w_pb_power_)
+-       <<"],\"cm\":"<<u16(io.r_cm_)<<",\"stop\":"<<bit(io.r_stop_)<<",\"motors\":[";
++    out<<"],\"power_register\":["<<int(rb.power[0]=bit(fpga_->w_pb_digital_))<<","<<int(rb.power[1]=bit(fpga_->w_pb_signal_))<<","<<int(rb.power[2]=bit(fpga_->w_pb_power_))
++       <<"],\"cm\":"<<u16(io.r_cm_)<<",\"stop\":"<<int(rb.stop=bit(io.r_stop_))<<",\"motors\":[";
+     for(int i=0;i<6;++i) {
+         out<<(i?",":"")<<"{\"id\":"<<i<<",\"pos\":"<<i32(io.r_ep_[i])<<",\"tc\":"<<u32(io.r_tc_[i])
+-           <<",\"hall\":"<<bit(io.r_he_[i])<<",\"enable\":"<<bit(io.r_en_[i])<<",\"direction\":"<<bit(io.r_dir_[i])
+-           <<",\"input\":"<<u16(io.r_iv_[i])<<",\"state\":"<<bit(io.r_state_[i])<<",\"reset\":"<<bit(io.r_rp_[i])
++           <<",\"hall\":"<<bit(io.r_he_[i])<<",\"enable\":"<<int(rb.enable[i]=bit(io.r_en_[i]))<<",\"direction\":"<<int(rb.direction[i]=bit(io.r_dir_[i]))
++           <<",\"input\":"<<(rb.input[i]=u16(io.r_iv_[i]))<<",\"state\":"<<bit(io.r_state_[i])<<",\"reset\":"<<bit(io.r_rp_[i])
+            <<",\"servo_encoder\":"<<u16(io.r_position_encoder_[i])<<",\"servo_target\":"<<u16(io.r_position_bus_[i])<<"}";
+     }
+     out<<"],\"channels\":[";
+@@ -61,6 +65,7 @@
+            <<",\"voltage_factor\":"<<finiteNumber(fpga_->powerboard_Vfactor[i])<<",\"voltage_offset\":"<<finiteNumber(fpga_->powerboard_Voffset[i])
+            <<",\"current_factor\":"<<finiteNumber(fpga_->powerboard_Ifactor[i])<<",\"current_offset\":"<<finiteNumber(fpga_->powerboard_Ioffset[i])<<"}";
+     }
++    rb.status=status;
+     read_status_=status;
+     out<<"],\"read_status\":"<<status<<"}";
+     return out.str();
+--- a/rinbo_fpga_driver/include/fpga_handler.hpp
++++ b/rinbo_fpga_driver/include/fpga_handler.hpp
+@@ -25,6 +25,7 @@
+     ModuleIO(NiFpga_Status status_, NiFpga_Session fpga_session_);
+     ModuleIO(){};
+ 
++    NiFpga_Status last_op=0;
+     NiFpga_Status status_;
+     NiFpga_Session fpga_session_;
+     void setSession(NiFpga_Session session);
+@@ -82,6 +83,8 @@
+   FpgaHandler();
+   ~FpgaHandler();
+   ModuleIO moduleIO;
++  uint16_t raw_adc[16]{};
++  NiFpga_Status power_read=0;
+   NiFpga_Session session_;
+   NiFpga_Status status_;
+ 
+--- a/rinbo_fpga_driver/transport-recovery-20260914/NodeHandler.h
++++ b/rinbo_fpga_driver/transport-recovery-20260914/NodeHandler.h
+@@ -32,6 +32,7 @@
+     using grpc::Status;
+     std::condition_variable spin_cv;
+     std::mutex spin_mutex_;
++    thread_local uint64_t dispatch_rx_ns=0, dispatch_count=0;
+     void spinOnce() {
+         spin_cv.notify_all();
+     }
+@@ -59,6 +60,7 @@
+         NodeHandler* nh_;
+         FunctionType cb_func;
+         std::queue<T> msgs_queue;
++        uint64_t packet_ns=0, packets=0;
+         std::mutex mutex_;
+         std::mutex queue_mutex_;
+         
+@@ -283,6 +285,9 @@
+                                     std::lock_guard<std::mutex> lock(this->queue_mutex_);
+                                     if (this->msgs_queue.size() > maxSize) this->msgs_queue.pop();
+                                     this->msgs_queue.push(msg);
++                                    this->packet_ns=std::chrono::duration_cast<std::chrono::nanoseconds>(
++                                        std::chrono::steady_clock::now().time_since_epoch()).count();
++                                    ++this->packets;
+                                 }
+                                 else {
+                                     break;
+@@ -339,8 +344,15 @@
+                 }
+                 // A callback may publish or wait on ROS/network I/O. Never
+                 // hold the global dispatcher or TCP receiver queue across it.
+-                rinbo_transport::dispatch_latest(this->queue_mutex_, this->msgs_queue,
+-                    [this](const T& message) { this->cb_func(message); });
++                T latest;
++                {
++                    std::lock_guard<std::mutex> lock(this->queue_mutex_);
++                    if (this->msgs_queue.empty()) continue;
++                    latest=this->msgs_queue.back();
++                    dispatch_rx_ns=this->packet_ns;
++                    dispatch_count=this->packets;
++                }
++                this->cb_func(latest);
+             }
+             
+         });
+--- /dev/null
++++ b/rinbo_fpga_driver/transport-recovery-20260914/TCPSocket.h
+@@ -0,0 +1,168 @@
++#include <cerrno>
++#include <vector>
++#ifndef TCP_SOCKET_H
++#define TCP_SOCKET_H
++#include <google/protobuf/message.h>
++#include <google/protobuf/descriptor.h>
++#include <google/protobuf/io/zero_copy_stream_impl.h>
++#include <google/protobuf/io/coded_stream.h>
++#include <google/protobuf/io/zero_copy_stream_impl_lite.h>
++
++#include <netinet/in.h>
++#include <resolv.h>
++#include <sys/types.h>
++#include <sys/socket.h>
++#include <arpa/inet.h>
++#include <unistd.h>
++
++#include <iostream>
++
++/* specific for protobuf sending */
++namespace core{
++    template<class T>
++    class ServerSocket {
++        public:
++        ServerSocket() {}
++        ServerSocket(int sock) : socket_(sock) {}
++        bool SocketHandler(T &msg) {
++            // TCP can split even the four-byte little-endian prefix.
++            unsigned char h[4];
++            if (!exact(h,sizeof(h))) return false;
++            uint32_t n=uint32_t(h[0]) | (uint32_t(h[1])<<8) |
++                       (uint32_t(h[2])<<16) | (uint32_t(h[3])<<24);
++            if (!n || n>1024*1024) return false; // bounded ROS robot telemetry
++            std::vector<unsigned char> body(n);
++            return exact(body.data(),n) && msg.ParseFromArray(body.data(),int(n));
++        }
++        void disconnect() {
++            int result = close(this->socket_);
++            if (result == 0) {
++                std::cout << "Successfully close socket\n";
++            } else {
++                std::cerr << "Error closing socket\n";
++            }
++        }
++        private:
++        int socket_;
++        bool exact(unsigned char* dst, size_t n) {
++            while (n) {
++                ssize_t count=recv(socket_,dst,n,0);
++                if (count<0 && errno==EINTR) continue;
++                if (count<=0) return false;
++                dst+=count;
++                n-=count;
++            }
++            return true;
++        }
++    };
++    class ClientSocket {
++        public:
++        ClientSocket() {}
++        ClientSocket(bool &ret) {
++            this->socket_ = socket(AF_INET, SOCK_STREAM, 0);
++            if(this->socket_ == -1){
++                std::cerr << "Error create TCP client.\n";
++            }
++            int* sockopt_ptr = (int*)malloc(sizeof(int));
++            *sockopt_ptr = 1;
++            if( (setsockopt(this->socket_, SOL_SOCKET, SO_REUSEADDR, (char*)sockopt_ptr, sizeof(int)) == -1 )||
++            (setsockopt(this->socket_, SOL_SOCKET, SO_KEEPALIVE, (char*)sockopt_ptr, sizeof(int)) == -1 ) ){
++                std::cerr << "Error setting TCP client.\n";
++                ret = false;
++            }
++            ret = true;
++        }
++        void disconnect() {
++            int result = close(this->socket_);
++            if (result == 0) {
++                std::cout << "Successfully close socket\n";
++            } else {
++                std::cerr << "Error closing socket\n";
++            }
++        }
++        bool Connect(std::string server_ip, uint32_t server_port) {
++            sockaddr_in server_addr;
++            server_addr.sin_family = AF_INET ;
++            server_addr.sin_port = htons(server_port);
++            memset(&(server_addr.sin_zero), 0, 8);
++            server_addr.sin_addr.s_addr = inet_addr(server_ip.c_str());
++            if( connect( this->socket_, (sockaddr*)&server_addr, sizeof(server_addr)) == -1 ){
++                std::cerr << "Error connecting to TCP server.\n";
++                return false;
++            }
++            return true;
++        }
++        bool Send(const std::string& data) {
++            size_t offset=0;
++            while (offset<data.size()) {
++                ssize_t n=send(socket_,data.data()+offset,data.size()-offset,MSG_NOSIGNAL);
++                if (n<0 && errno==EINTR) continue;
++                if (n<=0) return false;
++                offset+=n;
++            }
++            return true;
++        }
++        private:
++        int socket_;
++    };
++    class AcceptorSocket {
++        public:
++        AcceptorSocket() {}
++        AcceptorSocket(std::string server_ip, uint32_t &server_port, bool &ret) {
++            this->socket_ = socket(AF_INET, SOCK_STREAM, 0);
++            if (this->socket_ < 0) {
++                std::cerr << "Error creating tcp socket.\n";
++                ret = false;
++            }
++            int* sockopt_ptr = (int*)malloc(sizeof(int));
++            *sockopt_ptr = 1;
++            if( (setsockopt(this->socket_, SOL_SOCKET, SO_REUSEADDR, (char*)sockopt_ptr, sizeof(int)) == -1 )||
++            (setsockopt(this->socket_, SOL_SOCKET, SO_KEEPALIVE, (char*)sockopt_ptr, sizeof(int)) == -1 ) ){
++                std::cerr << "Error setting TCP server.\n";
++                ret = false;
++            }
++            sockaddr_in serverAddr;
++            serverAddr.sin_family = AF_INET;
++            serverAddr.sin_port = htons(0);
++            serverAddr.sin_addr.s_addr = inet_addr(server_ip.c_str());
++            if (bind(this->socket_, (sockaddr*)&serverAddr, sizeof(serverAddr)) < 0) {
++                std::cerr << "Error binding.\n";
++                close(this->socket_);
++                ret = false;
++            }
++            sockaddr_in addr;
++            socklen_t addr_len = sizeof(addr);
++            if (getsockname(this->socket_, (sockaddr*)&addr, &addr_len) == 0) {
++                server_port = ntohs(addr.sin_port);
++            }
++            if(listen(this->socket_, 10) == -1 ){
++                std::cerr << "Error Listening.\n";
++                ret = false;
++            }
++            ret = true;
++        }
++        void disconnect() {
++            int result = close(this->socket_);
++            if (result == 0) {
++                std::cout << "Successfully close acceptor socket\n";
++            } else {
++                std::cerr << "Error closing acceptor socket\n";
++            }
++        }
++        bool Accept(int &s_sock) {
++            int sock;
++            socklen_t addr_size = sizeof(sockaddr_in);
++            sockaddr_in sadr;
++            if((sock = accept( this->socket_, (sockaddr*)&sadr, &addr_size))!= -1) {
++                s_sock = sock;
++                return true;
++            }
++            std::cerr << "Error Accepting.\n";
++            return false;
++        }
++        private:
++        int socket_;
++    };
++}
++
++#endif
+\ No newline at end of file

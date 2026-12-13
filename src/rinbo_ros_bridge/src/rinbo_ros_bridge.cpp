@@ -117,6 +117,10 @@ bool arbiter_ready_publish_time_valid = false;
 std::chrono::steady_clock::time_point last_arbiter_heartbeat_publish_time;
 bool arbiter_heartbeat_publish_time_valid = false;
 std::string bridge_boot_id;
+// Protected by mutex_grpc_motor_cmd. Identifies driver lifetime, not motor authorization.
+std::string driver_nonce;
+const int64_t bridge_start_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
+    std::chrono::steady_clock::now().time_since_epoch()).count();
 uint32_t motor_latch_generation = 0;
 std::atomic<bool> software_estop_asserted{false};
 rinbo_ros_bridge::PowerCommandEpochGuard power_command_epoch_guard;
@@ -527,6 +531,9 @@ void publish_motor_command_to_grpc_locked(
     grpc_motor_cmd.set_servo_control_mode(command.servo_control_mode);
     const auto output_stamp = bridge_node->now();
     const int64_t output_stamp_ns = output_stamp.nanoseconds();
+    grpc_motor_cmd.mutable_header()->set_frameid(driver_nonce + ":" +
+        std::to_string(bridge_start_ns) + ":" + std::to_string(motor_latch_generation) +
+        ":" + std::to_string(command.header.seq));
     grpc_motor_cmd.mutable_header()->set_seq(++grpc_motor_output_sequence);
     grpc_motor_cmd.mutable_header()->mutable_stamp()->set_sec(
         output_stamp_ns / 1000000000LL);
@@ -984,6 +991,9 @@ void grpc_motor_state_cb(motor_msg::MotorStateStamped state) {
 
     {
         std::lock_guard<std::mutex> command_lock(mutex_grpc_motor_cmd);
+        const auto& tag = source_header.frameid();
+        if (tag.compare(0,4,"acq:")==0 && tag.find(':',4)!=std::string::npos)
+            driver_nonce = tag.substr(4,tag.find(':',4)-4);
         if (!last_servo_targets_valid) {
             for (std::size_t index = 0; index < last_servo_targets.size(); ++index) {
                 last_servo_targets[index] = grpc_servos[index]->position_encoder();
@@ -993,6 +1003,7 @@ void grpc_motor_state_cb(motor_msg::MotorStateStamped state) {
     }
 
     ros_motor_state.servo_control_mode = grpc_motor_state.servo_control_mode();
+    ros_motor_state.header.frame_id = source_header.frameid();
     ros_motor_state.header.seq = grpc_motor_state.header().seq();
     // sbRIO and Jetson do not have a guaranteed shared epoch.  The ROS source
     // is this bridge, so use Jetson receipt time for downstream age checks and
