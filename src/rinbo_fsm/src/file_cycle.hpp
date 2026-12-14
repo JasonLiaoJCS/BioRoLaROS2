@@ -52,7 +52,10 @@ struct FileCycle {
     }
     tripod::Reference sample(unsigned i,double phase,double rate,double origin) const {
         const double turns=std::floor(phase/period);
-        const double t=phase-turns*period;
+        // At an exact wrap a fused multiply-subtract can leave a tiny
+        // negative residual. Avoid interpolating row zero against itself.
+        const double residual=phase-turns*period;
+        const double t=residual<0.0 ? 0.0 : residual;
         auto next=std::upper_bound(rows.begin(),rows.end(),t,[](double x,const Row& row){return x<row[0];});
         const auto& a=next==rows.begin()?rows.front():*(next-1);
         const bool wrap=next==rows.end();

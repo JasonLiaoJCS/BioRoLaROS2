@@ -425,7 +425,9 @@ class Native:
                     gait_args=('--single-leg',selection['leg'])
                 else:
                     from .cycle_file import prepare
-                    plan = prepare(self.root,r.site(),selection['speed'],measured=selection['cycle']=='mixed606-cad')
+                    cad = selection['cycle']=='mixed606-cad'
+                    plan = prepare(self.root, r.site(), selection['speed'], measured=cad,
+                                   table='mixed606' if cad else selection['cycle'])
                     gait_args=('--cycle-plan',str(plan))
             if action == 'RLStart':
                 if self.motion_kind == 'RLStart':

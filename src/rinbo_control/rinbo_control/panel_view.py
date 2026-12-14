@@ -48,6 +48,7 @@ COMMANDS.update({
     'settings':'a', '設定':'a', 'models':'models', '模型':'models',
 })
 PAGES = {'main':'首頁', 'gait':'整機操作', 'single':'單腳 T ratio 測試', 'trajectory':'檔案軌跡', 'data':'資料與診斷', 'more':'更多功能', 'wire':'接線快測', 'wire_more':'接線設定與量測', 'manual':'逐腳調機', 'policy':'RL / Policy',
+         'trajectory_ref':'純 R-SLIP', 'trajectory_mixed':'mixed606',
          'settings':'設定', 'logs':'操作紀錄', 'manual_more':'逐腳進階', 'policy_more':'RL 工具'}
 
 
@@ -411,7 +412,7 @@ def native_dashboard(site, snapshot, last_result, *, demo=False, plan=None, work
         title += '  /  '+POSITIONS[wire_leg]+' '+wire_leg
     # Beside a not-ready link, name the key that connects. On wire pages a bare
     # 1 selects leg L1, so those pages point to the named command instead.
-    connect_key = 'connect' if page.startswith('wire') else '1'
+    connect_key = 'connect' if page.startswith(('wire','trajectory')) else '1'
     if width < 52:
         heading = title+(' 〔演練〕' if demo else '')
         count = f'腳 {6-len(mask)}/6' if mask is not None else legs
@@ -475,13 +476,27 @@ def native_dashboard(site, snapshot, last_result, *, demo=False, plan=None, work
             lines.append(columns(foot('L'),foot('R')))
         lines += ['', '[tr] 設目標倍率　[z] 下載最近錄製　[g] 回整機']
     elif page == 'trajectory':
-        lines += ['mixed606　每週期 473 筆六腳角度',
-                  '[v] 預覽六腳起始角　不會動作',
-                  '[run] 慢速追軌　0.1×，每圈 4.73 秒',
-                  '[track 1] 依檔案原速追軌　1×，每圈 0.473 秒',
-                  '各腳站姿為 0°，沿用 Tripod 轉向，自動對到第一筆。',
-                  '自訂速度可輸入 track 0.2',
-                  '[g] 回整機']
+        from .cycle_file import RSLIP, table_label
+        lines += ['選擇軌跡檔案　選檔不會啟動', '',
+                  '[1] '+table_label('mixed606'), '    RL 訓練軌跡，12/12 實驗使用',
+                  '[2] '+table_label(RSLIP), '    純 R-SLIP，A、B 組相差半個週期',
+                  '', '選檔後可預覽起始角度、選擇速度。',
+                  '原有捷徑 [v] 預覽 mixed606　[run] 0.1×']
+    elif page in ('trajectory_ref','trajectory_mixed'):
+        from .cycle_file import RSLIP, table_label
+        pure=page=='trajectory_ref'
+        lines += [table_label(RSLIP if pure else 'mixed606'),
+                  '[v] 預覽起始角度　[y] 重選檔案',
+                  '以 Standing 為零，先對位再加速。', '',
+                  '選擇播放速度',
+                  '[1] 慢速　0.1×　每圈 4.733 秒',
+                  '[2] 慢速　0.25× 每圈 1.893 秒',
+                  '[3] 原速　1×　　每圈 0.473 秒', '']
+        if pure:
+            lines += ['RSLIPref 每場獨立錄製',
+                      '選 y 錄 Orin 或 d 錄雙端，略過即取消。']
+        else:
+            lines += ['自訂速度可輸入 track 0.2']
     elif page == 'data':
         lines.extend(['[r] 最近錄製　按時間選一場下載', '', '看機器人現在的狀態',
                       columns('[counts] 即時 12 路編碼器','[v] 六腳位置與八路電源'),

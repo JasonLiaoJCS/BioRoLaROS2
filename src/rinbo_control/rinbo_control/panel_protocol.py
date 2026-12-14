@@ -54,7 +54,10 @@ def validate(request):
     if action=='Tripod' and data is not None:
         if not isinstance(data,dict): raise ValueError('invalid gait selection')
         if set(data)=={'leg'} and data['leg'] in ('L1','L2','L3','R1','R2','R3'): return request
-        if (set(data)=={'cycle','speed'} and data['cycle'] in ('mixed606','mixed606-cad') and type(data['speed']) in (int,float)
+        from .cycle_file import RSLIP
+        if data.get('cycle') == RSLIP and request.get('record') is not True:
+            raise ValueError('R-SLIP 需獨立錄製，請選 y 或 d。未啟動追軌。')
+        if (set(data)=={'cycle','speed'} and data['cycle'] in ('mixed606','mixed606-cad',RSLIP) and type(data['speed']) in (int,float)
                 and 0<data['speed']<=1): return request
         raise ValueError('invalid gait selection')
     fields = {'WireTest': {'leg', 'kind', 'value', 'site_hash'},

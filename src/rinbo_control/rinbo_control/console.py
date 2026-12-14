@@ -2,6 +2,7 @@
 import argparse
 import copy
 import fcntl
+import math
 import os
 from pathlib import Path
 import select
@@ -535,6 +536,7 @@ def _menu(runtime, settings, settings_path, demo, job):
     port = settings.get('port', 50051)
     shared = getattr(runtime, 'shared_panel', False)
     page = 'main'
+    ref_recording = False
     def choose_recording(action):
         import termios
         if not sys.stdin.isatty(): return False
@@ -544,7 +546,13 @@ def _menu(runtime, settings, settings_path, demo, job):
             termios.tcsetattr(fd,termios.TCSANOW,stop_keys.saved)
         try:
             while True:
-                answer=ask('這次'+LABELS.get(action,action)+'錄資料？ y Orin／d Orin＋sbRIO（換向診斷）／Enter 略過／q 取消').lower()
+                if ref_recording and action=='Tripod':
+                    answer=ask('RSLIPref 獨立錄製　[y] Orin　[d] 雙端\n'
+                               '[Enter / q] 取消追軌　[e] 急停\n選擇').lower()
+                    if answer in ('','n','0','否','不要'):
+                        raise Cancelled('已取消 R-SLIP，未啟動追軌')
+                else:
+                    answer=ask('這次'+LABELS.get(action,action)+'錄資料？ y Orin／d Orin＋sbRIO（換向診斷）／Enter 略過／q 取消').lower()
                 if answer=='d': return 'dual'
                 if answer in ('y','1','是','要'): return True
                 if answer in ('','n','0','否','不要'): return False
@@ -735,7 +743,8 @@ def _menu(runtime, settings, settings_path, demo, job):
             run_plan = None
             if shared:
                 if choice in ('up', '回', '返回'):
-                    page = {'single':'gait', 'trajectory':'gait', 'wire_more':'wire',
+                    page = {'trajectory_ref':'trajectory','trajectory_mixed':'trajectory',
+                            'single':'gait', 'trajectory':'gait', 'wire_more':'wire',
                             'manual_more':'manual', 'policy_more':'policy',
                             'settings':'more', 'logs':'more'}.get(page, 'main')
                     continue
@@ -751,7 +760,21 @@ def _menu(runtime, settings, settings_path, demo, job):
                     elif choice.isdecimal() and choice != '0':
                         raise ValueError('請選腳名，例如 L2。整機操作請輸入 g。')
                 if page == 'trajectory':
+                    if choice in ('1','2'):
+                        page = 'trajectory_mixed' if choice=='1' else 'trajectory_ref'
+                        continue
+                    if choice.isdecimal():
+                        raise ValueError('請先選 1 或 2，選擇檔案不會啟動馬達。')
                     choice = {'v':'preview', 'run':'track'}.get(choice, choice)
+                elif page in ('trajectory_ref','trajectory_mixed'):
+                    cmd = 'ref' if page=='trajectory_ref' else 'track'
+                    if choice in ('1','2','3','run'):
+                        speed = {'1':'0.1','2':'0.25','3':'1','run':'0.1'}[choice]
+                        choice = cmd+' '+speed
+                    elif choice=='v':
+                        choice = 'ref' if cmd=='ref' else 'preview'
+                    elif choice.isdecimal():
+                        raise ValueError('請選速度 1、2 或 3，按 up 回到檔案清單。')
                 if page == 'data':
                     if re.fullmatch(r'sd(?:[+-]|t?[1-6])?',choice):
                         if demo:
@@ -815,15 +838,25 @@ def _menu(runtime, settings, settings_path, demo, job):
                     last_result=align(Path(settings_path).parent,runtime.site(),ask,say)
                     extra_view='last'
                     continue
-                if choice in ('preview','軌跡預覽'):
-                    from .cycle_file import samples, PERIOD, LEGS as CYCLE_LEGS
-                    rows=samples()
-                    last_result=(f'mixed606　{len(rows)} 筆／週期 {PERIOD:.6f} 秒。起點（rad）　'+
-                                 '　'.join(f'{leg} {rows[0][i+1]:+.3f}' for i,leg in enumerate(CYCLE_LEGS)))
+                if choice in ('preview','軌跡預覽','ref'):
+                    from .cycle_file import samples, PERIOD, LEGS as CYCLE_LEGS, RSLIP, table_label
+                    rows=samples(RSLIP if choice=='ref' else 'mixed606')
+                    title=table_label(RSLIP if choice=='ref' else 'mixed606')
+                    last_result=(f'{title}　{len(rows)} 筆／週期 {PERIOD:.6f} 秒\n'
+                                 '相對 Standing 的起始角度\n'+
+                                 '\n'.join('　'.join(f'{CYCLE_LEGS[i]} {math.degrees(rows[0][i+1]):+.2f}°'
+                                     for i in group) for group in (range(3),range(3,6))))
                     extra_view='last'
                     continue
-                if words and words[0] in ('single','track','track-cad'):
-                    if words[0]=='single' and len(words)==2 and words[1].upper() in LEGS:
+                if words and words[0] in ('single','track','track-cad','ref'):
+                    from .cycle_file import RSLIP, table_label
+                    if words[0]=='ref':
+                        if len(words)!=2:
+                            raise ValueError('請輸入 ref 0.1、ref 0.25 或 ref 1')
+                        speed=float(words[1])
+                        if not 0<speed<=1: raise ValueError('速度倍率須大於 0 且最多 1')
+                        selection=dict(cycle=RSLIP,speed=speed)
+                    elif words[0]=='single' and len(words)==2 and words[1].upper() in LEGS:
                         selection=dict(leg=words[1].upper())
                     elif words[0] in ('track','track-cad') and len(words)<=2:
                         speed=float(words[1]) if len(words)==2 else .1
@@ -842,8 +875,15 @@ def _menu(runtime, settings, settings_path, demo, job):
                             from .cycle_file import alignment
                             alignment(Path(settings_path).parent, runtime.site())
                         reference = '實測 CAD 零位' if selection['cycle']=='mixed606-cad' else 'Tripod 站姿為零度'
-                        say(f"本次檔案追蹤　mixed606，{reference}，速率 {selection['speed']:g} 倍。")
-                    runtime.run_action('Tripod',data=selection,wait=False)
+                        title = table_label(selection['cycle'])
+                        if selection['cycle']==RSLIP:
+                            say('RSLIPref 每場獨立錄製，請選 y 或 d。略過錄製會取消追軌。')
+                        say(f"本次檔案追蹤　{title}，{reference}，速率 {selection['speed']:g} 倍。")
+                    ref_recording = selection.get('cycle')==RSLIP
+                    try:
+                        runtime.run_action('Tripod',data=selection,wait=False)
+                    finally:
+                        ref_recording = False
                     page='gait'
                     show_tripod()
                     continue

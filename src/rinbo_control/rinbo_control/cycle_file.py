@@ -1,4 +1,4 @@
-"""Prepare mixed606 main-leg references in the native controller's leg order."""
+"""Prepare mixed606 and pure R-SLIP main-leg references in the native controller's leg order."""
 import csv
 import hashlib
 import io
@@ -12,19 +12,38 @@ from .main_encoder import COUNTS_PER_RAD
 
 PERIOD=0.473295198575171
 DIGEST='fb7e8f42b6731d9b2138135289250533525f31c529bfc14512d8319a73a5bdad'
+RSLIP='rslip_reference_20261214'
+TITLES={'mixed606':'mixed606', RSLIP:'純 R-SLIP'}
+IMPORTED={'mixed606':'2026-12-04', RSLIP:'2026-12-14'}
+
+
+def table_label(table):
+    key='mixed606' if table=='mixed606-cad' else table
+    if key not in TITLES:
+        return '未知軌跡'
+    return f'{TITLES[key]}　{IMPORTED[key]} 匯入'
+
+
+TABLES={
+    'mixed606': ('mixed606_one_cycle_1kHz.csv', DIGEST),
+    RSLIP: ('rslip_one_cycle_1kHz.csv', '54994141d8550ae21d9229e58c57abbcc84c8019ad0fb2a5d31500444ba5cb3e'),
+}
 MODEL=('LF','LM','LR','RF','RM','RR')
 LEGS=('L1','L2','L3','R1','R2','R3')
 
 
-def samples():
-    raw=(workspace()/'config/trajectories/mixed606_one_cycle_1kHz.csv').read_bytes()
-    if hashlib.sha256(raw).hexdigest()!=DIGEST:
-        raise ValueError('mixed606 週期檔 SHA-256 不符')
+def samples(table='mixed606'):
+    if table not in TABLES:
+        raise ValueError('未知的軌跡表')
+    filename, digest = TABLES[table]
+    raw=(workspace()/'config/trajectories'/filename).read_bytes()
+    if hashlib.sha256(raw).hexdigest()!=digest:
+        raise ValueError(f'{table} 週期檔 SHA-256 不符')
     rows=[[float(r['tau_s']),*(float(r[n+'_angle_rad']) for n in MODEL),
            *(float(r[n+'_ff_vel_rad_s']) for n in MODEL)] for r in csv.DictReader(io.StringIO(raw.decode()))]
     if len(rows)!=473 or rows[0][0]!=0 or rows[-1][0]>=PERIOD or any(
             not all(map(math.isfinite,r)) or i and r[0]<=rows[i-1][0] for i,r in enumerate(rows)):
-        raise ValueError('mixed606 時間或角度資料無效')
+        raise ValueError(f'{table} 時間或角度資料無效')
     return rows
 
 
@@ -52,14 +71,16 @@ def alignment(root,site):
     return angles, scales
 
 
-def prepare(root,site,speed,*,measured=False):
-    rows=samples()
+def prepare(root,site,speed,*,measured=False,table='mixed606'):
+    if measured and table != 'mixed606':
+        raise ValueError('R-SLIP 僅使用 Standing 零點')
+    rows=samples(table)
     if not 0<speed<=1: raise ValueError('播放速率需大於 0 且最多 1 倍')
     plan=dict(site_hash=site['hash'],period=PERIOD,speed=speed,rows=rows,reference='tripod-standing')
     if measured:
         angles,scales=alignment(root,site)
         plan.update(reference='measured-cad',standing=angles,scales=scales)
-    output=Path(root)/'mixed606-cycle-plan.json'
+    output=Path(root)/f'{table}-cycle-plan.json'
     atomic_json(output,plan)
     return output
 

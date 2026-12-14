@@ -20,6 +20,15 @@ MOTIONS={'Manual','WireTest','Tripod','RLStart','Calibration','Standing'}
 STOP_ACTIONS={'Stop','StopMotion','EmergencyStop','RLNormalStop'}
 
 
+def motion_run_name(req):
+    from .cycle_file import RSLIP
+    prefix = req['action']
+    if prefix == 'Tripod' and (req.get('data') or {}).get('cycle') == RSLIP:
+        speed = format(req['data']['speed'], 'g').replace('.', 'p')
+        prefix = 'RSLIPref_x'+speed
+    return prefix+'-'+req['request_id']
+
+
 def stop_download_hint(record_name, root):
     hint = '若有錄製，資料在 '+str(root)+'。面板輸入 z 可取得最近錄製的壓縮檔下載指令。'
     if not record_name:
@@ -117,7 +126,7 @@ class MotionRecorder:
         self.pool.submit(self.open_run,req).result()
 
     def open_run(self,req):
-        rid=req['request_id'];name=req['action']+'-'+rid
+        rid=req['request_id'];name=motion_run_name(req)
         path=self.root/('motion-record-'+rid+'.json')
         atomic_json(path,dict(id=rid,name=name))
         try:
@@ -131,6 +140,9 @@ class MotionRecorder:
             self.recent[rid]=dict(state='已收到開始錄製確認',name=data.get('name',name),path=data['run_dir'])
             if len(self.recent)>64: self.recent.pop(next(iter(self.recent)))
         if data['status']=='already_recording':
+            if name.startswith('RSLIPref_'):
+                path.unlink(missing_ok=True)
+                raise RuntimeError('已有錄製，請先結束上一場。未啟動 R-SLIP。')
             directory=data['run_dir']
             if req.get('dual') and not (Path(directory)/'driver-run.json').exists():
                 raise RuntimeError('已有 Orin 錄製，請先結束該場再選雙端。')

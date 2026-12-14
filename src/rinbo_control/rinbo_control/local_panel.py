@@ -216,7 +216,8 @@ class PanelRuntime(Runtime):
         self.progress(f'原生操作：{action}｜編號 {req["request_id"]}')
         reply = self.transport(req, bootstrap=action in ('Communications', 'TuneLimits', 'SetLegMask', 'SetTripodRatio'))
         if action in MOTIONS and not reply.get('exit_code'):
-            self.record_name = action+'-'+req['request_id'] if req.get('record') else None
+            from .experiment import motion_run_name
+            self.record_name = motion_run_name(req) if req.get('record') else None
             self.stop_download_notice = ''
         self.last_response = self.last_operation = reply
         if reply.get('exit_code'):

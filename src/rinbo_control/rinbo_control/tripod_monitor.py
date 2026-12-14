@@ -179,7 +179,8 @@ def render(data, fallback_target=None, notice=''):
         phase = '行走中，已達目標倍率'
     if data.get('stale') and not notice:
         phase += '（回報已超過 1 秒）'
-    title=('mixed606　檔案追軌' if 'cycle' in selection else
+    from .cycle_file import table_label
+    title=(table_label(selection['cycle']) if 'cycle' in selection else
            '單腳 T ratio　'+selection['leg'] if 'leg' in selection else 'Tripod　三腳步態')
     lines = [title, '', phase, '']
     if data.get('command_lock'):
