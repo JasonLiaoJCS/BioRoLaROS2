@@ -6,6 +6,8 @@ import datetime
 import json
 import os
 import re
+import select
+import errno
 import shutil
 import signal
 import socket
@@ -116,16 +118,28 @@ def summary(run):
             or time.monotonic()-s.get('heartbeat',0)>3):
         state='interrupted'
     return dict(run=basename(run),state=state,frames=s.get('frames'),gaps=s.get('gaps'),
-                experiment=s.get('experiment',''),end=s.get('wall'),error=s.get('error',''))
+                experiment=s.get('experiment',''),reason=s.get('reason',''),end=s.get('wall'),error=s.get('error',''))
 
 
-def record(label):
+# Only panel recordings depend on a live owner. No connection to control I/O.
+OWNER_TIMEOUT=10.0
+SILENT_TIMEOUT=5.0
+
+def record(label, linked=False):
     if 'RSLIP_TRACE_ROOT' not in os.environ and not os.path.ismount(dirname(ROOT)):
         raise RuntimeError('SD not mounted; refusing to fill root')
     signal.signal(signal.SIGTERM,halt)
     signal.signal(signal.SIGINT,halt)
+    if linked:
+        signal.signal(signal.SIGHUP,halt)
     sock=socket.socket(socket.AF_UNIX,socket.SOCK_DGRAM)
-    sock.bind(ADDRESS)
+    try:
+        sock.bind(ADDRESS)
+    except OSError as exc:
+        sock.close()
+        if exc.errno == errno.EADDRINUSE:
+            raise SystemExit('trace address busy; previous recorder still owns the stream')
+        raise
     sock.settimeout(.05)
     sock.setsockopt(socket.SOL_SOCKET,socket.SO_RCVBUF,1024*1024)
     name=datetime.datetime.utcnow().strftime('run-%Y%m%dT%H%M%S%fZ')
@@ -141,7 +155,10 @@ def record(label):
         status['wall']=time.time()
         durable(join(run,'status.json'),json.dumps(status,sort_keys=True).encode())
     commit()
-    print(name,flush=True)
+    if not linked:
+        print(name,flush=True)
+    owner_seen=last_frame=began
+    announced=False
     prev=None
     fmt=None
     chunk=bytearray()
@@ -179,11 +196,40 @@ def record(label):
                     status.update(last=prev,state='recording')
                 elif prev:
                     status['state']='driver stream silent'
+                now=time.monotonic()
+                if status['state']=='recording':
+                    last_frame=now
+                if label.startswith('panel-') and prev and now-last_frame>=SILENT_TIMEOUT:
+                    status['reason']='driver_silent'
+                    stop=True
+                if linked:
+                    if select.select([0],[],[],0)[0]:
+                        pulse=os.read(0,4096)
+                        if not pulse or b'X' in pulse:
+                            status['reason']='panel_stop' if pulse else 'owner_disconnected'
+                            stop=True
+                        else:
+                            owner_seen=now
+                    if now-owner_seen>=OWNER_TIMEOUT:
+                        status['reason']='owner_timeout'
+                        stop=True
+                    if not prev and now-began>=3:
+                        status['reason']='no_frames'
+                        stop=True
                 if not prev and label.startswith('panel-') and time.monotonic()-began>10:
                     raise RuntimeError('no driver stream')
                 if stop:
+                    # Release the abstract socket before advertising a closed run.
+                    sock.close()
                     status['state']='closed'
                 commit()
+                if linked and (stop or (not announced and status['frames'])):
+                    try:
+                        print(json.dumps(summary(run)),flush=True)
+                    except BrokenPipeError:
+                        if not stop:
+                            halt()
+                    announced=True
                 if stop:
                     break
                 deadline=time.monotonic()+(.2 if prev else 1)
@@ -274,11 +320,15 @@ def show(run):
 
 def main():
     ap=argparse.ArgumentParser()
-    ap.add_argument('action',choices='catalog arm record start stop status list monitor latest verify recover export'.split())
+    ap.add_argument('action',choices='catalog follow arm record start stop status list monitor latest verify recover export'.split())
     ap.add_argument('run',nargs='?',help='run directory, or experiment label for start/record')
     ap.add_argument('dest',nargs='?')
     ap.add_argument('--windows',action='store_true',help='Orin only: index direction events alongside recovered CSV')
     a=ap.parse_args()
+    if a.action=='follow':
+        if not re.fullmatch('panel-[a-zA-Z0-9_-]{1,80}',a.run or ''):
+            raise SystemExit('invalid panel label')
+        return record(a.run,True)
     if a.action=='record':
         return record(a.run or '')
     if a.action=='catalog':

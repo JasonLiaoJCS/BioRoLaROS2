@@ -104,6 +104,7 @@ class MotionRecorder:
         self.pool=ThreadPoolExecutor(max_workers=1)
         self.lock=threading.Lock()
         self.owned={}
+        self.links={}
         self.downloads=ThreadPoolExecutor(max_workers=1)
         self.recent={}
         for path in self.root.glob('motion-record-*.json'):
@@ -113,7 +114,15 @@ class MotionRecorder:
         try:
             info=json.loads(path.read_text())
             if info.get('run_dir'):
-                self.close_run(info['id'],info['run_dir'])
+                directory=info['run_dir']
+                # A remote acknowledgement can be missing even though the
+                # native recorder has already moved on to another run.
+                check=Path(directory)/'checkpoint'
+                closed=info.get('local_closed',False)
+                if check.is_file():
+                    with check.open('rb') as f:
+                        closed=closed or f.readline(32).strip()==b'closed'
+                self.close_run(info['id'],directory,info.get('driver'),local_closed=closed)
             else:
                 data=call('status')
                 if data['recording'] and data['name']==info['name']:
@@ -151,6 +160,8 @@ class MotionRecorder:
                 if prior:
                     atomic_json(path,dict(id=rid,name=name,run_dir=directory))
                     self.owned[rid]=self.owned.pop(prior)
+                    if prior in self.links:
+                        self.links[rid]=self.links.pop(prior)
                     (self.root/('motion-record-'+prior+'.json')).unlink(missing_ok=True)
                     self.emit('Recorder','本次接管繼續錄製　'+directory)
                     return
@@ -163,44 +174,104 @@ class MotionRecorder:
             try:
                 ip=req['sbrio_ip']
                 run=driver.arm(ip,rid)
+                with self.lock:
+                    self.links[rid]=dict(ip=ip,run=run)
                 atomic_json(Path(data['run_dir'])/'driver-run.json',dict(ip=ip,run=run))
                 with self.lock:
                     self.recent[rid]['state']='Orin 與 sbRIO 已開始收資料'
             except Exception as exc:
+                with self.lock:
+                    self.recent[rid]['state']='雙端錄製未確認，正在關閉 Orin'
                 self.finished(rid)
                 raise RuntimeError('雙端錄製未確認，已取消本次動作。可在資料頁按 sd 查詢。'+str(exc)) from exc
         self.emit('Recorder','開始錄製　'+data['run_dir'])
 
+    def status(self,rid):
+        with self.lock:
+            view=self.recent.get(rid)
+            link=self.links.get(rid)
+        if link and view and driver.lost(link['ip'],link['run']):
+            return dict(view,state='sbRIO 錄製已中斷，Orin 仍錄製中，請停步後核對資料')
+        return view
+
+    def finish_all(self):
+        # Owned by this panel only. Manual recordings are never adopted.
+        with self.lock:
+            ids=list(self.owned)
+        for rid in ids:
+            self.finished(rid)
+
     def finished(self,rid):
-        with self.lock: directory=self.owned.pop(rid,None)
-        if directory: self.pool.submit(self.close_run,rid,directory)
+        with self.lock:
+            directory=self.owned.pop(rid,None)
+            info=self.links.pop(rid,None)
+        if info:
+            # Do not queue the release behind a local flush or SSH download.
+            driver.release(info['ip'],info['run'])
+        if directory:
+            self.pool.submit(self.close_run,rid,directory,info)
 
-    def close_run(self,rid,directory):
+    def close_run(self,rid,directory,info=None,local_closed=False):
         meta=Path(directory)/'driver-run.json'
-        closed=False
-        try:
-            data=call('stop',expected=directory)
-            closed=True
-            with self.lock:
-                self.recent[rid]=dict(state='底層資料取回中' if meta.exists() else '已確認關檔',path=directory)
-            self.emit('Recorder','已關檔　'+data['run_dir'])
-            (self.root/('motion-record-'+rid+'.json')).unlink(missing_ok=True)
-        except Exception as exc:
-            self.emit('Recorder',str(exc))
-        if meta.exists():
+        journal=self.root/('motion-record-'+rid+'.json')
+        if not local_closed:
             try:
-                info=json.loads(meta.read_text())
-                driver.stop(info['ip'],info['run'])
-                self.downloads.submit(self.download,rid,directory,info,closed)
+                call('stop',expected=directory)
+                local_closed=True
+                self.emit('Recorder','Orin 已關檔　'+directory)
             except Exception as exc:
-                self.trace_result(rid,directory,'底層關檔待查，按 i → sd　'+str(exc),closed)
+                self.emit('Recorder','Orin 關檔待查　'+str(exc))
+        if not info and not meta.exists():
+            with self.lock:
+                failed=self.recent.get(rid,{}).get('state','').startswith('雙端錄製未確認')
+                state='已確認關檔' if local_closed else 'Orin 關檔待查'
+                if failed:
+                    state='sbRIO 未確認啟動，'+('只有 Orin 已關檔' if local_closed else state)
+                self.recent[rid]=dict(state=state,path=directory,closed=local_closed)
+            if local_closed:
+                journal.unlink(missing_ok=True)
+            return
+        try:
+            info=info or json.loads(meta.read_text())
+            if local_closed:
+                atomic_json(journal,dict(id=rid,run_dir=directory,local_closed=True,driver=info))
+        except Exception as exc:
+            self.emit('Recorder','雙端關檔記錄待查　'+str(exc))
+            if not info:
+                return
+        self.close_driver(rid,directory,info,local_closed)
 
-    def download(self,rid,directory,info,closed):
+    def close_driver(self,rid,directory,info,closed,attempt=0):
+        try:
+            reason=driver.stop(info['ip'],info['run'])
+        except Exception as exc:
+            delays=(2,10,30)
+            retry=attempt<len(delays)
+            self.trace_result(rid,directory,'sbRIO 關檔未確認，'+
+                              ('背景重試中' if retry else '請按 i → sd 查詢')+'　'+str(exc),closed)
+            if retry:
+                timer=threading.Timer(delays[attempt],self.close_driver,
+                                      args=(rid,directory,info,closed,attempt+1))
+                timer.daemon=True
+                timer.start()
+            return
+        if closed:
+            (self.root/('motion-record-'+rid+'.json')).unlink(missing_ok=True)
+        warning='sbRIO 錄製提前中斷　' if reason in ('owner_timeout','driver_silent','owner_disconnected') else ''
+        with self.lock:
+            self.recent[rid]=dict(state=warning+('雙端已關檔' if closed else 'Orin 待查，sbRIO 已關檔')+
+                                  '，底層資料取回中',path=directory)
+        if (Path(directory)/'sbrio/report.txt').is_file():
+            self.trace_result(rid,directory,warning+'sbRIO 已關檔，先前已取回資料，請看 report.txt',closed)
+        else:
+            self.downloads.submit(self.download,rid,directory,info,closed,warning)
+
+    def download(self,rid,directory,info,closed,warning=""):
         try:
             result=driver.fetch(info['ip'],info['run'],directory).splitlines()[0]
         except Exception as exc:
             result='底層取回失敗，按 i → sd　'+str(exc)
-        self.trace_result(rid,directory,result,closed)
+        self.trace_result(rid,directory,warning+result,closed)
 
     def trace_result(self,rid,directory,result,closed):
         if not closed: result='Orin 關檔待查　'+result

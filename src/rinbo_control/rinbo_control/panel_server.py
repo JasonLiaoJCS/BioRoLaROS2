@@ -297,7 +297,10 @@ class Controller:
                                        'scope': 'native_session_closed', 'hardware_confirmation': 'historical_only',
                                        'target': list(target(req))}
             if status not in ('running','ready','holding','native_done','started','accepted'):
-                self.recorder.finished(rid)
+                if verified_stop or req['action']=='EmergencyStop' or (success and req['action']=='StopMotion'):
+                    self.recorder.finish_all()
+                else:
+                    self.recorder.finished(rid)
             kind = req['action'] if req['action'] in MOTION else 'GUI'
             self.emit(kind, 'RSLIP_ACTION_STATUS='+json.dumps(dict(kind=kind, **value), ensure_ascii=False))
             if status not in ('started', 'accepted', 'running', 'holding', 'native_done'):
@@ -415,8 +418,7 @@ class Controller:
                                   controller_version=VERSION,controller_epoch=self.epoch)
             if req['action'] == 'TripodStatus':
                 view = self.tripod.snapshot() if self.tripod.active else self.last_tripod or self.tripod.snapshot()
-                with self.recorder.lock:
-                    recording=self.recorder.recent.get(view.get('operation_id'))
+                recording=self.recorder.status(view.get('operation_id'))
                 if recording: view=dict(view,recording=recording)
                 if self.command_lock(): view=dict(view,command_lock=self.command_lock())
                 if self.tripod_stop_id:
@@ -849,6 +851,7 @@ def main(argv=None):
                     controller.native.runtime.close()
             except Exception as exc:
                 controller.emit('GUI', 'controller_shutdown_incomplete: '+str(exc))
+        controller.recorder.finish_all()
         server.server_close()
         path.unlink(missing_ok=True)
 

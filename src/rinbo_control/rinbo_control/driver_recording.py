@@ -1,6 +1,9 @@
 """Passive sbRIO trace collection. No control, power or service commands."""
 from datetime import datetime, timezone
+from contextlib import contextmanager
 import json
+import threading
+import select
 import os
 from pathlib import Path
 import re
@@ -21,7 +24,8 @@ STATES = {'recording':'錄製中','listening':'等資料','driver stream silent'
           'closed':'已關檔','error':'寫入失敗','interrupted':'中斷'}
 
 
-def remote(ip, command, output=None):
+@contextmanager
+def ssh_command(ip, command):
     net = network()
     if not net.eligible(ip) or not net.routes_to(ip):
         raise RuntimeError('sbRIO 路由已變，請重新檢查連線。')
@@ -35,6 +39,13 @@ def remote(ip, command, output=None):
         args = ['ssh','-F','/dev/null','-T','-b',net.src,'-o','HostKeyAlgorithms=ssh-ed25519',
                 '-o','StrictHostKeyChecking=yes','-o','GlobalKnownHostsFile=/dev/null',
                 '-o',f'UserKnownHostsFile={hosts}','-o','ConnectTimeout=4',*opts,'admin@'+ip,command]
+        if command.startswith('python3 '+SCRIPT+' follow '):
+            args[1:1] = ['-o','ServerAliveInterval=3','-o','ServerAliveCountMax=2']
+        yield args,env
+
+
+def remote(ip, command, output=None):
+    with ssh_command(ip,command) as (args,env):
         result = subprocess.run(args,env=env,stdin=subprocess.DEVNULL,stderr=subprocess.PIPE,
                                 stdout=output or subprocess.PIPE,timeout=180 if output else 12)
         if result.returncode:
@@ -50,17 +61,101 @@ def checked(name):
     return name
 
 
+# A single SSH pipe carries ownership pulses. No repeated SSH handshakes and
+# no dependence on the control loop. EOF, loss of the panel or a dead link
+# causes the sbRIO process to close its own trace even if a stop RPC fails.
+_links = {}
+_links_lock = threading.Lock()
+
+
+class TraceLink:
+    def __init__(self, ip, rid):
+        self.ip, self.label = ip, 'panel-'+rid
+        self.ready = threading.Event()
+        self.release = threading.Event()
+        self.run = self.closed = None
+        self.error = ''
+        self.worker = threading.Thread(target=self._serve, daemon=True)
+
+    def _serve(self):
+        try:
+            with ssh_command(self.ip, 'python3 '+SCRIPT+' follow '+self.label) as (args,env):
+                with subprocess.Popen(args, env=env, stdin=subprocess.PIPE,
+                                      stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                      start_new_session=True) as proc:
+                    try:
+                        if not select.select([proc.stdout],[],[],9)[0]:
+                            raise RuntimeError('等待 sbRIO 錄製確認逾時')
+                        first=proc.stdout.readline()
+                        if not first:
+                            proc.wait(timeout=2)
+                            reason=proc.stderr.read().decode(errors='replace').strip()
+                            if 'address busy' in reason:
+                                raise RuntimeError('sbRIO 有其他錄製尚未結束，請用 sd 核對場次。')
+                            raise RuntimeError(reason[-180:] or 'sbRIO 錄製未啟動')
+                        data=json.loads(first)
+                        if (data['state']!='recording' or not data['frames']
+                                or data['experiment']!=self.label):
+                            raise RuntimeError('未收到 sbRIO Driver 資料，錄製已取消')
+                        self.run=checked(data['run'])
+                        self.ready.set()
+                        while not self.release.wait(1):
+                            if proc.poll() is not None:
+                                break
+                            proc.stdin.write(b'.')
+                            proc.stdin.flush()
+                        if proc.poll() is None:
+                            proc.stdin.write(b'X')
+                            proc.stdin.flush()
+                        proc.wait(timeout=4)
+                        end=json.loads(proc.stdout.readline())
+                        if (end.get('run')==self.run and end.get('experiment')==self.label
+                                and end.get('state')=='closed'):
+                            self.closed=end
+                    finally:
+                        if proc.poll() is None:
+                            proc.kill()
+        except Exception as exc:
+            self.error=str(exc)
+        finally:
+            self.ready.set()
+
 def arm(ip,rid):
     if not re.fullmatch('[a-zA-Z0-9_-]{1,80}',rid):
         raise ValueError('錄製代號格式不符')
-    data = json.loads(remote(ip,f'python3 {SCRIPT} arm panel-{rid}'))
-    if data['state']!='recording' or not data['frames'] or data['experiment']!='panel-'+rid:
-        raise RuntimeError('尚未確認底層錄製')
-    return checked(data['run'])
+    link=TraceLink(ip,rid)
+    link.worker.start()
+    if not link.ready.wait(12) or not link.run:
+        link.release.set()
+        raise RuntimeError(link.error or 'sbRIO 錄製確認逾時')
+    with _links_lock:
+        _links[ip,link.run]=link
+    return link.run
+
+
+def release(ip,name):
+    with _links_lock:
+        link=_links.get((ip,name))
+        if link:
+            link.release.set()
+
+
+def lost(ip,name):
+    with _links_lock:
+        link=_links.get((ip,name))
+        return bool(link and not link.release.is_set() and not link.worker.is_alive())
 
 
 def stop(ip,name):
-    remote(ip,f'python3 {SCRIPT} stop {ROOT}/{checked(name)}')
+    with _links_lock:
+        link=_links.pop((ip,checked(name)),None)
+    if link:
+        link.release.set()
+        link.worker.join(5)
+        if link.closed:
+            return link.closed.get('reason','')
+    # Never stop the latest run by default, even after a reboot.
+    remote(ip,f'python3 {SCRIPT} stop {ROOT}/{name}')
 
 
 def catalog(ip):
