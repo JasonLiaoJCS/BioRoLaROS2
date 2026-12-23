@@ -1,3 +1,4 @@
+#include "acquisition_clock.hpp"
 #include "motion_effort.hpp"
 #include "control_velocity.hpp"
 #include "wiring_trial.hpp"
@@ -206,6 +207,12 @@ private:
             }
         }
         const double dt = seconds(received, last_feedback_);
+        // Time between the encoder reads on the sbRIO. Arrival times bunch up
+        // after a delay, so they cannot tell real overspeed from late delivery.
+        double sample_dt = 0.0;
+        if (!acquisition_.advance(msg.header.frame_id, state_timeout_, sample_dt)) {
+            stop("invalid motor acquisition clock or sample gap", true); return;
+        }
         if (sweep() && wire_started_) {
             if (const auto reason = monitor_.observe(wire_start_[5]-wire_now_[5], dt)) {
                 stop(reason, true);
@@ -217,10 +224,12 @@ private:
             if (!std::isfinite(raw[i])) { stop(std::string("invalid encoder: ") + rinbo_manual::names[i], true); return; }
             const double q = rinbo_manual::encoder_degrees(i, raw[i]);
             if (motor_received_) {
-                if (dt <= 0 || dt > state_timeout_) { stop("motor feedback gap", true); return; }
+                if (dt <= 0 || dt > state_timeout_ || sample_dt <= 0) { stop("motor feedback gap", true); return; }
                 const double v = (q - position_[i]) / dt;
                 // Covers unexpected reset/jump and gross overspeed on selected motors.
-                if (plan_.legs[i].mode != rinbo_manual::Mode::Off && std::abs(v) > 360.0) {
+                // Only this check uses sample_dt; control keeps the arrival-time velocity.
+                if (plan_.legs[i].mode != rinbo_manual::Mode::Off &&
+                    std::abs(q - position_[i]) / sample_dt > 360.0) {
                     stop(std::string("encoder jump/overspeed: ") + rinbo_manual::names[i], true); return;
                 }
                 velocity_[i] = v;
@@ -481,6 +490,7 @@ private:
     std::array<double, 6> position_{}, velocity_{}, last_pwm_{};
     std::array<double, 6> control_velocity_{};
     std::array<rinbo_fsm::ControlVelocity, 6> velocity_filter_{};
+    rinbo_fsm::AcquisitionClock acquisition_{};
     Clock::time_point last_trace_{};
     std::array<double, 6> motion_min_{}, motion_max_{}, peak_pwm_{};
     Clock::time_point started_ = Clock::now(), last_tick_ = started_, last_feedback_ = started_;

@@ -18,8 +18,8 @@ struct ManualOfflineTestAccess {
     static bool stopped(const ManualController& node) { return node.stopping_; }
     static bool running(const ManualController& node) { return bool(node.trajectory_); }
     static std::string reason(const ManualController& node) { return node.reason_; }
-    static std::array<double,6> ideal_feedback(const ManualController& node) {
-        return node.trajectory_ ? node.trajectory_->sample(seconds(Clock::now(),node.motion_start_)).position
+    static std::array<double,6> ideal_feedback(const ManualController& node, Clock::time_point at) {
+        return node.trajectory_ ? node.trajectory_->sample(std::max(0.0,seconds(at,node.motion_start_))).position
                                 : std::array<double,6>{};
     }
 };
@@ -78,7 +78,7 @@ TEST_F(ManualControllerTest, StopIsLatchedAndNormalStopPreservesCalibration) {
 
 // A ROS-only mock implements the actual Bridge rule: active ACKs require an
 // enabled main drive (or servo mode). No gRPC, power tool, or hardware is used.
-enum class Fault { None, MotorStale, PowerStale, Estop, Epoch, Heartbeat, Nan, Overspeed, Stuck, StuckVelocity, Abad, AbadSwapped, AbadStuck, AbadNoReturn, MainJog, AbadLate, AbadDead };
+enum class Fault { None, MotorStale, PowerStale, Estop, Epoch, Heartbeat, Nan, Overspeed, Stuck, StuckVelocity, Abad, AbadSwapped, AbadStuck, AbadNoReturn, MainJog, AbadLate, AbadDead, Burst, FastBetweenSamples };
 class ManualWireTest : public ManualControllerTest, public ::testing::WithParamInterface<Fault> {};
 TEST_P(ManualWireTest, RealRosHandshakeMotionAndFailClosedOutput) {
     const bool servo = GetParam()==Fault::Abad || GetParam()==Fault::AbadSwapped ||
@@ -92,6 +92,10 @@ TEST_P(ManualWireTest, RealRosHandshakeMotionAndFailClosedOutput) {
     if (GetParam() == Fault::StuckVelocity) {
         p.legs[1].mode = rinbo_manual::Mode::Velocity;
         p.legs[1].speed = 5.0;
+    }
+    if (GetParam() == Fault::Burst || GetParam() == Fault::FastBetweenSamples) {
+        p.legs[1].mode = rinbo_manual::Mode::Velocity;
+        p.max_speed = p.acceleration = p.legs[1].speed = 90.0;
     }
     auto node = std::make_shared<ManualController>(session,p,trial);
     auto bridge = std::make_shared<rclcpp::Node>("rinbo_ros2_bridge");
@@ -150,6 +154,7 @@ TEST_P(ManualWireTest, RealRosHandshakeMotionAndFailClosedOutput) {
     auto next = start;
     uint32_t seq = 0;
     bool injected = false;
+    std::optional<rinbo_msgs::msg::MotorStateStamped> held;
     while (!node->finished() && seconds(Clock::now(),start) < 9.0) {
         if (Clock::now() >= next) {
             next = Clock::now()+std::chrono::milliseconds(10);
@@ -163,9 +168,16 @@ TEST_P(ManualWireTest, RealRosHandshakeMotionAndFailClosedOutput) {
             if (fault != Fault::MotorStale) {
                 rinbo_msgs::msg::MotorStateStamped m;
                 m.header.stamp=bridge->now(); m.header.seq=seq;
-                m.header.frame_id="acq:77:"+std::to_string(seq+1)+":1";
+                const auto sampled = Clock::now();
+                auto acquired = std::chrono::duration_cast<std::chrono::nanoseconds>(sampled.time_since_epoch()).count();
+                // Same arrival pace, but the driver read these only 0.1 ms apart:
+                // 90 deg/s of travel per 10 ms is then really far above 360 deg/s.
+                static int64_t squeezed = 0;
+                if (fault == Fault::FastBetweenSamples) acquired = squeezed += 100000;
+                else squeezed = acquired;
+                m.header.frame_id="acq:77:"+std::to_string(acquired)+":1";
                 const auto q = (fault == Fault::Stuck || fault == Fault::StuckVelocity)
-                    ? std::array<double,6>{} : ManualOfflineTestAccess::ideal_feedback(*node);
+                    ? std::array<double,6>{} : ManualOfflineTestAccess::ideal_feedback(*node,sampled);
                 m.l2.position = -q[1]*rinbo_manual::counts_per_degree;
                 if (fault == Fault::Overspeed) m.l2.position -= 20000;
                 if (fault == Fault::Nan) m.l2.position = std::numeric_limits<float>::quiet_NaN();
@@ -193,7 +205,19 @@ TEST_P(ManualWireTest, RealRosHandshakeMotionAndFailClosedOutput) {
                         m.sl2.position_encoder = peak;
                     }
                 }
-                motors->publish(m);
+                if (fault == Fault::Burst) {
+                    // Field case 2026-12-23: a delayed sample is handled just before
+                    // the next one, so 30 ms of travel arrives within a few ms.
+                    if (seq % 4 == 1) held = m;
+                    if (seq % 4 == 0 && held) {
+                        motors->publish(*held); held.reset();
+                        for (int k = 0; k < 3; ++k) {
+                            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+                            executor.spin_some();
+                        }
+                        motors->publish(m);
+                    }
+                } else motors->publish(m);
             }
             if (fault != Fault::PowerStale) {
                 rinbo_msgs::msg::PowerStateStamped s;
@@ -215,12 +239,15 @@ TEST_P(ManualWireTest, RealRosHandshakeMotionAndFailClosedOutput) {
     EXPECT_TRUE(command_seen); EXPECT_TRUE(saw_probe); EXPECT_TRUE(saw_pwm);
     EXPECT_TRUE(node->finished());
     EXPECT_EQ(node->failed(),GetParam()!=Fault::None && GetParam()!=Fault::Abad && GetParam()!=Fault::MainJog &&
-                             GetParam()!=Fault::AbadLate) << ManualOfflineTestAccess::reason(*node);
+                             GetParam()!=Fault::AbadLate && GetParam()!=Fault::Burst) << ManualOfflineTestAccess::reason(*node);
     EXPECT_EQ(last.servo_control_mode,0u);
     if (trial) {
         session.complete();
         EXPECT_THROW(rinbo_config::check_manual_readiness(session.config(), {"L2"}), std::exception);
     }
+    if (GetParam()==Fault::Overspeed || GetParam()==Fault::FastBetweenSamples)
+        EXPECT_NE(ManualOfflineTestAccess::reason(*node).find("encoder jump/overspeed: L2"),std::string::npos)
+            << ManualOfflineTestAccess::reason(*node);
     if (GetParam()==Fault::AbadSwapped) EXPECT_NE(ManualOfflineTestAccess::reason(*node).find("R1"),std::string::npos);
     if (GetParam()==Fault::AbadNoReturn) EXPECT_NE(ManualOfflineTestAccess::reason(*node).find("return"),std::string::npos);
     if (GetParam()==Fault::AbadStuck) EXPECT_NE(ManualOfflineTestAccess::reason(*node).find("target not reached"),std::string::npos);
@@ -239,7 +266,7 @@ TEST_P(ManualWireTest, RealRosHandshakeMotionAndFailClosedOutput) {
 INSTANTIATE_TEST_SUITE_P(IsolatedDomain,ManualWireTest,::testing::Values(
     Fault::None,Fault::MotorStale,Fault::PowerStale,Fault::Estop,
     Fault::Epoch,Fault::Heartbeat,Fault::Nan,Fault::Overspeed,Fault::Stuck,Fault::StuckVelocity,
-    Fault::Abad,Fault::AbadSwapped,Fault::AbadStuck,Fault::AbadNoReturn,Fault::MainJog,Fault::AbadLate,Fault::AbadDead));
+    Fault::Abad,Fault::AbadSwapped,Fault::AbadStuck,Fault::AbadNoReturn,Fault::MainJog,Fault::AbadLate,Fault::AbadDead,Fault::Burst,Fault::FastBetweenSamples));
 
 TEST_F(ManualControllerTest, ExplicitManualProfileOverridesStandingAndKeepsPlanCap) {
     std::filesystem::copy_file(std::filesystem::path(RINBO_FSM_SOURCE_DIR)/"test/fixtures/robot_restore_choices.yaml",path,std::filesystem::copy_options::overwrite_existing);
