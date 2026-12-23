@@ -18,6 +18,7 @@ DEFAULTS = {'192.168.30.0/24': '192.168.30.254', '192.168.0.0/24': '192.168.0.10
 MAC = '00:80:2f:35:d3:af'
 FINGERPRINT = 'SHA256:lRg90K8CK+rKWn/TXA/72HQTkJuJmCihhVZn4zPlsnY'
 PUBLIC_KEY = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIP1ii0tSO7xsCfdGkoH5cm4o2nGeWoydJ681Y8PiMBb8'
+SYS_NET = Path('/sys/class/net')
 
 
 def ip_json(*args):
@@ -44,7 +45,16 @@ class Network:
         return (route.get('dev'), route.get('prefsrc'), route.get('gateway')) == (self.dev, self.src, None)
 
 
+def is_wireless(dev):
+    return any((SYS_NET/dev/marker).exists() for marker in ('phy80211', 'wireless'))
+
+
 def network():
+    """Pick the wired LAN that reaches the sbRIO.
+
+    Motor commands stop the robot after 100 ms of silence, so a radio is never a
+    candidate: losing the cable must fail visibly instead of moving to Wi-Fi.
+    """
     interfaces = ip_json('addr', 'show')
     local = frozenset(a['local'] for i in interfaces for a in i.get('addr_info', []))
     up = {i['ifname'] for i in interfaces if 'UP' in i['flags'] and 'LOWER_UP' in i['flags']}
@@ -54,12 +64,14 @@ def network():
         cidr, dev = r['dst'], r.get('dev')
         if cidr not in DEFAULTS or dev not in up or r.get('scope') != 'link' or 'linkdown' in r.get('flags', []):
             continue
+        if is_wireless(dev):
+            continue
         actual = ip_json('route', 'get', DEFAULTS[cidr])[0]
         if actual.get('dev') == dev and not actual.get('gateway') and actual.get('prefsrc') in local:
             default_metric = min((v.get('metric', 0) for v in routes if v['dst']=='default' and v.get('dev')==dev), default=2**31)
             options.append(((default_metric, r.get('metric', 0)), Network(cidr, dev, actual['prefsrc'], local)))
     if not options:
-        raise RuntimeError('目前沒有直接連到實驗室或機器人 Wi-Fi 的網路')
+        raise RuntimeError('有線網路沒有接到 sbRIO 的網段，請檢查網路線、接頭和 Orin 的有線 IP。馬達控制不會改走 Wi-Fi')
     best = min(rank for rank, _ in options)
     winners = {n for rank, n in options if rank == best}
     if len(winners) != 1:
