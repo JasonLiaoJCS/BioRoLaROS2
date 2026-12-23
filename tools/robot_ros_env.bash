@@ -12,3 +12,11 @@ if ! grep -Fxq 'COLCON_CURRENT_PREFIX="/opt/ros/humble"' "$1/install/setup.bash"
   source /opt/ros/humble/setup.bash
 fi
 source "$1/install/setup.bash"
+# UDP only: Fast DDS shared memory can freeze a process for 333 ms when another one starts.
+if [[ -z ${FASTRTPS_DEFAULT_PROFILES_FILE:-} ]]; then
+  if [[ -r "$1/config/dds/udp_only.xml" ]]; then
+    export FASTRTPS_DEFAULT_PROFILES_FILE="$1/config/dds/udp_only.xml"
+  else
+    echo '找不到 config/dds/udp_only.xml，ROS 會改用共享記憶體，Bridge 可能短暫卡住。' >&2
+  fi
+fi
