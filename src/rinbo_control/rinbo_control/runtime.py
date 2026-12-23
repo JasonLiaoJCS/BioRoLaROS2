@@ -243,22 +243,22 @@ class Runtime:
         self.idle()
         snapshot = self.status()
         if snapshot['bridge_count'] > 1:
-            raise RuntimeError('偵測到多個 Bridge，請先關閉重複程式再修改屏蔿名單。')
+            raise RuntimeError('偵測到多個 Bridge，請先關閉重複程式再修改屏蔽名單。')
         if snapshot['bridge_count'] == 1 or self.power_touched:
-            self.progress('先關電，再儲存屏蔿名單；通訊保持連線。')
+            self.progress('先關電，再儲存屏蔽名單；通訊保持連線。')
             if not self.safe_off():
-                raise RuntimeError('尚未確認關電，屏蔿名單沒有修改。')
+                raise RuntimeError('尚未確認關電，屏蔽名單沒有修改。')
         # Use atomic native enable/disable operations so unrelated changes by
         # other tools are preserved. Never rewrite the site YAML from Python.
         self.calibration_epoch = None
         try:
             result = self.query('rinbo_fsm', 'rinbo_legs', operation, *names)
         except subprocess.TimeoutExpired as exc:
-            raise RuntimeError('儲存屏蔿名單等待逾時；請重新整理查看實際名單。') from exc
+            raise RuntimeError('儲存屏蔽名單等待逾時；請重新整理查看實際名單。') from exc
         if result.returncode:
             raise RuntimeError(friendly_error(result.stderr or result.stdout))
         after = self.site()
-        self.progress('屏蔿名單已儲存。下次執行會依新設定校正所選腳。')
+        self.progress('屏蔽名單已儲存。下次執行會依新設定校正所選腳。')
         return after
 
     def check(self):

@@ -517,6 +517,7 @@ private:
             start_time_ = now_time;
             for (int i = 0; i < 6; i++) {
                 start_positions_[i] = positions[i];
+                progress_[i] = {};
                 if (measure_turn_) {
                     peak_travel_[i] = 0;
                     armed_[i] = !second_pass_ && hall_effects[i];
@@ -543,6 +544,12 @@ private:
                             " start=" + std::to_string(start_positions_[i]) +
                             " actual=" + std::to_string(positions[i]) +
                             " expected=" + (i < 3 ? "decreasing counts" : "increasing counts"));
+                        break;
+                    }
+                    const double advanced = rinbo_fsm::forward_travel(i, start_positions_[i], positions[i]);
+                    if (progress_[i].retreated(advanced)) {
+                        trigger_safety_stop(rinbo_fsm::retreat_reason(
+                            leg_name(i), progress_[i].furthest, advanced));
                         break;
                     }
                     bool hit = !hall_effects[i];
@@ -582,6 +589,7 @@ private:
                     }
                     if (hit) {
                         leg_states_[i] = LegState::STOPPING;
+                        hall_edge_[i] = positions[i];
                         stop_start_times_[i] = now_time;
                         stopping_entry_times_[i] = now_time;
                         RCLCPP_INFO(this->get_logger(), "%s: Hall detected! Stopping...", leg_name(i));
@@ -618,12 +626,15 @@ private:
                     
                     if (std::fabs(velocities[i]) < stop_velocity_threshold_) {
                         if ((now_time - stop_start_times_[i]).seconds() > 0.3) {
+                            // Resting this far from the edge would be stored as a wrong
+                            // zero, and every later stage would inherit the offset.
+                            if (std::abs(positions[i] - hall_edge_[i]) > rinbo_fsm::kWrongWayTravelCounts) {
+                                trigger_safety_stop(std::string("Hall stop drift: ") + leg_name(i) +
+                                    " edge=" + std::to_string(hall_edge_[i]) +
+                                    " rest=" + std::to_string(positions[i]) + "; zero not saved");
+                                break;
+                            }
                             if (measure_turn_) {
-                                const double edge = second_pass_ ? second_edge_[i] : first_edge_[i];
-                                if (std::abs(positions[i] - edge) > rinbo_fsm::kWrongWayTravelCounts) {
-                                    trigger_safety_stop(std::string("Hall stop drift: ") + leg_name(i));
-                                    break;
-                                }
                                 if (!second_pass_) {
                                     first_rest_[i] = positions[i];
                                     leg_states_[i] = LegState::FIRST_REST;
@@ -899,6 +910,8 @@ private:
     bool second_pass_ = false;
     std::array<bool, 6> armed_{};
     std::array<double, 6> first_edge_{}, first_rest_{}, second_edge_{}, peak_travel_{};
+    std::array<double, 6> hall_edge_{};
+    std::array<rinbo_fsm::ForwardProgress, 6> progress_{};
     rinbo_fsm::DisabledLegs disabled_legs_;
     std::unique_ptr<rinbo_fsm::RinboPowerGuard> power_guard_;
     std::unique_ptr<rinbo_fsm::MotorArbiterHandshake> motor_handshake_;

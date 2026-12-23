@@ -16,6 +16,24 @@ inline double forward_travel(int leg, double origin, double raw) {
 }
 inline constexpr double kWrongWayTravelCounts = 500.0;
 
+// The bound above is measured from the start position, so a leg already well
+// ahead could lose more than 100 degrees unnoticed (R2, 2026-12-22). Forward
+// references here never go back: also bound the loss from the furthest point.
+// Ordinary braking gave back at most 437 counts in recorded runs.
+struct ForwardProgress {
+    static constexpr double limit = 1024.0;
+    double furthest = 0.0;
+    bool retreated(double travel) {
+        furthest = std::max(furthest, travel);
+        return furthest - travel > limit;
+    }
+};
+inline std::string retreat_reason(const char* leg, double furthest, double travel) {
+    return std::string("leg fell back while driven forward: ") + leg +
+        " furthest=" + std::to_string(furthest) + " now=" + std::to_string(travel) +
+        " lost_counts=" + std::to_string(furthest - travel);
+}
+
 struct ForwardReference { double position; double velocity; };
 // Gradually start searching; keep the existing cruise speed and PWM cap.
 inline ForwardReference search_reference(double elapsed, double speed) {

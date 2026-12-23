@@ -33,7 +33,7 @@ def test_feedback_and_humble_parameter_service():
         m.r2.position = COUNTS_PER_TURN / 4
         m.l2.hall_effect = True
         p=PowerStateStamped(); p.header.seq=sequence; p.header.stamp=bridge.get_clock().now().to_msg()
-        p.digital=p.signal=True; p.v_7=values['voltage']; p.power=values['relay']
+        p.digital=p.signal=True; p.v_0=23.17; p.v_7=values['voltage']; p.power=values['relay']
         if values['motor']:
             motor.publish(m)
         power.publish(p)
@@ -49,6 +49,7 @@ def test_feedback_and_humble_parameter_service():
         assert snapshot['bridge_count']==1
         assert snapshot['motor_fresh'] and snapshot['power_fresh']
         assert snapshot['sensors_on'] and snapshot['relay_on'] is False
+        assert snapshot['voltage_ch0']==pytest.approx(23.17) and snapshot['voltage']==24.0
         assert snapshot['legs']['L2'] == dict(angle_deg=pytest.approx(180.0), hall=True)
         assert snapshot['legs']['R2'] == dict(angle_deg=pytest.approx(90.0), hall=False)
         assert feedback.bridge_ip()=='192.168.30.254'

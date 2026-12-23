@@ -19,7 +19,7 @@ int main(int argc,char** argv) {
     while(pub->get_subscription_count()==0 && std::chrono::steady_clock::now()<deadline){rclcpp::spin_some(node);std::this_thread::sleep_for(std::chrono::milliseconds(20));}
     std::this_thread::sleep_for(std::chrono::milliseconds(300));
     rinbo_msgs::msg::PowerStateStamped sample;sample.digital=sample.signal=sample.power=true;sample.v_7=24;
-    sample.i_3=99; // Masked L3 must not become the reported trigger channel.
+    sample.i_7=99; // Masked L3 must not become the reported trigger channel.
     for(int i=0;i<30;++i) {
         sample.header.seq=100+i;sample.header.stamp=node->now();sample.i_2=i<5?.2:6.25;
         pub->publish(sample);recorder.observe(sample);guard.update(sample,1+i*.01);

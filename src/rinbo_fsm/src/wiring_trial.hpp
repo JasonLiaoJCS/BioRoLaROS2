@@ -7,9 +7,9 @@
 namespace rinbo_manual {
 struct WiringTrial {
     size_t leg;
-    enum Kind { Main, ServoDelta, ServoTarget } kind;
+    enum Kind { Main, R3Sweep, ServoDelta, ServoTarget } kind;
     int value;
-    bool servo() const { return kind != Main; }
+    bool servo() const { return kind == ServoDelta || kind == ServoTarget; }
 
     static WiringTrial parse(const std::string& name, const std::string& mode, const std::string& text) {
         auto at = std::find(names.begin(), names.end(), name);
@@ -19,6 +19,7 @@ struct WiringTrial {
         if (used != text.size()) throw std::runtime_error("Wiring value must be an integer");
         Kind kind;
         if (mode == "main" && value >= -90 && value <= 90 && std::abs(value) >= 3) kind = Main;
+        else if (mode == "r3_sweep" && name == "R3" && value == -90) kind = R3Sweep;
         else if (mode == "delta" && value >= -200 && value <= 200 && std::abs(value) >= 3) kind = ServoDelta;
         else if (mode == "target" && value >= 0 && value <= 65535) kind = ServoTarget;
         else throw std::runtime_error("Invalid wiring trial kind or range");

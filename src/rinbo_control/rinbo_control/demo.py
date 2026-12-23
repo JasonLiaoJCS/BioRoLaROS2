@@ -51,7 +51,7 @@ class DemoRuntime:
             self.calibrated = False
             self.calibrated_legs = set()
             self.revision += 1
-            self.progress('【介面演練】屏蔿名單已更新；沒有修改實體機器人的設定。')
+            self.progress('【介面演練】屏蔽名單已更新；沒有修改實體機器人的設定。')
         else:
             self.progress('名單已經是這個狀態，沒有變更。')
         return self.site()

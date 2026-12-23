@@ -14,13 +14,13 @@ from redrhex_lowlevel_bridge.biorola_servo_probe import (
 def _power_state(**overrides):
     values = {f"v_{index}": 5.0 for index in range(8)}
     values.update({f"i_{index}": 0.0 for index in range(8)})
-    values.update({"v_7": 24.0, "i_7": 12.0, "power": True})
+    values.update({"v_7": 24.0, "i_1": 12.0, "power": True})
     values.update(overrides)
     return SimpleNamespace(**values)
 
 
 def test_power_summary_uses_bus_ch7_and_only_leg_currents() -> None:
-    summary = summarize_power_state(_power_state(i_2=2.5), 7, [1, 2, 3, 4, 5, 6])
+    summary = summarize_power_state(_power_state(i_7=2.5), 7, [2, 4, 7, 3, 5, 6])
 
     assert summary["bus_voltage_v"] == pytest.approx(24.0)
     assert summary["max_abs_leg_current_a"] == pytest.approx(2.5)
@@ -29,7 +29,7 @@ def test_power_summary_uses_bus_ch7_and_only_leg_currents() -> None:
 
 def test_power_summary_honors_configured_channels() -> None:
     summary = summarize_power_state(
-        _power_state(v_6=26.0, i_0=-1.5, i_7=99.0),
+        _power_state(v_6=26.0, i_0=-1.5, i_1=0.0, i_7=99.0),
         6,
         [0, 1, 2, 3, 4, 5],
     )

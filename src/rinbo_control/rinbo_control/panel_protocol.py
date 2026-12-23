@@ -80,7 +80,12 @@ def validate(request):
                 raise ValueError('T ratio 必須是大於零的有限數值')
         elif action == 'WireTest':
             from .wiring import validate_trial
-            validate_trial(data)
+            if data['kind'] == 'r3_sweep':
+                if request.get('dual') is not True or data['leg'] != 'R3' or data['value'] != -90:
+                    raise ValueError('R3 診斷只允許固定行程及雙端錄製')
+                validate_trial(dict(data, kind='main'))
+            else:
+                validate_trial(data)
         elif action == 'Manual':
             from .plans import validate_plan
             validate_plan(data['plan'])

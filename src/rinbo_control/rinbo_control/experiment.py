@@ -152,6 +152,9 @@ class MotionRecorder:
             if name.startswith('RSLIPref_'):
                 path.unlink(missing_ok=True)
                 raise RuntimeError('已有錄製，請先結束上一場。未啟動 R-SLIP。')
+            if req['action']=='WireTest' and (req.get('data') or {}).get('kind')=='r3_sweep':
+                path.unlink(missing_ok=True)
+                raise RuntimeError('R3 診斷需要獨立場次，已有錄製，動作取消。')
             directory=data['run_dir']
             if req.get('dual') and not (Path(directory)/'driver-run.json').exists():
                 raise RuntimeError('已有 Orin 錄製，請先結束該場再選雙端。')
@@ -163,8 +166,11 @@ class MotionRecorder:
                     if prior in self.links:
                         self.links[rid]=self.links.pop(prior)
                     (self.root/('motion-record-'+prior+'.json')).unlink(missing_ok=True)
-                    self.emit('Recorder','本次接管繼續錄製　'+directory)
-                    return
+            if prior:
+                # emit takes the controller lock, and the controller calls status()
+                # while holding it. Emitting under self.lock deadlocks the whole panel.
+                self.emit('Recorder','本次接管繼續錄製　'+directory)
+                return
             path.unlink(missing_ok=True)
             self.emit('Recorder','沿用原本錄製，原操作者負責關檔。'+data['run_dir'])
             return

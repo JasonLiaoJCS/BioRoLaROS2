@@ -26,7 +26,7 @@ int main(int argc,char** argv) {
         ++seq;
         if(node->get_parameter("ack").as_bool()) mask=(ros_power_cmd.digital?1:0)|(ros_power_cmd.signal?2:0)|(ros_power_cmd.power?4:0);
         power_msg::PowerStateStamped msg;msg.set_digital(mask&1);msg.set_signal(mask&2);msg.set_power(mask&4);
-        msg.set_v_7(24);msg.set_i_1(node->get_parameter("current").as_double());
+        msg.set_v_7(24);msg.set_i_2(node->get_parameter("current").as_double());
         msg.mutable_header()->set_seq(seq);msg.mutable_header()->mutable_stamp()->set_sec(seq);
         if (node->get_parameter("replay").as_bool()) {
             msg.mutable_header()->set_seq(1);msg.mutable_header()->mutable_stamp()->set_sec(1);

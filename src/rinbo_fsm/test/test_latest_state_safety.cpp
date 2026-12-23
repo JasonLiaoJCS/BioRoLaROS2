@@ -80,7 +80,7 @@ rinbo_msgs::msg::PowerStateStamped power_sample(
     msg.header.stamp = stamp;
     msg.power = true;
     msg.v_7 = 24.0;
-    msg.i_1 = overcurrent ? 6.0 : 0.0;
+    msg.i_2 = overcurrent ? 6.0 : 0.0;
     return msg;
 }
 
@@ -491,8 +491,8 @@ TEST_F(RosSafetyTest, PowerLatestSafeDropsBacklogThenPersistentFaultTripsAndStal
                 msg->power,
                 true,
                 msg->v_7,
-                std::fabs(msg->i_1),
-                std::fabs(msg->i_7)});
+                std::fabs(msg->i_2),
+                std::numeric_limits<double>::quiet_NaN()});
             received_sequences.push_back(msg->header.seq);
         });
     rclcpp::executors::SingleThreadedExecutor executor;

@@ -66,7 +66,7 @@ redrhex_lowlevel_bridge:
       upstream_command_max_age_s: 0.10
       recovery_healthy_samples: 5
       power_bus_voltage_channel: 7
-      leg_current_channels_rinbo_order: [1, 2, 3, 4, 5, 6]
+      leg_current_channels_rinbo_order: [2, 4, 7, 3, 5, 6]
       min_bus_voltage: 18.0
       max_bus_voltage: 42.0
       max_current_a: 5.0

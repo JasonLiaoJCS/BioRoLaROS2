@@ -62,7 +62,7 @@ def resolve_command(value):
 
 
 # Shared-panel words handled in console.py before resolve_command.
-PANEL_WORDS = ('up', 'single', 'live', 'ratio', 'align', 'link', 'fpga', 'preview', 'track',
+PANEL_WORDS = ('ready', 'legcheck', 'up', 'single', 'live', 'ratio', 'align', 'link', 'fpga', 'preview', 'track',
                'track-cad', 'wire', 'wire-all', 'tools', 'tool-log', 'tool-stop', 'data', 'recent',
                'all', 'plan', 'last', 'fav', 'help-manual', 'encoder-view', 'fpga-start', 'fpga-stop')
 WIRE_WORDS = ('ok', 'bad', 'saw', 'enc', 'senc', 'ccw')
@@ -121,11 +121,13 @@ def next_hint(state):
     if not (state.get('motor_fresh') and state.get('power_fresh')):
         return '回讀未就緒：1 建立通訊；若操作失敗，先用 log 看原因。'
     if state.get('relay_on') is False:
-        return '動力已關閉：2 開啟動力。'
+        return '動力已關閉：2 開啟動力，或 ready 一次做到站立。'
     if rows:
         row=rows[0]
         action,status=row.get('action'),row.get('status')
         if status in ('failed','rejected','state_unknown'):
+            if action in ('Calibration','Standing') and re.search('opposite encoder travel|leg fell back|Hall stop drift',row.get('reason') or ''):
+                return '腳的方向或零點不對：3 d 重新校正並錄製，再輸入 legcheck。先不要走 Tripod。'
             if (action=='RLStart' and 'requires current native Standing' in row.get('reason','') and
                     any(r.get('action')=='RLStart' and r.get('status')=='ready' for r in rows[1:])):
                 return '可能重複接管：ps 確認原 Policy；仍就緒就按 7 前進。'
@@ -140,7 +142,7 @@ def next_hint(state):
             return '最近作業仍在處理：log 確認進度，s 停動作。'
         if action in ('RLNormalStop','StopMotion') and status in ('completed','already_satisfied'):
             return '已停動作；Tripod 後 3 → 4，RL 正常停止後 4 → 6 → 7。'
-    return '準備：3 校正 → 4 站立；每步等完成再繼續。'
+    return '準備：3 校正 → 4 站立；或輸入 ready 一次做完。'
 
 
 def short_help():
@@ -159,8 +161,8 @@ def short_help():
 
 HELP_TOPICS = {
     'h1': ('第一次使用／Tripod', [
-        '1 通訊 → 2 動力 → 3 校正 → 4 站立。',
-        '每一步等完成，再輸入下一個數字。',
+        '輸入 ready，確認後自動做完通訊、動力、校正、站立。',
+        '也可以分開做：1 → 2 → 3 → 4，每一步等完成再輸入下一個。',
         '在校正與站立前，輸入 ratio 2 可設定目標倍率。',
         '站立就緒後：5 啟動 Tripod 與監看；s 正常停止，b 返回，live 再看。',
         'Tripod 停妥後：3 重新校正 → 4 站立。',
@@ -212,6 +214,9 @@ def command_catalog(query=''):
         '步態  u 選腳或 single L2｜y 檔案軌跡或 track 0.1｜tr 設定倍率｜preview 預覽',
         'CAD 另選基準　measure 量角｜align 儲存對照｜track-cad 0.1 依實測零位追檔',
         '整機  1 通訊｜2 動力｜3 校正｜4 站立｜5 Tripod',
+        '      ready 或 準備：一次確認，1 到 4 依序做完，失敗就停',
+        '      3 d／4 d 雙端錄製，3 y／4 y 只錄 Orin，3 n／4 n 不錄，不再詢問',
+        '健檢  legcheck 或 健檢：最近一場雙端錄製，各腳有沒有倒轉',
         'Tripod  live 步態監看與停步原因｜ratio 2 設定目標 T ratio',
         'RL    6 接管｜7 前進｜stop-rl 正常停 RL',
         '      models 模型庫／Sim2Real 報告｜check 診斷｜ps 狀態',
@@ -402,7 +407,10 @@ def native_dashboard(site, snapshot, last_result, *, demo=False, plan=None, work
     state = snapshot or {}
     relay = {True:'開啟', False:'關閉'}.get(state.get('relay_on'), '未知') if state.get('power_fresh') else '未知'
     v = state.get('voltage')
-    voltage = f' {v:.2f} V' if state.get('power_fresh') and isinstance(v,(int,float)) and math.isfinite(v) else ''
+    voltage = f' CH7 {v:.2f} V' if state.get('power_fresh') and isinstance(v,(int,float)) and math.isfinite(v) else ''
+    v0 = state.get('voltage_ch0')
+    if state.get('power_fresh') and isinstance(v0,(int,float)) and math.isfinite(v0):
+        voltage = f' CH0 {v0:.2f} V' + voltage
     link = ('處理中' if state.get('status_read_deferred') else
             '就緒' if state.get('motor_fresh') and state.get('power_fresh') else '未就緒')
     mask = site['disabled_legs'] if site is not None else None
@@ -422,7 +430,10 @@ def native_dashboard(site, snapshot, last_result, *, demo=False, plan=None, work
         heading = 'Rinbo  /  '+title+('　〔離線演練〕' if demo else '')
         hint = f' → [{connect_key}] 建立通訊' if link == '未就緒' else ''
         status = f'通訊 {link}{hint}   動力 {relay}{voltage}   {legs}'
-    lines = [heading, status]
+    if voltage and cell_width(status)>width:
+        lines = [heading, status.replace(voltage,''), voltage.strip()]
+    else:
+        lines = [heading, status]
     if state.get('command_lock'):
         lines.append('! '+state['command_lock'])
     elif link == '就緒' and state.get('sensor_valid') is False:
@@ -458,14 +469,16 @@ def native_dashboard(site, snapshot, last_result, *, demo=False, plan=None, work
             '', '直接試動　[j L2] 主腳 +5°　[k L2] 側擺 +20 刻度'])
     elif page == 'gait':
         lines.extend(['準備機器人',
+            '  [ready] 一鍵準備：確認一次，1 到 4 依序做完',
             columns('[1] 建立通訊', '[2] 開啟動力'),
             columns('[3] 校正', '[4] 站立'),
             '站立就緒後',
             columns('[5] Tripod 三腳步態', '[6] RL 接管'),
             columns('[u] 單腳 T ratio 測試', '[7] RL 前進（固定架空）'),
             columns('[y] 依檔案走軌跡', '[live] 看倍率與停止原因'),
-            '[z] 下載最近錄製',
-            '', '[tr] 設目標 T ratio　目前 '+str(((site or {}).get('parameters') or {}).get('rinbo_tripod_rslip', {}).get('target_ratio','—'))])
+            columns('[z] 下載最近錄製', '[legcheck] 看各腳有沒有倒轉'),
+            columns('[3 d] 校正並雙端錄製', '[4 d] 站立並雙端錄製'),
+            '[tr] 設目標 T ratio　目前 '+str(((site or {}).get('parameters') or {}).get('rinbo_tripod_rslip', {}).get('target_ratio','—'))])
     elif page == 'single':
         lines += ['架空機身。站立就緒後，選要出力的主腳。',
                   '其他五個主馬達停用。接著可選是否錄資料。', '']
@@ -588,9 +601,14 @@ def native_dashboard(site, snapshot, last_result, *, demo=False, plan=None, work
         ])
     lines.append('')
     if failed:
+        from .plans import friendly_error
         row = current[0]
+        # Drop the ROS log prefix so the short line shows the cause, not a timestamp.
+        reason = re.sub(r'^(?:\[[^\]]*\]:?\s*)+', '', row.get('reason') or '')
         lines.append('! '+compact_line(LABELS.get(row.get('action'),str(row.get('action')))+'　'+
-                     (row.get('reason') or STATUS.get(row['status'],row['status'])), max(20,width-14))+'  [log] 詳情')
+                     (friendly_error(reason) if reason else STATUS.get(row['status'],row['status'])), max(20,width-14))+'  [log] 詳情')
+        if not alert and page in ('main', 'gait'):
+            lines.append('→ '+next_hint(state))
     elif workshop:
         lines.append('! 現場模式開啟　m2 可直接上電及執行。')
     elif last_result and last_result != '尚未從本終端執行動作。':

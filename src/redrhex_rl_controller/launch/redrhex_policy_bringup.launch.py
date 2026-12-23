@@ -1,3 +1,4 @@
+from redrhex_lowlevel_bridge.power_channels import LEG_CURRENT_CHANNELS
 import math
 import os
 import re
@@ -279,10 +280,10 @@ def _validate_active_bridge_enable(
                 f"bridge rinbo.{name} must be exactly {expected!r}"
             )
     if list(
-        rinbo.get("leg_current_channels_rinbo_order", [1, 2, 3, 4, 5, 6])
-    ) != [1, 2, 3, 4, 5, 6]:
+        rinbo.get("leg_current_channels_rinbo_order", LEG_CURRENT_CHANNELS)
+    ) != list(LEG_CURRENT_CHANNELS):
         violations.append(
-            "bridge rinbo.leg_current_channels_rinbo_order must be exactly [1,2,3,4,5,6]"
+            "bridge rinbo.leg_current_channels_rinbo_order must be exactly [2,4,7,3,5,6]"
         )
 
     bounded_bridge_values = (

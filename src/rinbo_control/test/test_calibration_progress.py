@@ -20,7 +20,7 @@ def test_site_log_reports_l3_pending_and_l1_skipped():
     assert 'L1' not in message
     assert '24.5 秒' in message
     error = friendly_error(status() + '\nCALIBRATION SAFETY STOP: hall search timeout: L3')
-    assert 'L3' in error and '零點感測器' in error and '屏蔿名單' in error
+    assert 'L3' in error and '零點感測器' in error and '屏蔽名單' in error
     assert 'Hall: [' not in error
 
 

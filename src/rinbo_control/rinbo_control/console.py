@@ -10,6 +10,7 @@ import re
 import signal
 import sys
 import tempfile
+import time
 
 from .plans import (LEGS, MODES, adjust_plan, atomic_json, default_plan, describe, friendly_error,
                     ipv4, load_settings, motion_pwm_cap, number, numbered_legs, preset_plan,
@@ -21,7 +22,7 @@ from .presentation import dashboard, leg_map, leg_feedback, execution_scope
 from .library import load_library, save_library, validate_name
 from .panel_view import (LABELS, STATUS, native_dashboard, policy_text, resolve_command, short_help,
                          native_message, panel_footer, topic_help, HELP_TOPICS, command_catalog, color_panel,
-                         suggest_command)
+                         suggest_command, next_hint, PENDING)
 
 
 LIVE_ENCODERS = ('counts', '讀值', 'encoders', '編碼器')
@@ -168,7 +169,7 @@ m4 我的動作：把目前設定取名收藏，下次按編號選用；支援�
 m5 快速調整：反轉方向、半速、兩倍速，或把一隻腳的動作複製到其他腳。
   反轉不保證回到上次起點；速度調整保留出力與加速度。
 m6 復原上次設定：本次開啟後最多可退回 20 次；只改設定，不讓腳倒退。
-  不會復原屏蔿名單、電源或校正。載入與復原後仍選 m2 確認執行。
+  不會復原屏蔽名單、電源或校正。載入與復原後仍選 m2 確認執行。
 m7 出力快調：加 10、減 10、自行填值，或直接採用現場動作上限。
   只改出力，不必重填速度／加速度；按 m2 才試動。
 c3 到位／追蹤限制：調整 Calibration、Standing、Tripod 的誤差與等待時間。
@@ -186,7 +187,7 @@ m8 現場模式：開啟後，按 m2 直接開始本次動作及所需校正。
   pwm 30       逐腳動作出力上限 30
   speed 20     速度上限 20 度／秒
   acc 20       加速度 20 度／秒²
-  多隻腳不同動作，仍用逐腳 m1。這些指令不更改共用屏蔿名單。
+  多隻腳不同動作，仍用逐腳 m1。這些指令不更改共用屏蔽名單。
 
 c2 腳的屏蔽管理：查看六隻腳、屏蔽、解除屏蔽，全部用編號操作。
   1=L1、2=L2、3=L3、4=R1、5=R2、6=R3；可一次輸入多個編號。
@@ -295,7 +296,7 @@ def motion_library(path, current, site):
             raise RuntimeError(f'無法讀取我的動作，原收藏檔保留：{path}。原因：{exc}') from exc
         say(f'\n我的動作｜已存 {len(entries)}／30 組；重開控制台仍保留。')
         say('1 收藏目前動作　2 選用已存動作　3 刪除收藏　0 返回')
-        say('收藏包含腳、動作、時間及限制；不儲存屏蔿名單、校正或上電狀態。')
+        say('收藏包含腳、動作、時間及限制；不儲存屏蔽名單、校正或上電狀態。')
         try:
             choice = choose('要做什麼', ('1', '2', '3', '0'))
             if choice == '0':
@@ -394,9 +395,9 @@ def print_status(status):
     relay = {None:'未知（沒有新回讀）', True:'已開啟', False:'已關閉'}[status['relay_on']]
     say(f"連線程式（Bridge）：{bridge}｜腳位置：{'有新資料' if status.get('sensor_valid', status['motor_fresh']) else '尚無有效位置'}｜馬達電源：{relay}")
     if status['voltage'] is not None:
-        say(f"量到的電壓：{status['voltage']:.1f} V（這是機器回報的數字，不用填）")
+        say(f"電源板 CH7 讀值 {status['voltage']:.1f} V（升壓後的電壓需另測）")
         if status['relay_on'] is False:
-            say('馬達電源目前關閉；上電後程式會另外檢查電壓與電流是否符合條件。')
+            say('動力繼電器回報關閉。CH7 接近零時，電源板輸入端仍可能有電。')
     if status['writers']:
         say('目前的馬達控制程式：'+', '.join(status['writers']))
     say('感測器供電：'+('已開啟' if status['sensors_on'] else
@@ -537,8 +538,10 @@ def _menu(runtime, settings, settings_path, demo, job):
     shared = getattr(runtime, 'shared_panel', False)
     page = 'main'
     ref_recording = False
+    record_preset = None
     def choose_recording(action):
         import termios
+        if record_preset is not None: return record_preset
         if not sys.stdin.isatty(): return False
         fd=stop_keys.fd
         if fd is not None:
@@ -552,7 +555,9 @@ def _menu(runtime, settings, settings_path, demo, job):
                     if answer in ('','n','0','否','不要'):
                         raise Cancelled('已取消 R-SLIP，未啟動追軌')
                 else:
-                    answer=ask('這次'+LABELS.get(action,action)+'錄資料？ y Orin／d Orin＋sbRIO（換向診斷）／Enter 略過／q 取消').lower()
+                    answer=ask('這次'+LABELS.get(action,action)+'要錄資料嗎？\n'
+                               '[d] 雙端 Orin＋sbRIO（查換向）　[y] 只錄 Orin\n'
+                               '[Enter] 不加錄製　[q] 取消測試　[e] 急停\n選擇').lower()
                 if answer=='d': return 'dual'
                 if answer in ('y','1','是','要'): return True
                 if answer in ('','n','0','否','不要'): return False
@@ -562,6 +567,78 @@ def _menu(runtime, settings, settings_path, demo, job):
                 if answer=='q': raise Cancelled('已取消測試')
         finally:
             if fd is not None: termios.tcsetattr(fd,termios.TCSANOW,old)
+    def prepare_robot():
+        """One typed consent, then the same native actions as 1, 2, 3, 4.
+
+        Native admission still decides every step. The first step that does not
+        report its own success ends the sequence; nothing is ever retried.
+        """
+        nonlocal record_preset
+        state = runtime.panel_status() or {}
+        if state.get('emergency_latched') or state.get('stop_blocked'):
+            raise ValueError(next_hint(state))
+        epoch = state.get('controller_epoch')
+        latest = next((r for r in state.get('operations') or [] if r.get('controller_epoch') == epoch), {})
+        if latest.get('action') in ('Tripod','RLStart') and latest.get('status') in (*PENDING,'ready','holding'):
+            raise ValueError('步態或 RL 還在執行。先輸入 s 停妥，再輸入 ready。')
+        clear_panel()
+        say('【一鍵準備】通訊 → 動力 → 校正 → 站立，依序做完。\n'
+            '校正與站立時，六隻腳會自己轉動。開始前請確認：\n'
+            '  機身已架空固定，手和線都離開腳，有人守著急停。\n'
+            '任何一步沒成功就停在那一步，不會自動重試。\n'
+            '進行中按空白鍵或 Q：停止並關電。\n')
+        answer = ask('要錄資料嗎？選了就開始\n'
+                     '[d] 雙端錄製（可查倒轉）　[y] 只錄 Orin　[n] 不錄\n'
+                     '[Enter] 取消　[e] 急停\n選擇').lower()
+        if answer in ('e','x','s'):
+            runtime.run_action({'e':'EmergencyStop','x':'Stop','s':'StopMotion'}[answer],wait=False,cancellable=False)
+            raise Cancelled('已送出停止要求，沒有開始準備')
+        if answer not in ('d','y','n'):
+            raise Cancelled('已取消，沒有上電也沒有動作')
+        def settle(sensors):
+            # Watch the stop keys between steps too, and never start a motion on stale
+            # readback. Encoder values are only valid once PowerOn has fed the sensors.
+            deadline = time.monotonic()+5
+            good = 0
+            while good < 3:
+                if runtime.cancel():
+                    runtime.run_action('Stop', cancellable=False)
+                    raise Cancelled('已停止並關電')
+                now = runtime.panel_status() or {}
+                good = good+1 if (now.get('motor_fresh') and now.get('power_fresh') and
+                                  (not sensors or now.get('sensor_valid', True))) else 0
+                if good < 3 and time.monotonic() >= deadline:
+                    raise RuntimeError('等不到穩定的感測回讀，這一步沒有開始。')
+                time.sleep(.2)
+        def run(action, *accepted):
+            reply = runtime.run_action(action)
+            if reply.get('status') not in accepted:
+                raise RuntimeError(STATUS.get(reply.get('status'), str(reply.get('status'))))
+        steps = (('建立通訊', lambda: runtime.ensure_connected(ip, port, jetson)),
+                 ('開啟動力', lambda: run('PowerOn', 'completed', 'already_satisfied')),
+                 ('校正', lambda: run('Calibration', 'completed', 'already_satisfied')),
+                 ('站立', lambda: run('Standing', 'holding', 'already_satisfied')))
+        record_preset = {'d':'dual','y':True,'n':False}[answer]
+        try:
+            with stop_keys:
+                for index, (name, action) in enumerate(steps, 1):
+                    say(f'\n【{index}／4 {name}】')
+                    try:
+                        if index > 1:
+                            settle(sensors=index > 2)
+                        action()
+                    except Cancelled:
+                        raise
+                    except (ValueError, RuntimeError, OSError) as exc:
+                        return (f'未完成：停在第 {index} 步「{name}」。{friendly_error(str(exc))}\n'
+                                '後面的步驟沒有執行，也沒有自動重試。log 看原因，x 關電。')
+        except (KeyboardInterrupt, SystemExit):
+            # run_action already stops its own action; this covers the gap between steps.
+            runtime.run_action('Stop', cancellable=False)
+            raise
+        finally:
+            record_preset = None
+        return '一鍵準備完成，站立保持中。5 Tripod，s 停動作，x 關電。'
     if shared:
         runtime.choose_recording=choose_recording
         runtime.set_target(ip, port, jetson)
@@ -623,6 +700,7 @@ def _menu(runtime, settings, settings_path, demo, job):
     if not shared:
         say(f'設備：sbRIO {ip}:{port} → Jetson {jetson}')
     while True:
+        record_preset = None
         try:
             site = runtime.site()
             if workshop and workshop_site != site['hash']:
@@ -799,6 +877,28 @@ def _menu(runtime, settings, settings_path, demo, job):
                         runtime.run_action('Stop', cancellable=False)
                         last_result = '六腳 Hall 量測完成，已關電。資料頁輸入 recent 查看錄製。'
                     continue
+                if choice in ('ready', '準備', '一鍵準備'):
+                    page = 'gait'
+                    last_run = None
+                    workshop = False
+                    last_result = prepare_robot()
+                    if last_result.startswith('未完成'):
+                        extra_view = 'last'
+                    continue
+                if choice in ('legcheck', '健檢'):
+                    if demo:
+                        last_result = '【演練】健檢會讀最近一場雙端錄製，列出各腳有沒有倒轉。'
+                    else:
+                        from .legcheck import report as leg_report
+                        say('讀取最近一場雙端錄製…')
+                        last_result = leg_report(job.fpga.folder, Path(settings_path).parent)
+                    extra_view = 'last'
+                    continue
+                quick = re.fullmatch(r'(3|4|cali|stand)\s+([dyn])', choice)
+                if quick and not (quick[1].isdecimal() and page.startswith(('wire','single','trajectory'))):
+                    # Same action as the bare key; only the recording question is answered up front.
+                    choice = quick[1]
+                    record_preset = {'d':'dual','y':True,'n':False}[quick[2]]
                 if choice == 'z':
                     choice = 'rec-export'
                 if choice in ('tr','設倍率'):
@@ -1182,7 +1282,7 @@ def _menu(runtime, settings, settings_path, demo, job):
                 try:
                     save_preferences()
                 except RuntimeError as exc:
-                    say('屏蔿名單以畫面重新讀取的結果為準；操作偏好另存失敗。'+str(exc))
+                    say('屏蔽名單以畫面重新讀取的結果為準；操作偏好另存失敗。'+str(exc))
             elif choice == '9':
                 updated = choose_preset(plan, runtime.site())
                 apply_plan(updated)
@@ -1206,7 +1306,7 @@ def _menu(runtime, settings, settings_path, demo, job):
                 plan = restored
                 history.pop()
                 last_run = None
-                last_result = '已復原上一份動作設定；實體位置、屏蔿名單與電源沒有改變。選 m2 才執行。'
+                last_result = '已復原上一份動作設定；實體位置、屏蔽名單與電源沒有改變。選 m2 才執行。'
             elif choice == '13':
                 apply_plan(quick_power(plan, runtime.site()))
                 last_result = f'出力上限已設為 {plan["max_pwm"]:g}。速度與時間保留；按 m2 執行。'

@@ -41,6 +41,12 @@ def test_two_ms_switch_and_matching(tmp_path):
         rows=list(csv.DictReader(f))
     assert [r['send_done_ns'] for r in rows]==['3','','','']
     assert [r['attempts'] for r in rows]==['1','2','0','1']
+    with (folder/'direction_check.csv').open() as f:
+        checks=list(csv.DictReader(f))
+    assert checks[0]['orin_vs_driver']=='different'
+    assert checks[0]['previous_input']=='40' and checks[0]['dir_to_input_write_ns']=='10'
+    assert checks[1]['orin_vs_driver']=='unknown' and checks[2]['driver_vs_register']=='different'
+    assert checks[-1]['input_vs_register']=='unknown'
 
 
 @pytest.mark.parametrize('old',[True,False])
@@ -57,3 +63,28 @@ def test_gaps_and_legacy(tmp_path,old):
     path.write_bytes(raw[:-1]+bytes([raw[-1]^1]))
     with pytest.raises(ValueError):
         list(sb.decode(path))
+
+
+def test_gate_hold_is_not_a_mismatch(tmp_path):
+    folder=tmp_path/'sbrio'
+    folder.mkdir()
+    frames=[]
+    for i in range(430):
+        d=dict.fromkeys(sb.KEYS,0)
+        t=(i+1)*1000000
+        held=60<=i<63      # Orin asked for reverse. The Driver kept DIR and wrote zero.
+        d.update(session=42,start_ns=t,acq_ns=t,end_ns=t+50,seq=i,digital_req=1,signal_req=1,
+                 enable_l1=1,received_l1=6,pwm_l1=0 if held else 6,valid_motor=1,bridge=50,command=i,
+                 request=i,updated=1,enc_l1=i,direction_l1=1,dir_write_ns_l1=t+20,pwm_write_ns_l1=t+10,
+                 fast_read_ns_l1=t+30,fast_dir_l1=1,fast_input_l1=0 if held else 6)
+        frames.append(sb.FRAME.pack(*(d[k] for k in sb.KEYS)))
+    (folder/'00000000.bin').write_bytes(sb.encode(0,b''.join(frames),sb.FRAME))
+    with Windows(folder) as index:
+        assert sb.convert(folder,folder/'driver.csv',True,index)
+    (tmp_path/'transport.csv').write_text(
+        'bridge,command,request,enqueue_ns,send_start_ns,send_done_ns,ok,dir_mask,is_send\n50,60,60,1,2,3,1,0,1\n')
+    text=correlate(folder)
+    assert '不符 0' in text and '方向保護暫停 1 次' in text
+    with (folder/'direction_check.csv').open() as f:
+        rows=list(csv.DictReader(f))
+    assert [(r['event'],r['orin_vs_driver'],r['driver_vs_register']) for r in rows]==[('held','held','match')]

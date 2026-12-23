@@ -38,7 +38,6 @@ public:
         const auto channels=node_.get_parameter("safety.leg_current_channels").as_integer_array();
         const int bus=node_.get_parameter("safety.power_bus_voltage_channel").as_int();
         const double leg_limit=node_.get_parameter("safety.max_current").as_double();
-        const double bus_limit=node_.get_parameter("safety.max_bus_current").as_double();
         const double min_v=node_.get_parameter("safety.min_bus_voltage").as_double();
         const double max_v=node_.get_parameter("safety.max_bus_voltage").as_double();
         const std::array<double,8> currents={power_.i_0,power_.i_1,power_.i_2,power_.i_3,power_.i_4,power_.i_5,power_.i_6,power_.i_7};
@@ -48,7 +47,7 @@ public:
         std::string quantity="unclassified";int channel=-1;double measured=0,threshold=0;
         bool classified=true;
         if(reason.find("leg current")!=std::string::npos){quantity="leg_current";channel=peak;measured=value;threshold=leg_limit;}
-        else if(reason.find("bus current")!=std::string::npos){quantity="bus_current";channel=bus;measured=std::fabs(currents[bus]);threshold=bus_limit;}
+        else if(reason.find("bus current")!=std::string::npos){quantity="bus_current_unverified";classified=false;}
         else if(reason.find("undervoltage")!=std::string::npos){quantity="bus_voltage";channel=bus;measured=volts[bus];threshold=min_v;}
         else if(reason.find("overvoltage")!=std::string::npos){quantity="bus_voltage";channel=bus;measured=volts[bus];threshold=max_v;}
         else classified=false;

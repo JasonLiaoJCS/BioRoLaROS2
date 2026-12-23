@@ -32,6 +32,7 @@ public:
         stop_on_voltage_ = node.declare_parameter<bool>("safety.stop_on_voltage", false);
         stop_on_leg_current_ = node.declare_parameter<bool>("safety.stop_on_current_limit", false);
         stop_on_bus_current_ = node.declare_parameter<bool>("safety.stop_on_bus_current_limit", false);
+        rinbo_fsm::validate_bus_current_source(stop_on_bus_current_);
         require_power_relay_ = node.declare_parameter<bool>("safety.require_power_relay", true);
         bus_channel_ = node.declare_parameter<int>("safety.power_bus_voltage_channel", 7);
         min_bus_voltage_ = node.declare_parameter<double>("safety.min_bus_voltage", 18.0);
@@ -43,7 +44,7 @@ public:
         voltage_trip_samples_ = node.declare_parameter<int>("safety.voltage_trip_samples", 5);
         current_trip_samples_ = node.declare_parameter<int>("safety.current_trip_samples", 25);
         const auto channels = node.declare_parameter<std::vector<int64_t>>(
-            "safety.leg_current_channels", std::vector<int64_t>{1, 2, 3, 4, 5, 6});
+            "safety.leg_current_channels", rinbo_fsm::main_current_channels());
 
         if (bus_channel_ < 0 || bus_channel_ > 7 || channels.size() != 6 ||
             !std::isfinite(min_bus_voltage_) ||
@@ -62,10 +63,6 @@ public:
             if (channels[i] < 0 || channels[i] > 7) {
                 throw std::invalid_argument(
                     "safety.leg_current_channels entries must be in [0, 7]");
-            }
-            if (channels[i] == bus_channel_) {
-                throw std::invalid_argument(
-                    "safety.leg_current_channels must not include the bus channel");
             }
             for (std::size_t j = 0; j < i; ++j) {
                 if (channels[i] == channels[j]) {
@@ -114,11 +111,8 @@ public:
             if (disabled_legs_[leg]) continue;
             valid_ = valid_ && std::isfinite(currents[leg_current_channels_[leg]]);
         }
-        if (stop_on_bus_current_) {
-            valid_ = valid_ && std::isfinite(currents[bus_channel_]);
-        }
         bus_voltage_ = voltages[bus_channel_];
-        bus_current_ = std::fabs(currents[bus_channel_]);
+        bus_current_ = std::numeric_limits<double>::quiet_NaN();
         max_leg_current_observed_ = 0.0;
         for (std::size_t leg = 0; leg < leg_current_channels_.size(); ++leg) {
             if (disabled_legs_[leg]) continue;
@@ -237,7 +231,7 @@ private:
     bool armed_once_ = false;
     bool clock_rollback_detected_ = false;
     int bus_channel_ = 7;
-    std::array<int, 6> leg_current_channels_ {1, 2, 3, 4, 5, 6};
+    std::array<int, 6> leg_current_channels_ = rinbo_fsm::kLegCurrentChannels;
     std::array<bool, 6> disabled_legs_ {};
     double min_bus_voltage_ = 18.0;
     double max_bus_voltage_ = 42.0;

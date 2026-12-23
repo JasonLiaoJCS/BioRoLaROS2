@@ -117,3 +117,12 @@ def test_tracking_failure_does_not_mislabel_moving_or_unsaturated_motor(span, pe
     assert 'R2 未到位' in result
     assert '可能是起轉出力不足' not in result
     assert '編碼器變化範圍' in result
+
+
+@pytest.mark.parametrize('stage',['CALIBRATION','STANDING'])
+def test_reverse_and_zero_guards_are_explained_in_chinese(stage):
+    text = friendly_error(f'{stage} SAFETY STOP: leg fell back while driven forward: R2 '
+                          'furthest=25449.000000 now=24424.000000 lost_counts=1025.000000')
+    assert 'R2' in text and '6.7°' in text and '重新校正' in text
+    text = friendly_error(f'{stage} SAFETY STOP: Hall stop drift: R2 edge=27484.000000 rest=29113.000000; zero not saved')
+    assert 'R2' in text and '沒有把它存成零點' in text

@@ -108,7 +108,7 @@ def render(sample, start, note='', color=True):
         lines.append('等待回讀…（需要已建立通訊；若一直沒有數字，先按 b 返回，再按 1 建立通訊）')
     else:
         power = {True: '開啟', False: '關閉'}.get(sample.get('relay_on'), '未知')
-        volt = f" {sample['voltage']:.2f} V" if sample.get('voltage') is not None else ''
+        volt = f" CH7 {sample['voltage']:.2f} V" if sample.get('voltage') is not None else ''
         state = '即時' if sample.get('fresh') else '過期／無回讀'
         lines.append(f'回讀 {state}　動力 {power}{volt}　{time.strftime("%H:%M:%S", time.localtime(sample["t"]))}')
         if not sample.get('sensors_on'):

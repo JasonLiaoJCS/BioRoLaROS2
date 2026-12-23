@@ -499,16 +499,16 @@ TEST_F(RinboPowerGuardTest, DisabledLegCurrentChannelIsTheOnlyPerLegExemption) {
     auto node = std::make_shared<rclcpp::Node>(
         "power_guard_disabled_leg_test", options);
     std::array<bool, 6> disabled {};
-    disabled[0] = true;  // L1 maps to configured current channel 1.
+    disabled[0] = true;  // L1 maps to configured current channel 2.
     rinbo_fsm::RinboPowerGuard guard(*node, disabled);
 
     auto sample = power_sample(true, 24.0);
-    sample.i_1 = std::numeric_limits<double>::quiet_NaN();
+    sample.i_2 = std::numeric_limits<double>::quiet_NaN();
     guard.update(sample, 1.0);
     EXPECT_TRUE(guard.ready_for_output(1.0));
     EXPECT_FALSE(guard.violation(1.0, 0.0).has_value());
 
-    sample.i_2 = 6.0;
+    sample.i_7 = 6.0;  // L3 remains supervised even though V7 is the bus reference.
     guard.update(sample, 1.1);
     EXPECT_FALSE(guard.ready_for_output(1.1));
     const auto reason = guard.violation(1.1, 0.0);
@@ -555,7 +555,7 @@ rinbo_fsm::PowerSafetyContract valid_power_contract() {
         true,
         true,
         7,
-        {1, 2, 3, 4, 5, 6},
+        {2, 4, 7, 3, 5, 6},
         18.0,
         30.0,
         3.0,
@@ -633,7 +633,7 @@ TEST(SafetyInvariantsTest, PowerEnvelopeAndMappingRemainBounded) {
     contract.bus_voltage_channel = 0;
     expect_rejected(contract);
     contract = valid_power_contract();
-    contract.leg_current_channels = {6, 5, 4, 3, 2, 1};
+    contract.leg_current_channels = {1, 2, 3, 4, 5, 6};  // obsolete wiring
     expect_rejected(contract);
 }
 

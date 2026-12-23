@@ -27,7 +27,13 @@ def test_fpga_full_capture_fresh_stale_disconnect(tmp_path,monkeypatch):
     assert view.last['R3_pos']==1005 and view.last['power_register_signal']==1
     assert '即時' in view.report()
     assert '1005' in view.report('legs') and '右後 R3' in view.report('legs')
-    assert '27.000' in view.report('power') and '整機供電' in view.report('power')
+    assert '27.000' in view.report('power') and '整機供電' not in view.report('power')
+    assert 'CH0' in view.report('power') and 'CH7' in view.report('power')
+    power = view.report('power')
+    assert '總電流未確認' in power and 'L1、L3 實體腳位待目視' in power
+    for index, leg in enumerate(('—', '—', 'L1*', 'R1', 'L2', 'R2', 'R3', 'L3*')):
+        line = next(line for line in power.splitlines() if line.startswith(f'CH{index} '))
+        assert line.split()[3] == leg
     view.seen-=3
     assert '過期' in view.report()
     f.update(age_ms=2500)
@@ -137,3 +143,40 @@ def test_hall_turn_requires_dual_recording_and_exact_payload():
     with pytest.raises(ValueError):
         validate(dict(req, data={'measure': 'manual'}))
     assert validate(request('Calibration'))['action'] == 'Calibration'
+
+
+def test_taking_over_a_recording_cannot_deadlock_with_status_polls(tmp_path, monkeypatch):
+    """Standing → Tripod while recording froze every panel request, stops included."""
+    import json
+    import threading
+    from rinbo_control import experiment
+    controller = threading.RLock()        # held by the panel server around status()
+    polling, release = threading.Event(), threading.Event()
+    lines = []
+    def emit(kind, line):
+        polling.set()
+        release.wait(2)
+        with controller:
+            lines.append(line)
+    recorder = experiment.MotionRecorder(tmp_path, emit)
+    folder = tmp_path/'run'
+    folder.mkdir()
+    (folder/'driver-run.json').write_text('{}')
+    recorder.owned['a'*32] = str(folder)
+    monkeypatch.setattr(experiment, 'call', lambda *a, **k: dict(
+        recording=True, run_dir=str(folder), status='already_recording'))
+    monkeypatch.setattr(experiment.driver, 'lost', lambda *a: False)
+    req = dict(request_id='b'*32, action='Tripod', record=True, dual=True)
+    starting = threading.Thread(target=recorder.start, args=(req,), daemon=True)
+    starting.start()
+    assert polling.wait(2)
+    def poll():
+        with controller:
+            release.set()
+            recorder.status('b'*32)
+    reader = threading.Thread(target=poll, daemon=True)
+    reader.start()
+    reader.join(3); starting.join(3)
+    assert not reader.is_alive() and not starting.is_alive()
+    assert recorder.owned == {'b'*32: str(folder)} and '接管繼續錄製' in lines[0]
+    assert json.loads((tmp_path/('motion-record-'+'b'*32+'.json')).read_text())['run_dir'] == str(folder)

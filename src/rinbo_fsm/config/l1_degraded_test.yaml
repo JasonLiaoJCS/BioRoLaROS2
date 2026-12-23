@@ -22,7 +22,7 @@ rinbo_cali:
       stop_on_bus_current_limit: false
       require_power_relay: true
       power_bus_voltage_channel: 7
-      leg_current_channels: [1, 2, 3, 4, 5, 6]
+      leg_current_channels: [2, 4, 7, 3, 5, 6]
       min_bus_voltage: 18.0
       max_bus_voltage: 30.0
       max_current: 3.0
@@ -52,7 +52,7 @@ rinbo_standing:
       stop_on_bus_current_limit: false
       require_power_relay: true
       power_bus_voltage_channel: 7
-      leg_current_channels: [1, 2, 3, 4, 5, 6]
+      leg_current_channels: [2, 4, 7, 3, 5, 6]
       min_bus_voltage: 18.0
       max_bus_voltage: 30.0
       max_current: 3.0
@@ -90,7 +90,7 @@ rinbo_tripod_rslip:
       stop_on_position_error: true
       enable_pwm_slew_limit: true
       power_bus_voltage_channel: 7
-      leg_current_channels: [1, 2, 3, 4, 5, 6]
+      leg_current_channels: [2, 4, 7, 3, 5, 6]
       min_bus_voltage: 18.0
       max_bus_voltage: 30.0
       max_current: 3.0

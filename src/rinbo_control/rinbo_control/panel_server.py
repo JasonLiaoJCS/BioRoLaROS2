@@ -572,9 +572,9 @@ class Controller:
                 self.tripod_stop_id = None
                 self.tripod.begin(req['request_id'],req.get('data'))
             if action in URGENT:
-                if action in TRIPOD_STOP:
-                    self.tripod_stop_id = req['request_id']
                 if self.tripod.active and action in TRIPOD_STOP:
+                    # Keep a later, unrelated stop out of the previous gait report.
+                    self.tripod_stop_id = req['request_id']
                     self.tripod.requested = TRIPOD_STOP[action]
                 self.urgent_pending += 1
                 self.urgent_kind = action

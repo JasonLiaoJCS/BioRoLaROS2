@@ -243,7 +243,7 @@ timeout 3s ros2 topic echo /power/state --once
 - Power status 是 `digital=true`、`signal=true`、`power=false`。
 - `/motor/state` 與 `/power/state` 各只有一個 publisher，stamp/seq 單調。
 - Motor 最大間隔 `<0.25 s`，power 最大間隔 `<0.35 s`。
-- Power mapping 是 `ch1=L1 ... ch6=R3, ch7=bus`；L1 的 ch1 不可當成 bus voltage。
+- 2026-12-14 單腳實測，L1、L2、L3、R1、R2、R3 依序對應 I2、I4、I7、I3、I5、I6。L1、L3 實體腳位待目視。V7 是電壓參考。I1 用途與總電流未確認。
 
 ### 3.2 主馬達編碼器
 

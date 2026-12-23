@@ -10,6 +10,9 @@
 | `2` | 開啟動力 | `on`、`動力` |
 | `3` | Calibration | `cali`、`calibration`、`校正` |
 | `4` | Standing | `stand`、`standing`、`站立` |
+| `ready` | 確認一次後依序做通訊、動力、校正、站立；失敗就停，不重試 | `準備`、`一鍵準備` |
+| `3 d`、`4 d` | 校正、站立並雙端錄製；`y` 只錄 Orin，`n` 不錄 | `cali d`、`stand d` |
+| `legcheck` | 最近一場雙端錄製中，各腳有沒有倒轉（只讀檔案） | `健檢` |
 | `5` | Tripod | `tripod` |
 | `6` | Policy 接管 | `takeover` |
 | `7` | Policy 前進 | `forward` |

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from redrhex_lowlevel_bridge.power_channels import LEG_CURRENT_CHANNELS
 import math
 import os
 import re
@@ -310,9 +311,9 @@ def _validate_active_rinbo_safety_contract(
     for name, expected in exact_values.items():
         if params[name] != expected:
             violations.append(f"{name} must be exactly {expected!r}")
-    if list(params["rinbo.leg_current_channels_rinbo_order"]) != [1, 2, 3, 4, 5, 6]:
+    if list(params["rinbo.leg_current_channels_rinbo_order"]) != list(LEG_CURRENT_CHANNELS):
         violations.append(
-            "rinbo.leg_current_channels_rinbo_order must be exactly [1,2,3,4,5,6]"
+            "rinbo.leg_current_channels_rinbo_order must be exactly [2,4,7,3,5,6]"
         )
 
     upper_bounds = {
@@ -465,7 +466,7 @@ class LowLevelBridgeNode(Node):
         self.declare_parameter("rinbo.command_timeout_s", 0.10)
         self.declare_parameter("rinbo.recovery_healthy_samples", 5)
         self.declare_parameter("rinbo.power_bus_voltage_channel", 7)
-        self.declare_parameter("rinbo.leg_current_channels_rinbo_order", [1, 2, 3, 4, 5, 6])
+        self.declare_parameter("rinbo.leg_current_channels_rinbo_order", list(LEG_CURRENT_CHANNELS))
         self.declare_parameter("rinbo.min_bus_voltage", 18.0)
         self.declare_parameter("rinbo.max_bus_voltage", 30.0)
         self.declare_parameter("rinbo.max_current_a", 3.0)

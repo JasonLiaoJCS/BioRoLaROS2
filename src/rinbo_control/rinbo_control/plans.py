@@ -270,6 +270,25 @@ def friendly_error(text):
     if opposite:
         return (f'{opposite[1]} 的編碼器回讀朝預期相反方向移動，已停止。'
                 '請核對馬達方向、編碼器正負號、接線及是否受外力推動；不能只當成出力太小。')
+    retreat = re.search(r'leg fell back while driven forward: ([LR][123])\b(?:.*?lost_counts=(\d+))?', text)
+    if retreat:
+        lost = f'約 {int(retreat[2])*360/54984.33:.1f}°' if retreat[2] else ''
+        return (f'{retreat[1]} 在前進途中倒退{lost}，已停止，本次結果不採用。'
+                '請保留這次錄製，重新校正；若同一隻腳再次出現，先不要執行步態。')
+    drift = re.search(r'Hall stop drift: ([LR][123])\b', text)
+    if drift:
+        return (f'{drift[1]} 停下的位置離零點感測器（Hall）太遠，已停止，沒有把它存成零點。'
+                '請重新校正。')
+    if re.search(r'ACK timeout.*stage=relay', text):
+        return ('動力沒有接通：等不到繼電器的回報，目前動力狀態未知。'
+                '先輸入 x 關電，檢查急停按鈕與主電源，再重新 1 → 2。')
+    if 'Bridge boot/latch epoch changed' in text:
+        return '通訊程式（Bridge）中途重新啟動，動作已停止。請 1 重新通訊，再重新校正。'
+    if 'calibration interrupted before completion' in text:
+        return '校正還沒做完就被中斷，這次不算數。請重新校正。'
+    if '感測器回讀中斷，不能沿用已上電狀態' in text:
+        # Raised by wait_power_ready, before the motion process is started.
+        return '感測器回讀中斷了一下，這個動作還沒開始，馬達沒有動。請再輸入一次；若一直出現，檢查網路線與感測器供電。'
     hold = re.search(r'standing hold position lost: ([LR][123])\b', text)
     if hold:
         return f'{hold[1]} 在站立保持時已大幅偏離目標，已停止；請保留 standing 日誌核對方向與回讀。'
@@ -306,7 +325,7 @@ def friendly_error(text):
     if hall_timeout:
         leg = hall_timeout[1]
         return (f'校正未完成：{leg} 在時限內沒有收到零點感測器（Hall）的到位訊號，已觸發停止。\n'
-                f'{leg} 目前被列為要校正的腳。若這隻腳本來就不使用，請先確認屏蔿名單；'
+                f'{leg} 目前被列為要校正的腳。若這隻腳本來就不使用，請先確認屏蔽名單；'
                 '若要使用，請在關電後檢查感測器、磁鐵與接線。腳看起來到位仍需感測器確認。')
     rules = [
         ('Bridge discovery timed out', '等待 Bridge 來源辨識逾時，尚未開始馬達命令；請檢查重複 Bridge 或 ROS 通訊。'),

@@ -116,7 +116,7 @@ def dashboard(site, plan, snapshot, last_result, repeat=False, demo=False, targe
             link = '原生操作處理中，狀態稍後更新'
         relay = {None:'未知', True:'開啟', False:'關閉'}[snapshot['relay_on']]
         voltage = '未知' if snapshot['voltage'] is None else f'{snapshot["voltage"]:.1f} V'
-        lines.append(f'連線：{link}　｜馬達電源：{relay}　｜電壓：{voltage}')
+        lines.append(f'連線：{link}　｜馬達電源：{relay}　｜CH7 電壓：{voltage}')
         if snapshot.get('writers'):
             lines.append('控制程式正在發布命令：'+', '.join(snapshot['writers']))
         if snapshot.get('shared_panel'):

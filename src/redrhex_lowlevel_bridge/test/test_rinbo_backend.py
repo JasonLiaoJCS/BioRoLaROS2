@@ -152,7 +152,7 @@ def _backend(**overrides) -> RinboRosBackend:
         "main_joint_names_policy_order": [f"joint_{i}" for i in range(6)],
         "disabled_legs": [],
         "max_disabled_legs": 1,
-        "leg_current_channels_rinbo_order": [1, 2, 3, 4, 5, 6],
+        "leg_current_channels_rinbo_order": [2, 4, 7, 3, 5, 6],
         "max_bus_voltage": 30.0,
         "max_bus_current_a": 30.0,
         "stop_on_bus_current_limit": False,
@@ -384,7 +384,6 @@ def _power_state(
     bus_voltage: float = 24.0,
     current: float = 0.5,
     current_channel: int = 4,
-    bus_current: float = 0.0,
     power_relay: bool = True,
     **field_overrides: float,
 ) -> SimpleNamespace:
@@ -392,7 +391,6 @@ def _power_state(
     fields.update({f"i_{idx}": 0.0 for idx in range(8)})
     fields["v_7"] = bus_voltage
     fields[f"i_{current_channel}"] = current
-    fields["i_7"] = bus_current
     fields["power"] = power_relay
     fields["header"] = SimpleNamespace(
         seq=next(_telemetry_sequence), stamp=_Stamp()
@@ -803,82 +801,37 @@ def test_rinbo_backend_power_safety_blocks_enabled_output() -> None:
     assert ok, reason
 
 
-def test_rinbo_backend_power_guard_uses_bus_ch7_and_leg_current_ch1_through_ch6() -> None:
-    backend = _backend(
-        current_trip_samples=1,
-        voltage_trip_samples=1,
-        max_current_a=3.0,
-        max_bus_current_a=30.0,
-        stop_on_bus_current_limit=False,
-    )
-
-    # A disconnected L1 voltage channel and a 10 A aggregate bus current must
-    # not be confused with the dedicated ch7 bus-voltage or per-leg guards.
-    backend._on_power_state(
-        _power_state(bus_voltage=24.0, current=2.0, current_channel=1, bus_current=10.0, v_1=0.0)
-    )
+def test_rinbo_backend_power_guard_separates_v7_i7_and_unverified_i1() -> None:
+    backend = _backend(current_trip_samples=1, voltage_trip_samples=1, max_current_a=3.0)
+    backend._on_power_state(_power_state(current=2.0, current_channel=2, i_1=10.0, v_1=0.0))
     ok, reason = backend._power_ok_for_enable()
     assert ok, reason
     assert backend._max_leg_current() == pytest.approx(2.0)
-
-    # A predeclared, physically isolated leg's per-leg channel is excluded;
-    # healthy channels and the optional global bus-current guard remain active.
-    disabled_l1 = _backend(
-        disabled_legs=["L1"],
-        current_trip_samples=1,
-        voltage_trip_samples=1,
-        max_current_a=3.0,
-    )
-    disabled_l1._on_power_state(
-        _power_state(bus_voltage=24.0, current=4.5, current_channel=1, bus_current=4.5, v_1=0.0)
-    )
+    disabled_l1 = _backend(disabled_legs=["L1"], current_trip_samples=1, max_current_a=3.0)
+    disabled_l1._on_power_state(_power_state(current=4.5, current_channel=2))
     ok, reason = disabled_l1._power_ok_for_enable()
     assert ok, reason
     assert disabled_l1._max_leg_current() == pytest.approx(0.0)
-
-    disabled_l1._on_power_state(
-        _power_state(bus_voltage=24.0, current=4.5, current_channel=2)
-    )
+    disabled_l1._on_power_state(_power_state(current=4.5, current_channel=7))
     ok, reason = disabled_l1._power_ok_for_enable()
     assert not ok
     assert "current high" in reason
 
 
-def test_motor_current_feedback_honors_configured_channels_and_disabled_leg() -> None:
-    backend = _backend(
-        disabled_legs=["L1"],
-        leg_current_channels_rinbo_order=[6, 5, 4, 3, 2, 1],
-    )
+def test_motor_current_feedback_uses_measured_wiring_in_policy_order() -> None:
+    backend = _backend(disabled_legs=["L1"])
     backend._on_power_state(
-        _power_state(i_1=0.1, i_2=0.2, i_3=0.3, i_4=0.4, i_5=0.5, i_6=0.6)
+        _power_state(i_1=0.1, i_2=0.2, i_3=0.3, i_4=0.4, i_5=0.5, i_6=0.6, i_7=0.7)
     )
-
-    # Policy order R1,R2,R3,L1,L2,L3; L1 is explicitly neutralized.
+    # Policy order R1,R2,R3,L1,L2,L3. L1 is explicitly neutralized.
     assert backend._motor_currents_policy_order() == pytest.approx(
-        [0.3, 0.2, 0.1, 0.0, 0.5, 0.4]
+        [0.3, 0.5, 0.6, 0.0, 0.4, 0.7]
     )
 
 
-def test_rinbo_backend_bus_current_has_an_independent_debounced_guard() -> None:
-    backend = _backend(
-        current_trip_samples=2,
-        voltage_trip_samples=1,
-        max_current_a=3.0,
-        max_bus_current_a=8.0,
-        stop_on_bus_current_limit=True,
-    )
-
-    backend._on_power_state(_power_state(current=2.0, bus_current=10.0))
-    ok, reason = backend._power_ok_for_enable()
-    assert not ok
-    assert "bus current high" in reason
-    assert not backend._power_fault_requires_latch()
-
-    backend._on_power_state(_power_state(current=2.0, bus_current=10.0))
-    ok, reason = backend._power_ok_for_enable()
-    assert not ok
-    assert "bus current high" in reason
-    assert backend._power_fault_requires_latch()
+def test_rinbo_backend_refuses_unknown_bus_current_source() -> None:
+    with pytest.raises(ValueError, match="unverified"):
+        _backend(stop_on_bus_current_limit=True)
 
 
 def test_rinbo_backend_requires_power_relay_and_ignores_unused_nan_channel() -> None:

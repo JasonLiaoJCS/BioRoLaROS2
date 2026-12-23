@@ -161,6 +161,18 @@ struct TripodOfflineTestAccess {
         return f.check_position_error_safety(errors,t);
     }
     static void periodicity(PIDController& f) {
+        // At 17 * period, floor(t / period) and fmod(t, period) can
+        // disagree by one turn. Exercise both adjacent floating-point values.
+        for (int turn = -64; turn <= 4096; ++turn) {
+            const double t = turn * f.period_;
+            for (double phase : {std::nextafter(t, -INFINITY), t, std::nextafter(t, INFINITY)}) {
+                double angle, speed;
+                bool stance;
+                f.compute_trajectory(phase, angle, speed, stance);
+                ASSERT_NEAR(angle, f.eval_poly_rad(0) + turn * 2 * M_PI, 1e-8) << turn;
+                ASSERT_NEAR(speed, f.eval_poly_derivative_rad(0)/f.current_ratio_, 1e-7) << turn;
+            }
+        }
         for(double x:{-3.01,-1.8,-1.0,-.99,-.5,-.01,0.,.01,.5,.99,3.01}) {
             double p0,v0,p1,v1;bool a,b;
             f.compute_trajectory(x*f.period_,p0,v0,a);
@@ -270,6 +282,34 @@ struct TripodOfflineTestAccess {
     }
     static void invalid_dt(PIDController& f) { initialize(f);tick(f,10,endpoint(f)); }
     static bool reverse_seen(PIDController& f,int leg) {return f.reverse_feedback_[leg].reported;}
+    static void file_run(PIDController& f) {
+        initialize(f);
+        std::array<float,6> pos{};
+        f.startup_time_ = f.startup_duration_;
+        tick(f,10.1,pos);
+        ASSERT_TRUE(running(f));
+        EXPECT_EQ(debug(f).controller_state,"STARTUP");
+        EXPECT_EQ(debug(f).tau,0);
+        for (unsigned i=1; i<=15; ++i) {
+            const double now=10.1+i*.002;
+            ASSERT_TRUE(acquire(f,1000000000ULL+i*2000000ULL,now));
+            pos[5]-=200;
+            tick(f,now,pos);
+            ASSERT_TRUE(running(f));
+        }
+        EXPECT_TRUE(reverse_seen(f,5));
+        EXPECT_FALSE(reverse_seen(f,1));
+        EXPECT_EQ(debug(f).controller_state,"RUNNING");
+        EXPECT_GT(debug(f).limited_pwm[5],0);
+        EXPECT_EQ(debug(f).cycle_count,0u);
+        EXPECT_FALSE(debug(f).group_b_leg[0]);
+        f.playback_elapsed_=f.startup_duration_;
+        tick(f,10.132,pos);
+        EXPECT_EQ(debug(f).cycle_count,30u);
+        EXPECT_NE(f.format_trace().find("trajectory=file"),std::string::npos);
+        EXPECT_EQ(f.format_trace().find("phase_A="),std::string::npos);
+        EXPECT_TRUE(running(f));
+    }
     static bool acquire(PIDController& f,uint64_t stamp,double now) {
         return f.accept_acquisition("acq:77:"+std::to_string(stamp)+":1",time(now));
     }
@@ -655,6 +695,23 @@ TEST(FileCyclePlayback, WrapAndStandingAlignmentAreContinuousOnAllSixLegs) {
     }
 }
 
+TEST_F(TripodMultiLegTest, FilePlaybackReportsItsOwnCyclesAndAdvisoryReverseEvents) {
+    warning_fixture();
+    rinbo_config::MotionSession s(rinbo_config::Stage::Tripod,path);
+    rinbo_fsm::FileCycle c;
+    c.period=.5; c.speed=1;
+    c.scales.fill(rinbo_fsm::kMainCountsPerTurn/(2*M_PI));
+    rinbo_fsm::FileCycle::Row first{}, second{};
+    second[0]=.25;
+    for (unsigned i=0;i<6;++i) {
+        second[1+i]=M_PI;
+        first[7+i]=second[7+i]=4*M_PI;
+    }
+    c.rows={first,second};
+    PIDController f(s,"",c);
+    Access::file_run(f);
+}
+
 TEST_F(TripodMultiLegTest, AcquisitionBurstAndExpiredFeedbackDoNotResumeMotion) {
     fixture(0,true);
     rinbo_config::MotionSession s(rinbo_config::Stage::Tripod,path);
@@ -724,4 +781,44 @@ TEST_F(TripodMultiLegTest, ReverseWarningLeavesMotionAndReceiptsAlone) {
         EXPECT_FALSE(Access::debug(f).safety_stopped);
     }
     EXPECT_NO_THROW(rinbo_config::MotionSession again(rinbo_config::Stage::Tripod,path));
+}
+
+TEST(TripodProgressTest, SlowSinkDoesNotAccumulateOldFramesOrHoldMailbox) {
+    std::mutex mutex;
+    std::condition_variable wake;
+    bool release = false;
+    std::vector<int> output;
+    {
+        rinbo_fsm::LatestProgress<int> writer([&](int value, uint64_t) {
+            std::unique_lock<std::mutex> lock(mutex);
+            output.push_back(value);
+            wake.notify_one();
+            if (value == 1) {
+                EXPECT_TRUE(wake.wait_for(lock, std::chrono::seconds(2), [&]{return release;}));
+            }
+        });
+        writer.offer(1);
+        {
+            std::unique_lock<std::mutex> lock(mutex);
+            ASSERT_TRUE(wake.wait_for(lock, std::chrono::seconds(2), [&]{return !output.empty();}));
+        }
+        for (int i = 2; i <= 100; ++i) writer.offer(i);
+        EXPECT_EQ(writer.skipped(), 98u);
+        {
+            std::lock_guard<std::mutex> lock(mutex);
+            release = true;
+        }
+        wake.notify_one();
+    }
+    EXPECT_EQ(output, (std::vector<int>{1,100}));
+}
+
+TEST(TripodProgressTest, FaultCancelsQueuedDisplay) {
+    std::atomic<int> output{0};
+    {
+        rinbo_fsm::LatestProgress<int> writer([&](int value, uint64_t){ output = value; });
+        writer.cancel();
+        writer.offer(1);
+    }
+    EXPECT_EQ(output.load(), 0);
 }

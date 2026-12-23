@@ -20,7 +20,7 @@ redrhex_rl_controller:
       # Intentional startup gate: fill with the packaged ONNX SHA256.
       expected_sha256: ""
       startup_action_abs_limit: 1.5
-      expected_bridge_config_sha256: "f87729b8e7f350e513f45725fde56bf025e513003a8b1340ef58eef483744c01"
+      expected_bridge_config_sha256: "8fa2587ae09cc99261531217035ad8755ff909071ef4364db572c8b23979b43b"
       max_inference_p99_ms: 6.0
       inference_benchmark_warmup_runs: 20
       inference_benchmark_runs: 200

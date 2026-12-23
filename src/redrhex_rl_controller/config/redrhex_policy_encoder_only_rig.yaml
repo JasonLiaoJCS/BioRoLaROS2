@@ -18,7 +18,7 @@ redrhex_rl_controller:
       require_contract_metadata: true
       expected_sha256: ""  # Fill after the exact verified artifact is frozen.
       startup_action_abs_limit: 1.5
-      expected_bridge_config_sha256: "107506d0c3d069b514c017081716a9f7f4f3cf632239176fc50ed6f815e5241c"
+      expected_bridge_config_sha256: "cb1d1c306daed17ec76bc1a110825970b1291b858b76ba73f4919a7f7987f32f"
       max_inference_p99_ms: 6.0
       inference_benchmark_warmup_runs: 20
       inference_benchmark_runs: 200

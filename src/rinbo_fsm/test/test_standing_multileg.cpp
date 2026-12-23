@@ -252,6 +252,22 @@ TEST_F(StandingMultiLegTest, OppositeL1FeedbackStopsBeforeItCanChaseAnotherRevol
     EXPECT_NE(Access::reason(f).find("opposite encoder travel: L1"), std::string::npos);
 }
 
+TEST_F(StandingMultiLegTest, FallingBackFromFurthestPointStopsButOrdinaryBrakingDoesNot) {
+    mask(62); // L1 only. Forward is decreasing raw counts.
+    for (float lost : {437.0f, 1024.0f, 1025.0f}) {
+        rinbo_config::MotionSession session(rinbo_config::Stage::Standing, path);
+        StandingController f(session); Access::initialize(f);
+        Access::sample(f, 10.0, 0);
+        Access::sample(f, 12.0, -9000);
+        Access::sample(f, 12.1, -9000 + lost);
+        EXPECT_EQ(Access::stopped(f), lost > 1024);
+        if (lost > 1024) {
+            EXPECT_NE(Access::reason(f).find("leg fell back while driven forward: L1"), std::string::npos);
+        }
+        EXPECT_FALSE(Access::complete(f));
+    }
+}
+
 TEST_F(StandingMultiLegTest, PassingTargetAtSpeedCannotCompleteAndHoldDivergenceInvalidates) {
     mask(62);
     {

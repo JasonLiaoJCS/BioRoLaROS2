@@ -28,7 +28,8 @@ def exchange(request, endpoint=SOCKET, bootstrap=False):
     sent = False
     try:
         with socket.socket(socket.AF_UNIX) as connection:
-            connection.settimeout(10)
+            # The owner admits a stop at once. Do not sit on a frozen one.
+            connection.settimeout(3 if request['action'] in URGENT else 10)
             try:
                 connection.connect(str(endpoint))
             except (FileNotFoundError, ConnectionRefusedError):
@@ -60,7 +61,8 @@ def exchange(request, endpoint=SOCKET, bootstrap=False):
     except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as exc:
         missing = isinstance(exc, (FileNotFoundError, ConnectionRefusedError)) and not sent
         return result(request, 'state_unknown' if sent else 'not_sent', 31 if sent else 10,
-                      '控制服務尚未啟動；選 1 建立通訊。' if missing else str(exc), command_sent=sent)
+                      '控制服務尚未啟動；選 1 建立通訊。' if missing else str(exc), command_sent=sent,
+                      unanswered=True)
 
 
 class PanelRuntime(Runtime):
@@ -220,6 +222,8 @@ class PanelRuntime(Runtime):
             self.record_name = motion_run_name(req) if req.get('record') else None
             self.stop_download_notice = ''
         self.last_response = self.last_operation = reply
+        if action in URGENT and reply.get('unanswered'):
+            raise PanelError(dict(reply, operator_message='', reason=self.stop_without_owner()))
         if reply.get('exit_code'):
             raise PanelError(reply)
         if not wait or reply['status'] != 'started':
@@ -235,6 +239,8 @@ class PanelRuntime(Runtime):
                     self.run_action('Stop', cancellable=False)
                     raise Cancelled('已要求停止並完成原生收尾')
                 logs = self.read('ReadLogs')
+                if logs.get('unanswered') and action in URGENT:
+                    raise PanelError(dict(logs, reason=self.stop_without_owner()))
                 if logs.get('exit_code'):
                     raise PanelError(dict(logs, reason='監看連線中斷；原生操作可能仍在執行。請查看狀態或按停止。'))
                 if epoch and logs.get('controller_epoch') != epoch:
@@ -265,6 +271,25 @@ class PanelRuntime(Runtime):
             raise
         finally:
             self.pending = None
+
+    def stop_without_owner(self):
+        """The panel service did not answer a stop. End the verified motion programs directly.
+
+        Same identity check and SIGINT the service itself uses; each controller then
+        publishes its own disabled command. Power is never claimed to be off here.
+        """
+        from .connection_recovery import MOTION_NAMES, find_motion, stop_motion
+        warning = '繼電器可能仍通電，請按實體急停確認。'
+        try:
+            found = find_motion([self.executable('rinbo_fsm', name) for name in MOTION_NAMES],
+                                self.request_target['ros_domain_id'])
+            if not found:
+                return '面板服務沒有回應；沒有找到執行中的動作程式。'+warning
+            stop_motion(found, self.log_dir, self.progress, timeout=3)
+        except (OSError, RuntimeError, ValueError) as exc:
+            return '面板服務沒有回應，直接停止動作程式也失敗：'+str(exc)+'。立刻按實體急停。'
+        names = '、'.join(Path(process.exe).name for process in found)
+        return f'面板服務沒有回應，已改為直接停止動作程式（{names}）。'+warning
 
     def forward_policy(self, vx=.2, duration=10.):
         import math

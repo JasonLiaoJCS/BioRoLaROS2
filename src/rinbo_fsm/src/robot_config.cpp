@@ -147,7 +147,7 @@ ParamMap defaults(const std::string& node) {
     put("safety.stop_on_bus_current_limit", false);
     put("safety.require_power_relay", true);
     put("safety.power_bus_voltage_channel", int64_t(7));
-    put("safety.leg_current_channels", std::vector<int64_t>{1,2,3,4,5,6});
+    put("safety.leg_current_channels", rinbo_fsm::main_current_channels());
     put("safety.min_bus_voltage", 18.0);
     put("safety.max_bus_voltage", 42.0);
     put("safety.max_current", 5.0);
@@ -231,6 +231,8 @@ void validate_parameters(const std::string& node, const ParamMap& p) {
     };
     std::array<int, 6> channels{};
     const auto values = p.at("safety.leg_current_channels").as_integer_array();
+    if (values.size() != channels.size()) fail(node + ": expected six leg current channels");
+    rinbo_fsm::validate_bus_current_source(b("safety.stop_on_bus_current_limit"));
     for (size_t n = 0; n < channels.size(); ++n) {
         if (values[n] < 0 || values[n] > 7) fail(node + ": leg current channels must be in [0,7]");
         channels[n] = static_cast<int>(values[n]);

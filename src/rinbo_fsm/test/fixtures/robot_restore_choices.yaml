@@ -23,10 +23,10 @@ parameters:
       require_power_relay: true
       power_bus_voltage_channel: 7
       leg_current_channels:
-      - 1
       - 2
-      - 3
       - 4
+      - 7
+      - 3
       - 5
       - 6
       min_bus_voltage: 18.0
@@ -60,10 +60,10 @@ parameters:
       require_power_relay: true
       power_bus_voltage_channel: 7
       leg_current_channels:
-      - 1
       - 2
-      - 3
       - 4
+      - 7
+      - 3
       - 5
       - 6
       min_bus_voltage: 18.0
@@ -107,10 +107,10 @@ parameters:
       enable_pwm_slew_limit: false
       power_bus_voltage_channel: 7
       leg_current_channels:
-      - 1
       - 2
-      - 3
       - 4
+      - 7
+      - 3
       - 5
       - 6
       min_bus_voltage: 18.0

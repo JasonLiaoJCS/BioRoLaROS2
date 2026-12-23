@@ -1,6 +1,8 @@
 #pragma once
 
 #include <array>
+#include <cstdint>
+#include <vector>
 #include <cmath>
 #include <limits>
 #include <stdexcept>
@@ -20,7 +22,16 @@ inline constexpr double kHardMaxPowerRequiredAfterS = 2.0;
 inline constexpr int kHardMaxVoltageTripSamples = 5;
 inline constexpr int kHardMaxCurrentTripSamples = 100;
 inline constexpr int kPowerBusVoltageChannel = 7;
-inline constexpr std::array<int, 6> kLegCurrentChannels = {1, 2, 3, 4, 5, 6};
+// Single-axis measurements 2026-12-14. L1 and L3 still need visual confirmation.
+// V7 and I7 are independent ADCs. No verified total current channel.
+inline constexpr std::array<int, 6> kLegCurrentChannels = {2, 4, 7, 3, 5, 6};
+inline std::vector<int64_t> main_current_channels() {
+    return std::vector<int64_t>(kLegCurrentChannels.begin(), kLegCurrentChannels.end());
+}
+inline void validate_bus_current_source(bool required) {
+    if (required) throw std::invalid_argument(
+        "Total current channel is unverified (I7 is L3). Cannot enable bus current limit.");
+}
 
 inline constexpr double kHardMaxMotorStateStaleS = 0.25;
 inline constexpr double kHardMaxMotorStateRequiredAfterS = 2.0;
@@ -74,7 +85,7 @@ inline void validate_power_safety_contract(
         safety.leg_current_channels != kLegCurrentChannels) {
         throw std::invalid_argument(
             owner + " power telemetry mapping is fixed at bus=v7 and "
-            "leg currents=[i1,i2,i3,i4,i5,i6]");
+            "leg currents=[i2,i4,i7,i3,i5,i6]");
     }
     if (!std::isfinite(safety.min_bus_voltage) ||
         !std::isfinite(safety.max_bus_voltage) ||

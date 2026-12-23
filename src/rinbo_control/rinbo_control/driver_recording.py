@@ -231,6 +231,12 @@ def fetch(ip,name,directory):
     events = re.search(r'direction events (\d+)',proc.stdout)
     if events:
         result+=f'　方向事件 {events[1]} 筆（含正常換向）'
+        checks = re.search(r'事件比對 一致 (\d+) 不符 (\d+) 無法判定 (\d+)',proc.stdout)
+        if checks and int(events[1]):
+            result+=f'\n命令與暫存器　一致 {checks[1]}　不符 {checks[2]}　無法判定 {checks[3]}'
+            result+='\n詳見 direction_check.csv。暫存器無法證明實際軸向。'
+        elif int(events[1]) and '無 Orin 傳送紀錄' in proc.stdout:
+            result+='　缺少 Orin 傳送紀錄'
     if 'transport index unavailable' in proc.stderr:
         result+='　傳送紀錄未配對'
     return result+'\n'+transfer(dest,directory=True)

@@ -1,6 +1,6 @@
 --- a/rinbo_fpga_driver/src/fpga_server.cpp
 +++ b/rinbo_fpga_driver/src/fpga_server.cpp
-@@ -1,4 +1,18 @@
+@@ -1,4 +1,20 @@
  #include "fpga_server.hpp"
 +#include "capture.hpp"
 +#include "command_order.hpp"
@@ -8,18 +8,20 @@
 +#include <random>
 +#include "sensor_window.hpp"
 +#include "command_watchdog.hpp"
++#include "direction_gate.hpp"
 +static uint64_t accepted_echo=0;
 +static rslip_trace::SensorWindow sensors;
 +
 +static rslip_trace::Tap capture;
 +static rslip_trace::Frame sample{};
 +static rslip_trace::Order order;
++static rslip_trace::DirectionGate gate;
 +static uint64_t packet_count=0, packet_ns=0, accepted_rx=0;
 +static bool disable_only=false;
  
  volatile int motor_message_updated = 0;
  volatile int fpga_message_updated = 0;
-@@ -8,10 +22,40 @@
+@@ -8,10 +24,40 @@
  motor_msg::MotorCmdStamped motor_cmd_data;
  void motor_data_cb(motor_msg::MotorCmdStamped motor_msg)
  {
@@ -62,13 +64,24 @@
  }
  
  power_msg::PowerCmdStamped power_cmd_data;
-@@ -44 +88 @@
+@@ -41,14 +87,14 @@
+     signal_switch_ = false;
+     power_switch_ = false;
+ 
 -    servo_control_mode_ = 1;
 +    servo_control_mode_ = 0;
-@@ -51 +95 @@
+     
+     powerboard_state_.push_back(digital_switch_);
+     powerboard_state_.push_back(signal_switch_);
+     powerboard_state_.push_back(power_switch_);
+ 
+     // std::cout << "[Debug] Attempting to write CM = 2..." << std::endl;
 -    fpga_.moduleIO.write_cm_(1);
 +    fpga_.moduleIO.write_cm_(0);
-@@ -155,6 +199,8 @@
+     
+     usleep(10000); 
+ 
+@@ -155,6 +201,8 @@
      motor_state_reply.mutable_header()->mutable_stamp()->set_sec(t_stamp.tv_sec);
      motor_state_reply.mutable_header()->mutable_stamp()->set_usec(t_stamp.tv_usec);
  
@@ -77,7 +90,7 @@
      motor_msg::LegState* legs[6] = {
          motor_state_reply.mutable_l1(),
          motor_state_reply.mutable_l2(),
-@@ -166,10 +212,16 @@
+@@ -166,10 +214,16 @@
      for(int i = 0; i < 6; i++) {
          auto* motor = legs[i];
  
@@ -95,7 +108,7 @@
          motor->set_position(current_position);
          motor->set_tick_count(current_tick);
          motor->set_hall_effect(hall_effect);
-@@ -199,14 +251,64 @@
+@@ -199,14 +253,82 @@
                << motor_state_reply.sr3().position_encoder() << std::endl;
      }
      
@@ -120,6 +133,7 @@
 +        sample.requested[i]=0;
 +    }
 +    fpga.moduleIO.write_cm_(0);
++    gate.forget();
 +    sample.updated=2;
 +    motor_message_updated=0;
 +    disable_only=false;
@@ -156,52 +170,92 @@
 +    sample.request=order.request;
 +    const auto& stamp=motor_cmd_data.header().stamp();
 +    sample.cmd_wall=uint64_t(stamp.sec())*1000000000+stamp.usec()*1000;
-+    bool writes_ok=true;
++    // NI writes are separate calls. Never apply a new magnitude after a
++    // failed direction write or continue a partly written command. Preserve
++    // the first failure over cleanup and invalidate this sensor window now.
++    sample.write=0;
++    auto failed=[&](int leg) {
++        const auto status=fpga_.moduleIO.last_op;
++        if (status>=0) {
++            if (leg>=0) NiFpga_MergeStatus(&sample.write_status[leg],status);
++            return false;
++        }
++        sensorDisable(fpga_);
++        servo_control_mode_=0;
++        sensors.update(false,0);
++        sample.valid_motor=0;
++        for (int i=0;i<6;++i)
++            if (leg<0 || leg==i) sample.write_status[i]=status;
++        return true;
++    };
      
      const motor_msg::LegCmd* cmds[6] = {
          &motor_cmd_data.l1(),
-@@ -221,22 +323,37 @@
+@@ -221,22 +343,44 @@
          const auto* cmd = cmds[i]; 
  
          
 +        sample.write_status[i]=0;
 +        sample.enable[i]=cmd->enable();
-+        sample.direction[i]=cmd->direction();
 +        sample.reset[i]=cmd->reset_position();
 +        sample.requested[i]=cmd->voltage();
          fpga_.moduleIO.write_en_(i, cmd->enable());
-+        NiFpga_MergeStatus(&sample.write_status[i],fpga_.moduleIO.last_op);
-         fpga_.moduleIO.write_dir_(i, cmd->direction());
-+        sample.fast.dir_write[i]=rslip_trace::now();
-+        NiFpga_MergeStatus(&sample.write_status[i],fpga_.moduleIO.last_op);
+-        fpga_.moduleIO.write_dir_(i, cmd->direction());
++        if (failed(i)) return;
          float v = cmd->voltage();
  	if (v < 0.0f || v > 4096.0f)
  	      printf("[WARN] leg %d voltage clamped: %f\n", i, v);
          if (v < 0.0f) v = 0.0f;    
  	if (v > 4096.0f) v = 4096.0f;
 -	fpga_.moduleIO.write_iv_(i, (uint16_t)v); 
-+	fpga_.moduleIO.write_iv_(i, (uint16_t)v);
-+        sample.fast.pwm_write[i]=rslip_trace::now();
-+        NiFpga_MergeStatus(&sample.write_status[i],fpga_.moduleIO.last_op);
++        // Trace the levels actually written. requested keeps the magnitude, so
++        // requested>0 with pwm==0 marks a command held by the gate.
++        const auto out=gate.apply(i,cmd->enable(),cmd->direction(),uint16_t(v),rslip_trace::now());
++        sample.direction[i]=out.direction;
++        auto write_input=[&]{
++            fpga_.moduleIO.write_iv_(i, out.input);
++            sample.fast.pwm_write[i]=rslip_trace::now();
++            return failed(i);
++        };
++        // Remove the magnitude before DIR may move, never the other way round.
++        if (!out.input && write_input()) return;
++        fpga_.moduleIO.write_dir_(i, out.direction);
++        sample.fast.dir_write[i]=rslip_trace::now();
++        if (failed(i)) return;
++        if (out.input && write_input()) return;
          fpga_.moduleIO.write_state_(i, NiFpga_True);
-+        NiFpga_MergeStatus(&sample.write_status[i],fpga_.moduleIO.last_op);
++        if (failed(i)) return;
          
          if(cmd->reset_position()) {
              fpga_.moduleIO.write_rp_(i, NiFpga_True);
-+            NiFpga_MergeStatus(&sample.write_status[i],fpga_.moduleIO.last_op);
++            if (failed(i)) return;
              fpga_.moduleIO.write_rp_(i, NiFpga_False);
 -            
-+            NiFpga_MergeStatus(&sample.write_status[i],fpga_.moduleIO.last_op);
-         }
+-        }
 -    }
-+        sample.pwm[i]=uint16_t(v);
-+        writes_ok=writes_ok && sample.write_status[i]>=0;
++            if (failed(i)) return;
++        }
++        sample.pwm[i]=out.input;
 +    }
-+    if (writes_ok) sample.write=rslip_trace::now();
++    const auto main_written=rslip_trace::now();
  
      const motor_msg::ServoCmd* servo_cmds[6] = {
          &motor_cmd_data.sl1(),
-@@ -264,16 +381,39 @@
+@@ -250,10 +394,13 @@
+     for(int i = 0; i < 6; i++) {
+         uint32_t target_position = servo_cmds[i]->position_encoder();
+         fpga_.moduleIO.write_position_bus_(i, target_position);
++        if (failed(i)) return;
+     }
+     
+     servo_control_mode_ = motor_cmd_data.servo_control_mode();
+     fpga_.moduleIO.write_cm_(servo_control_mode_);
++    if (failed(-1)) return;
++    sample.write=main_written;
+     
+     motor_message_updated = 0;
+ }
+@@ -264,16 +411,39 @@
                        core::Subscriber<motor_msg::MotorCmdStamped>& cmd_sub_,
  				      core::Publisher<motor_msg::MotorStateStamped>& state_pub_)
  {
@@ -243,7 +297,7 @@
      }
      mutex_.unlock();
      fpga_.write_powerboard_(&powerboard_state_);
-@@ -282,8 +422,92 @@
+@@ -282,8 +452,93 @@
      motor_msg::MotorStateStamped motor_fb_msg;
      powerboardPack(power_fb_msg);
      motorPack(motor_fb_msg);
@@ -306,6 +360,7 @@
 +        } else {
 +            const bool emergency_disable=disable_only;
 +            processMotorCommands();
++            if (!sample.valid_motor) motor_fb_msg.set_servo_control_mode(0);
 +            if (emergency_disable) {
 +                sensorDisable(fpga_);
 +                servo_control_mode_=0;
@@ -338,19 +393,22 @@
      console_.deviceUpdated();
  
  }
-@@ -302,6 +526,9 @@
+@@ -301,7 +556,11 @@
+     signal(SIGINT, inthand);
  
      important_message("[FPGA Server] : Launched");
-     
+-    
++    important_message("[FPGA Server] : Direction gate 8 ms confirm + 8 ms settle");
++    
 +    std::random_device entropy;
 +    sample.nonce=(uint64_t(entropy())<<32)|entropy()|1;
 +    capture.start();
      Rinbo rinbo;
      
      std::cout << "[Debug] Rinbo init done. Entering loop..." << std::endl;
-@@ -315,11 +542,19 @@
+@@ -315,11 +574,19 @@
      core::Subscriber<motor_msg::MotorCmdStamped>& motor_sub = nh.subscribe<motor_msg::MotorCmdStamped>("motor/command", 1000, motor_data_cb);
-
+ 
      rinbo.interruptHandler(power_sub, power_pub, motor_sub, motor_pub);
 +    {
 +        std::lock_guard<std::mutex> device_lock(rinbo.main_mtx_);
@@ -361,7 +419,7 @@
 +        rinbo.fpga_.write_powerboard_(&off);
 +    }
 +    rinbo.console_.stop();
-
+ 
      if (NiFpga_IsError(rinbo.fpga_.status_)) std::cout << red << "[FPGA Server] Error! Exiting program. LabVIEW error code: " << rinbo.fpga_.status_ << reset << std::endl;
      else
      {
@@ -488,7 +546,7 @@
      }
 --- /dev/null
 +++ b/rinbo_fpga_driver/src/capture.hpp
-@@ -0,0 +1,134 @@
+@@ -0,0 +1,155 @@
 +#pragma once
 +#include <atomic>
 +#include <cerrno>
@@ -549,11 +607,30 @@
 +    int64_t delta[6];
 +    bool valid[6], active[6], target[6], reg[6], readable[6], comparable[6];
 +    uint32_t changes[6], misses[6], errors[6];
++    // Retain one-cycle discrepancies across dashboard refreshes. No extra I/O.
++    uint32_t seq, input_misses[6], live_changes[6], last_switch[6];
++    uint16_t magnitude[6], input[6], before[6], after[6];
++    // Last nonzero drive. A gated switch passes through zero for several frames.
++    uint64_t driven_acq[6];
++    uint16_t driven[6];
++    bool driven_dir[6];
 +    void observe(Frame& f) {
++        seq=f.seq;
 +        for (int i=0;i<6;++i) {
 +            const bool ok=f.valid_motor && f.ep_status[i]>=0 && !f.reset[i];
 +            const bool on=ok && f.enable[i] && f.pwm[i] && f.write_status[i]>=0;
-+            const bool flipped=active[i] && on && target[i]!=bool(f.direction[i]);
++            const bool near=f.acq>acq && f.acq-acq<=10000000ULL;
++            if (!ok || !f.enable[i] || (driven_acq[i] && !near)) driven_acq[i]=0;
++            const bool flipped=on && driven_acq[i] && driven_dir[i]!=bool(f.direction[i]);
++            if (flipped && f.acq-driven_acq[i]<=100000000ULL) {
++                ++live_changes[i];
++                last_switch[i]=f.seq;
++                before[i]=driven[i];
++                after[i]=f.pwm[i];
++            }
++            if (on) { driven_acq[i]=f.acq; driven[i]=f.pwm[i]; driven_dir[i]=f.direction[i]; }
++            magnitude[i]=f.pwm[i];
++            input[i]=f.fast.input[i];
 +            changes[i]+=flipped;
 +            f.fast.changed[i]=flipped;
 +            comparable[i]=on && active[i] && valid[i] && !flipped &&
@@ -566,6 +643,8 @@
 +            stamp[i]=f.fast.read[i];
 +            readable[i]=stamp[i] && f.fast.status[i]>=0;
 +            reg[i]=f.fast.dir[i];
++            input_misses[i]+=ok && f.enable[i] && f.write_status[i]>=0 &&
++                readable[i] && input[i]!=magnitude[i];
 +            misses[i]+=on && readable[i] && target[i]!=reg[i];
 +            errors[i]+=on && !readable[i];
 +        }
@@ -674,7 +753,7 @@
  // Private AF_UNIX endpoint, reachable only through authenticated sbRIO SSH.
  #include <sys/socket.h>
  #include <sys/un.h>
-@@ -40,18 +41,27 @@
+@@ -40,27 +41,44 @@
      auto u16=[&](uint32_t reg) {uint16_t v=0;merge(NiFpga_ReadU16(io.fpga_session_,reg,&v));return v;};
      auto u32=[&](uint32_t reg) {uint32_t v=0;merge(NiFpga_ReadU32(io.fpga_session_,reg,&v));return v;};
      auto i32=[&](uint32_t reg) {int32_t v=0;merge(NiFpga_ReadI32(io.fpga_session_,reg,&v));return v;};
@@ -686,6 +765,8 @@
      std::ostringstream out;
      out<<"{\"protocol\":3,\"pid\":"<<getpid()<<",\"instance\":"<<jsonString(mode?mode:"")
         <<",\"updates\":"<<updates_.load()<<",\"age_ms\":"<<(updated_ms_?dashMillis()-updated_ms_.load():999999)
++       <<",\"driver_seq\":"<<diag.seq<<",\"power_seq\":"<<uint32_t(diag.seq-1u)
++       <<",\"adc_status\":"<<fpga_->power_read
         <<",\"manual\":"<<(mode&&*mode?"true":"false")<<",\"power_requested\":[";
      for(int i=0;i<3;++i)out<<(i?",":"")<<int(power_->at(i));
 -    out<<"],\"power_register\":["<<bit(fpga_->w_pb_digital_)<<","<<bit(fpga_->w_pb_signal_)<<","<<bit(fpga_->w_pb_power_)
@@ -699,6 +780,10 @@
 +           <<",\"hall\":"<<bit(io.r_he_[i])<<",\"enable\":"<<int(rb.enable[i]=bit(io.r_en_[i]))<<",\"direction\":"<<int(rb.direction[i]=bit(io.r_dir_[i]))
 +           <<",\"input\":"<<(rb.input[i]=u16(io.r_iv_[i]))<<",\"state\":"<<bit(io.r_state_[i])<<",\"reset\":"<<bit(io.r_rp_[i])
 +           <<",\"requested_dir\":"<<(diag.active[i]?int(diag.target[i]):-1)
++           <<",\"requested_input\":"<<diag.magnitude[i]
++           <<",\"fast_input\":"<<(diag.readable[i]?int(diag.input[i]):-1)
++           <<",\"input_misses\":"<<diag.input_misses[i]<<",\"live_changes\":"<<diag.live_changes[i]
++           <<",\"last_switch_seq\":"<<diag.last_switch[i]<<",\"before_input\":"<<diag.before[i]<<",\"after_input\":"<<diag.after[i]
 +           <<",\"fast_dir\":"<<(diag.readable[i]?int(diag.reg[i]):-1)
 +           <<",\"dir_age_ms\":"<<(diag.stamp[i]?(rb.stamp-diag.stamp[i])/1000000:999999)
 +           <<",\"enc_delta\":"<<(diag.comparable[i]?std::to_string(diag.delta[i]):"null")
@@ -706,7 +791,10 @@
             <<",\"servo_encoder\":"<<u16(io.r_position_encoder_[i])<<",\"servo_target\":"<<u16(io.r_position_bus_[i])<<"}";
      }
      out<<"],\"channels\":[";
-@@ -61,6 +71,7 @@
+     for(int i=0;i<8;++i) {
+         out<<(i?",":"")<<"{\"id\":"<<i<<",\"voltage\":"<<finiteNumber(fpga_->powerboard_V_list_[i])
++           <<",\"adc_i\":"<<fpga_->raw_adc[2*i]<<",\"adc_v\":"<<fpga_->raw_adc[2*i+1]
+            <<",\"current\":"<<finiteNumber(fpga_->powerboard_I_list_[i])
             <<",\"voltage_factor\":"<<finiteNumber(fpga_->powerboard_Vfactor[i])<<",\"voltage_offset\":"<<finiteNumber(fpga_->powerboard_Voffset[i])
             <<",\"current_factor\":"<<finiteNumber(fpga_->powerboard_Ifactor[i])<<",\"current_offset\":"<<finiteNumber(fpga_->powerboard_Ioffset[i])<<"}";
      }
@@ -1060,3 +1148,50 @@
          if(deadline && (dashMillis()>deadline || read_status_<0)) return "ERROR: command expired or hardware read failed";
          fpga_->moduleIO.write_position_bus_(id, value);
      } else return "ERROR: unknown command. Type help then Enter.";
+--- /dev/null
++++ b/rinbo_fpga_driver/src/direction_gate.hpp
+@@ -0,0 +1,44 @@
++#pragma once
++#include <cstdint>
++namespace rslip_trace {
++// Last stage before the DIR and input_voltage registers.
++//
++// ESCON Module 50/5 needs up to 8 ms to accept a DigIN2 (direction) change.
++// The controllers brake with reverse requests that can last a single command
++// (2-4 ms). Forwarding those toggles DIR faster than the drive is specified to
++// follow, and every recorded large reversal began right after such a pulse.
++//
++// The magnitude goes to zero as soon as the requested sign differs. DIR moves
++// only once that request has lasted confirm_ns, then stays put for settle_ns
++// with zero magnitude. A shorter request never reaches DIR, so no DIR level is
++// ever narrower than settle_ns. The magnitude itself is never changed, only
++// passed or held at zero, and a disabled or zero command never moves DIR.
++class DirectionGate {
++public:
++    static constexpr uint64_t confirm_ns=8000000, settle_ns=8000000;
++    struct Output { bool direction; uint16_t input; };
++    Output apply(int leg,bool enable,bool direction,uint16_t input,uint64_t now) {
++        Leg& l=legs_[leg];
++        if (!l.known) {
++            // First command after start or loss: the actual level is unproven.
++            l.known=true;
++            l.direction=direction;
++            l.moved=now;
++            l.since=0;
++        }
++        if (!enable || !input) { l.since=0; return {l.direction,0}; }
++        if (direction!=l.direction) {
++            if (!l.since) l.since=now;
++            if (now-l.since<confirm_ns || now-l.moved<settle_ns) return {l.direction,0};
++            l.direction=direction;
++            l.moved=now;
++        }
++        l.since=0;
++        return {l.direction,now-l.moved<settle_ns ? uint16_t(0) : input};
++    }
++    void forget() { for (auto& l:legs_) l=Leg{}; }
++private:
++    struct Leg { uint64_t since=0,moved=0; bool known=false,direction=false; };
++    Leg legs_[6];
++};
++}

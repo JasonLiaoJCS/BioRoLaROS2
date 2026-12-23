@@ -3,7 +3,7 @@
 #include "file_cycle.hpp"
 #include "motion_effort.hpp"
 #include "tripod_reference.hpp"
-#include <deque>
+#include "latest_progress.hpp"
 #include <iomanip>
 #include "control_velocity.hpp"
 #include "rclcpp/rclcpp.hpp"
@@ -306,7 +306,7 @@ private:
         double motor_state_stale_seconds = 0.25;
         double motor_state_required_after_seconds = 2.0;
         int power_bus_voltage_channel = 7;
-        std::array<int, 6> leg_current_channels {1, 2, 3, 4, 5, 6};
+        std::array<int, 6> leg_current_channels = rinbo_fsm::kLegCurrentChannels;
         int voltage_trip_samples = 5;
         int current_trip_samples = 25;
         int position_error_trip_samples = 10;
@@ -464,12 +464,14 @@ private:
     }
 
     void compute_trajectory(double tau_local, double& target_rad, double& target_vel_rad, bool& stance_phase) {
-        int n = static_cast<int>(std::floor(tau_local / period_));
-        double t_local = std::fmod(tau_local, period_);
-        
+        // Use one quotient for both parts. At e.g. 17 * period the division
+        // can round up while fmod returns almost a full cycle. Combining
+        // those independent answers would add a spurious revolution.
+        double n = std::floor(tau_local / period_);
+        double t_local = std::fma(-n, period_, tau_local);
         if (t_local < 0) {
+            --n;
             t_local += period_;
-            // floor() already accounts for the previous cycle.
         }
         
         if (t_local < t_stance_) {
@@ -492,6 +494,7 @@ private:
         safety_.stop_on_over_voltage = this->declare_parameter<bool>("safety.stop_on_over_voltage", false);
         safety_.stop_on_current_limit = this->declare_parameter<bool>("safety.stop_on_current_limit", false);
         safety_.stop_on_bus_current_limit = this->declare_parameter<bool>("safety.stop_on_bus_current_limit", false);
+        rinbo_fsm::validate_bus_current_source(safety_.stop_on_bus_current_limit);
         safety_.require_power_relay = this->declare_parameter<bool>("safety.require_power_relay", true);
         safety_.stop_on_power_stale = this->declare_parameter<bool>("safety.stop_on_power_stale", true);
         safety_.stop_on_position_error = this->declare_parameter<bool>("safety.stop_on_position_error", true);
@@ -508,16 +511,13 @@ private:
         safety_.motor_state_required_after_seconds = this->declare_parameter<double>("safety.motor_state_required_after_seconds", 2.0);
         safety_.power_bus_voltage_channel = this->declare_parameter<int>("safety.power_bus_voltage_channel", 7);
         const auto current_channels = this->declare_parameter<std::vector<int64_t>>(
-            "safety.leg_current_channels", std::vector<int64_t>{1, 2, 3, 4, 5, 6});
+            "safety.leg_current_channels", rinbo_fsm::main_current_channels());
         if (current_channels.size() != 6) {
             throw std::invalid_argument("safety.leg_current_channels must contain six channel indices");
         }
         for (std::size_t i = 0; i < current_channels.size(); ++i) {
             if (current_channels[i] < 0 || current_channels[i] > 7) {
                 throw std::invalid_argument("safety.leg_current_channels entries must be in [0, 7]");
-            }
-            if (current_channels[i] == safety_.power_bus_voltage_channel) {
-                throw std::invalid_argument("safety.leg_current_channels must not include the bus channel");
             }
             for (std::size_t j = 0; j < i; ++j) {
                 if (current_channels[i] == current_channels[j]) {
@@ -600,12 +600,8 @@ private:
             power_snapshot_.valid = power_snapshot_.valid &&
                 std::isfinite(power_snapshot_.currents[channel]);
         }
-        if (safety_.stop_on_bus_current_limit) {
-            power_snapshot_.valid = power_snapshot_.valid &&
-                std::isfinite(power_snapshot_.currents[safety_.power_bus_voltage_channel]);
-        }
         power_snapshot_.bus_voltage = power_snapshot_.voltages[safety_.power_bus_voltage_channel];
-        power_snapshot_.bus_current = std::fabs(power_snapshot_.currents[safety_.power_bus_voltage_channel]);
+        power_snapshot_.bus_current = std::numeric_limits<double>::quiet_NaN();
         power_snapshot_.max_current = 0.0f;
         for (std::size_t leg = 0; leg < safety_.leg_current_channels.size(); ++leg) {
             if (disabled_legs_.contains(static_cast<int>(leg))) continue;
@@ -627,7 +623,7 @@ private:
         }
     }
 
-    const char* state_name(State state) const {
+    static const char* state_name(State state) {
         switch (state) {
             case State::STARTUP: return "STARTUP";
             case State::RUNNING: return "RUNNING";
@@ -637,7 +633,7 @@ private:
         return "UNKNOWN";
     }
 
-    const char* leg_name(int index) const {
+    static const char* leg_name(int index) {
         static constexpr std::array<const char*, 6> names = {"L1", "L2", "L3", "R1", "R2", "R3"};
         return names[std::clamp(index, 0, 5)];
     }
@@ -744,7 +740,9 @@ private:
                               d.target_velocity[i], d.limited_pwm[i])) continue;
             try {
                 std::ostringstream out;
-                out << std::setprecision(12) << "TRIPOD_REVERSE_WARNING leg=" << leg_name(i)
+                out << std::setprecision(12)
+                    << (file_cycle_.rows.empty() ? "TRIPOD_REVERSE_WARNING" : "CYCLE_REVERSE_WARNING")
+                    << " leg=" << leg_name(i)
                     << " back=" << watch.peak-d.actual_position[i]
                     << " ms=" << (watch.last_ns-watch.peak_ns)*1e-6
                     << " ratio=" << d.ratio << " advance=" << d.target_position[i]-watch.peak_goal
@@ -758,39 +756,6 @@ private:
                 std::fprintf(stderr,"TRIPOD_REVERSE_LOG_FAILED leg=%s\n",leg_name(i));
             }
         }
-    }
-
-    void publish_controller_debug(
-        rclcpp::Time now_time,
-        const std::array<float, 6>& positions,
-        const std::array<float, 6>& target_positions,
-        const std::array<float, 6>& target_velocities,
-        const std::array<float, 6>& actual_velocities,
-        const std::array<float, 6>& pos_errors,
-        const std::array<float, 6>& raw_pwms,
-        const std::array<float, 6>& limited_pwms,
-        bool group_b_active,
-        const std::array<bool, 6>& group_b_leg) {
-        auto debug = rinbo_msgs::msg::ControllerDebugStamped();
-        fill_header(debug.header, now_time, controller_debug_seq_++);
-        debug.controller_state = state_name(state_);
-        debug.tau = tau_;
-        debug.ratio = current_ratio_;
-        debug.cycle_count = static_cast<uint32_t>(std::max(cycle_count_, 0));
-        debug.group_b_active = group_b_active;
-        debug.safety_stopped = (state_ == State::SAFETY_STOP);
-        debug.group_b_leg = group_b_leg;
-        debug.min_bus_voltage = power_snapshot_.received ? power_snapshot_.bus_voltage : 0.0f;
-        debug.max_current = power_snapshot_.received ? power_snapshot_.max_current : 0.0f;
-        debug.target_position = target_positions;
-        debug.actual_position = positions;
-        debug.target_velocity = target_velocities;
-        debug.actual_velocity = actual_velocities;
-        debug.position_error = pos_errors;
-        debug.raw_pwm = raw_pwms;
-        debug.limited_pwm = limited_pwms;
-        debug.safety_reason = safety_stop_reason_;
-        controller_debug_pub_->publish(debug);
     }
 
     void capture_stopping_reference() {
@@ -825,48 +790,109 @@ private:
         d.max_current = power_snapshot_.received ? power_snapshot_.max_current : 0;
     }
 
-    std::string format_trace() const {
-        const auto& d = trace_debug_;
+    // Formatting happens on another thread. The snapshot owns every value,
+    // including the origin and error counters that can change on the next tick.
+    struct TraceSample {
+        rinbo_msgs::msg::ControllerDebugStamped debug{};
+        builtin_interfaces::msg::Time source_stamp{};
+        uint32_t source_seq;
+        State trace_state;
+        double startup_time, startup_duration, arrival, period, t_center, phase_offset_B;
+        bool file, single_main;
+        std::array<bool, 6> mask;
+        SafetyConfig safety;
+        rinbo_fsm::MotionEffort effort;
+        std::array<float, 6> trace_raw_counts, initial_positions, home_offsets,
+            control_velocity, trace_capped_pwm, trace_candidate_pwm;
+        std::array<double, 6> saturation_seconds, slew_limited_seconds;
+        std::array<int, 6> position_error_trip_counts;
+        std::array<double, 6> position_error_since_s;
+    };
+
+    TraceSample trace_sample() const {
+        return {trace_debug_, trace_source_.stamp, trace_source_.seq, trace_state_,
+            startup_time_, startup_duration_, last_motor_state_time_.seconds(),
+            file_cycle_.period, t_center_, phase_offset_B_, !file_cycle_.rows.empty(),
+            single_main_, disabled_legs_.mask(), safety_, effort_, trace_raw_counts_,
+            initial_positions_, home_offsets_, control_velocity_, trace_capped_pwm_,
+            trace_candidate_pwm_, saturation_seconds_, slew_limited_seconds_,
+            position_error_trip_counts_, position_error_since_s_};
+    }
+
+    std::string format_trace() const { return format_trace(trace_sample()); }
+
+    static std::string format_trace(const TraceSample& f) {
+        const auto& d = f.debug;
         std::ostringstream out;
         out << std::setprecision(12);
         const double frame_s = d.header.stamp.sec + d.header.stamp.nanosec*1e-9;
-        const double source_s = trace_source_.stamp.sec + trace_source_.stamp.nanosec*1e-9;
-        out << "frame_s=" << frame_s << " phase=" << state_name(trace_state_)
-            << " startup_s=" << startup_time_ << " tau=" << d.tau << " ratio=" << d.ratio
-            << " group_b_active=" << d.group_b_active
-            << " phase_A=" << d.tau-t_center_ << " phase_B=" << d.tau-t_center_-phase_offset_B_
-            << " source_seq=" << trace_source_.seq << " source_s=" << source_s
-            << " arrival_s=" << last_motor_state_time_.seconds()
+        const double source_s = f.source_stamp.sec + f.source_stamp.nanosec*1e-9;
+        out << "frame_s=" << frame_s << " phase=" << state_name(f.trace_state)
+            << " startup_s=" << f.startup_time << " tau=" << d.tau << " ratio=" << d.ratio
+            << " group_b_active=" << d.group_b_active;
+        if (f.file) {
+            out << " trajectory=file cycle=" << d.cycle_count
+                << " file_time_s=" << d.tau << " period_s=" << f.period;
+        } else {
+            out << " trajectory=" << (f.single_main ? "single" : "tripod")
+                << " phase_A=" << d.tau-f.t_center << " phase_B=" << d.tau-f.t_center-f.phase_offset_B;
+        }
+        out << " source_seq=" << f.source_seq << " source_s=" << source_s
+            << " arrival_s=" << f.arrival
             << " source_age_s=" << frame_s-source_s
-            << " position_policy=" << (safety_.stop_on_position_error ? "stop" : "warn_only")
-            << " soft=" << safety_.max_position_error_counts
-            << " samples_required=" << safety_.position_error_trip_samples
-            << " seconds_required=" << safety_.position_error_trip_seconds
+            << " position_policy=" << (f.safety.stop_on_position_error ? "stop" : "warn_only")
+            << " soft=" << f.safety.max_position_error_counts
+            << " samples_required=" << f.safety.position_error_trip_samples
+            << " seconds_required=" << f.safety.position_error_trip_seconds
             << " hard=" << rinbo_fsm::tripod::kHardPositionError;
         for (int i = 0; i < 6; ++i) {
-            out << " | " << leg_name(i) << " group=" << (d.group_b_leg[i] ? 'B' : 'A')
-                << " masked=" << disabled_legs_.contains(i)
-                << " raw_counts=" << trace_raw_counts_[i]
-                << " origin_counts=" << initial_positions_[i]
-                << " home_counts=" << home_offsets_[i]
+            out << " | " << leg_name(i) << " group=" << (f.file ? 'F' : (d.group_b_leg[i] ? 'B' : 'A'))
+                << " masked=" << f.mask[i]
+                << " raw_counts=" << f.trace_raw_counts[i]
+                << " origin_counts=" << f.initial_positions[i]
+                << " home_counts=" << f.home_offsets[i]
                 << " target_raw_counts=" << rinbo_fsm::tripod::position(i, d.target_position[i])
                 << " target_counts=" << d.target_position[i]
                 << " actual_counts=" << d.actual_position[i]
                 << " signed_error=" << d.position_error[i]
                 << " target_v=" << d.target_velocity[i] << " actual_v=" << d.actual_velocity[i]
-                << " filtered_v=" << control_velocity_[i]
-                << " ff_pwm=" << effort_.feedforward(d.target_velocity[i])
-                << " pwm_raw=" << d.raw_pwm[i] << " pwm_capped=" << trace_capped_pwm_[i]
-                << " pwm_slew_candidate=" << trace_candidate_pwm_[i]
+                << " filtered_v=" << f.control_velocity[i]
+                << " ff_pwm=" << f.effort.feedforward(d.target_velocity[i])
+                << " pwm_raw=" << d.raw_pwm[i] << " pwm_capped=" << f.trace_capped_pwm[i]
+                << " pwm_slew_candidate=" << f.trace_candidate_pwm[i]
                 << " pwm_output=" << d.limited_pwm[i]
                 << " command_dir=" << rinbo_fsm::tripod::direction(i, d.limited_pwm[i])
-                << " saturation_s=" << saturation_seconds_[i]
-                << " slew_limited_s=" << slew_limited_seconds_[i]
-                << " guard_count=" << position_error_trip_counts_[i]
-                << " guard_s=" << (position_error_trip_counts_[i] ?
-                    frame_s-position_error_since_s_[i] : 0);
+                << " saturation_s=" << f.saturation_seconds[i]
+                << " slew_limited_s=" << f.slew_limited_seconds[i]
+                << " guard_count=" << f.position_error_trip_counts[i]
+                << " guard_s=" << (f.position_error_trip_counts[i] ?
+                    frame_s-f.position_error_since_s[i] : 0);
         }
         return out.str();
+    }
+
+    // Only the background writer touches its cycle counter and the log sink.
+    static void print_progress(const rclcpp::Logger& logger, const TraceSample& f,
+                               uint64_t skipped, uint32_t& last_cycle) {
+        const auto& d = f.debug;
+        const auto& u = d.limited_pwm;
+        if (f.trace_state == State::STARTUP) {
+            RCLCPP_INFO(logger, "[STARTUP] %.2f/%.2f s | PWM: [%.0f, %.0f, %.0f, %.0f, %.0f, %.0f]",
+                f.startup_time, f.startup_duration, u[0], u[1], u[2], u[3], u[4], u[5]);
+        } else if (f.trace_state == State::RUNNING && !f.file) {
+            if (d.cycle_count != last_cycle) {
+                last_cycle = d.cycle_count;
+                RCLCPP_INFO(logger, "=== New cycle: %u (ratio: %.2f) ===", last_cycle, d.ratio);
+            }
+            RCLCPP_INFO(logger, "tau: %.3f | ratio: %.2f | A: [%.0f, %.0f, %.0f] | B: [%.0f, %.0f, %.0f]%s",
+                d.tau, d.ratio, u[3], u[1], u[5], u[0], u[4], u[2], d.group_b_active ? "" : " [B:wait]");
+        } else if (f.trace_state == State::STOPPING) {
+            RCLCPP_INFO(logger, "[STOPPING] ratio: %.2f | A: [%.0f, %.0f, %.0f] | B: [%.0f, %.0f, %.0f]",
+                d.ratio, u[3], u[1], u[5], u[0], u[4], u[2]);
+        }
+        const auto entry = format_trace(f);
+        RCLCPP_INFO(logger, "TRIPOD_TRACE %s display_skipped=%llu", entry.c_str(),
+            static_cast<unsigned long long>(skipped));
     }
 
     void record_trace(bool fault) {
@@ -876,19 +902,23 @@ private:
         }
         const double now_s = trace_debug_.header.stamp.sec + trace_debug_.header.stamp.nanosec*1e-9;
         if (fault) {
-            for (const auto& entry : trace_history_)
+            for (size_t i = 0; i < history_size_; ++i) {
+                const auto index = (history_next_ + trace_history_.size() - history_size_ + i) % trace_history_.size();
+                const auto entry = format_trace(trace_history_[index]);
                 std::fprintf(stderr, "TRIPOD_PREFAULT %s\n", entry.c_str());
+            }
             const auto entry = format_trace();
             std::fprintf(stderr, "TRIPOD_FAULT_FRAME reason=%s observation_s=%.9f %s\n",
                 safety_stop_reason_.c_str(), this->now().seconds(), entry.c_str());
             std::fflush(stderr);
         } else if (last_trace_sample_s_ < 0 || now_s-last_trace_sample_s_ >= .02) {
-            const auto entry = format_trace();
-            trace_history_.push_back(entry);
-            while (trace_history_.size() > 100) trace_history_.pop_front();
+            auto& sample = trace_history_[history_next_];
+            sample = trace_sample();
+            history_next_ = (history_next_ + 1) % trace_history_.size();
+            history_size_ = std::min(history_size_ + 1, trace_history_.size());
             last_trace_sample_s_ = now_s;
             if (last_trace_log_s_ < 0 || now_s-last_trace_log_s_ >= .1) {
-                RCLCPP_INFO(get_logger(), "TRIPOD_TRACE %s", entry.c_str());
+                progress_.offer(sample);
                 last_trace_log_s_ = now_s;
             }
         }
@@ -897,6 +927,7 @@ private:
     bool trigger_safety_stop(const std::string& reason) {
         const bool first_failure = state_ != State::SAFETY_STOP;
         if (first_failure) {
+            progress_.cancel();
             first_fault_phase_=state_name(state_);
             for (auto& filter : velocity_filter_) filter.reset();
             acquisition_ = {};
@@ -1213,7 +1244,8 @@ private:
     void handle_motion_sample(const rinbo_msgs::msg::MotorStateStamped::SharedPtr& msg,
                               const std::array<float, 6>& positions,
                               rclcpp::Time now_time) {
-        const std::array<bool, 6> is_group_b = {!single_main_, false, !single_main_, false, !single_main_, false};
+        const bool grouped = !single_main_ && file_cycle_.rows.empty();
+        const std::array<bool, 6> is_group_b = {grouped, false, grouped, false, grouped, false};
         double dt = (now_time - prev_time_).seconds();
         if (!std::isfinite(dt) || dt <= 0) {
             trigger_safety_stop("non-positive motion sample interval");
@@ -1293,7 +1325,7 @@ private:
                 if (startup_time_ >= startup_duration_ && startup_aligned) {
                     state_ = State::RUNNING;
                     startup_completed = true;
-                    tau_ = t_center_;  // 從 Standing（Stance 中心）開始！
+                    tau_ = file_cycle_.rows.empty() ? t_center_ : 0.;
                     current_ratio_ = start_ratio_;
                     
                     for (int i = 0; i < 6; i++) {
@@ -1303,10 +1335,6 @@ private:
                     
                 }
                 
-                RCLCPP_INFO_THROTTLE(this->get_logger(), *this->get_clock(), 100,
-                    "[STARTUP] %.2f/%.2f s | PWM: [%.0f, %.0f, %.0f, %.0f, %.0f, %.0f]", 
-                    startup_time_, startup_duration_,
-                    pwms[0], pwms[1], pwms[2], pwms[3], pwms[4], pwms[5]);
                 break;
             }
             
@@ -1319,6 +1347,8 @@ private:
                     const double rate = file_cycle_.speed * std::min(1., t/ramp);
                     tau_ = file_cycle_.speed * (t<ramp ? t*t/(2*ramp) : t-ramp/2);
                     current_ratio_ = 1./rate;
+                    cycle_count_ = static_cast<int>(std::min(std::floor(tau_ / file_cycle_.period),
+                        static_cast<double>(std::numeric_limits<int>::max())));
                     group_b_started_ = group_b_active = true;
                     for (int i=0;i<6;++i) {
                         if (disabled_legs_.contains(i)) continue;
@@ -1356,8 +1386,6 @@ private:
                 
                 if (n > cycle_count_) {
                     cycle_count_ = n;
-                    RCLCPP_INFO(this->get_logger(), "=== New cycle: %d (ratio: %.2f) ===", 
-                                cycle_count_, current_ratio_);
                 }
                 
                 // 計算 PWM
@@ -1416,12 +1444,6 @@ private:
                 
                 pid_data_pub_->publish(pid_msg);
                 
-                RCLCPP_INFO_THROTTLE(this->get_logger(), *this->get_clock(), 100,
-                    "tau: %.3f | ratio: %.2f | A: [%.0f, %.0f, %.0f] | B: [%.0f, %.0f, %.0f]%s", 
-                    tau_, current_ratio_, 
-                    pwms[3], pwms[1], pwms[5],
-                    pwms[0], pwms[4], pwms[2],
-                    group_b_active ? "" : " [B:wait]");
                 break;
             }
             
@@ -1478,11 +1500,6 @@ private:
                     pwms[i] = std::clamp(raw_pwms[i], -max_pwm_, max_pwm_);
                 }
 
-                RCLCPP_INFO_THROTTLE(this->get_logger(), *this->get_clock(), 100,
-                    "[STOPPING] ratio: %.2f | A: [%.0f, %.0f, %.0f] | B: [%.0f, %.0f, %.0f]", 
-                    current_ratio_, 
-                    pwms[3], pwms[1], pwms[5],
-                    pwms[0], pwms[4], pwms[2]);
                 break;
             }
 
@@ -1523,9 +1540,10 @@ private:
                 return;
             }
         }
-        publish_controller_debug(now_time, positions, target_positions, target_velocities,
-                                 actual_velocities, pos_errors, raw_pwms, pwms,
-                                 group_b_active, is_group_b);
+        // The final startup sample can already have changed state_. Record
+        // the phase that produced the command, just like the fault trace.
+        controller_debug_pub_->publish(trace_debug_);
+        ++controller_debug_seq_;
         record_trace(false);
 
         // 發送命令
@@ -1573,7 +1591,7 @@ private:
         cmd.servo_control_mode = 2;
         
         publish_motor_command(cmd);
-        if (sample_state == State::RUNNING && file_cycle_.rows.empty())
+        if (sample_state == State::RUNNING)
             observe_reverse_feedback(now_time);
         if (startup_completed) {
             RCLCPP_INFO(this->get_logger(), "=== Startup done, entering RUNNING ===");
@@ -1736,7 +1754,12 @@ private:
     State trace_state_ = State::STARTUP;
     bool trace_ready_ = false;
     double last_trace_sample_s_ = -1, last_trace_log_s_ = -1;
-    std::deque<std::string> trace_history_;
+    std::array<TraceSample, 100> trace_history_{};
+    size_t history_next_ = 0, history_size_ = 0;
+    rinbo_fsm::LatestProgress<TraceSample> progress_{
+        [logger = get_logger(), cycle = uint32_t{0}](const TraceSample& sample, uint64_t skipped) mutable {
+            print_progress(logger, sample, skipped, cycle);
+        }};
 
     std::array<rinbo_fsm::ControlVelocity, 6> velocity_filter_{};
     double velocity_filter_time_constant_s_ = 0.005;

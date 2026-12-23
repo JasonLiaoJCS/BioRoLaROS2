@@ -249,9 +249,9 @@ def test_power_state_ack_requires_exact_relay_tuple() -> None:
 def test_power_channel_contract_separates_bus_from_leg_channels() -> None:
     channels = _power_channels(_state())
     assert POWER_BUS_CHANNEL == 7
-    assert LEG_CURRENT_CHANNELS == (1, 2, 3, 4, 5, 6)
+    assert LEG_CURRENT_CHANNELS == (2, 4, 7, 3, 5, 6)
     assert channels[POWER_BUS_CHANNEL]["voltage_v"] == 7.0
-    assert max(abs(channels[index]["current_a"]) for index in LEG_CURRENT_CHANNELS) == 0.6
+    assert max(abs(channels[index]["current_a"]) for index in LEG_CURRENT_CHANNELS) == 0.7
 
 
 def test_relay_power_guard_keeps_healthy_legs_and_excludes_only_declared_leg() -> None:
@@ -259,14 +259,15 @@ def test_relay_power_guard_keeps_healthy_legs_and_excludes_only_declared_leg() -
         power=True,
         v_7=24.0,
         i_1=50.0,
-        i_2=2.9,
+        i_2=50.0,
+        i_7=2.9,
         i_3=0.0,
         i_4=0.0,
         i_5=0.0,
         i_6=0.0,
     )
 
-    assert _healthy_leg_current_channels(("L1",)) == (2, 3, 4, 5, 6)
+    assert _healthy_leg_current_channels(("L1",)) == (4, 7, 3, 5, 6)
     assert _relay_feedback_violation(state, ("L1",)) is None
     assert "current" in str(_relay_feedback_violation(state, ()))
     assert "current" in str(_relay_feedback_violation(state, ("L2",)))
@@ -288,9 +289,9 @@ def test_relay_requires_confirmation_before_ros_initialization(monkeypatch) -> N
         ({"v_7": 17.99}, "below"),
         ({"v_7": 42.01}, "above"),
         ({"v_7": float("nan")}, "non-finite"),
-        ({"v_7": 24.0, "i_2": 3.01}, "current"),
-        ({"v_7": 24.0, "i_2": 3.0}, "current"),
-        ({"v_7": 24.0, "i_2": -3.0}, "current"),
+        ({"v_7": 24.0, "i_7": 3.01}, "current"),
+        ({"v_7": 24.0, "i_7": 3.0}, "current"),
+        ({"v_7": 24.0, "i_7": -3.0}, "current"),
     ],
 )
 def test_relay_power_guard_hard_limits(overrides, expected) -> None:
@@ -557,12 +558,13 @@ def pinned_configuration(monkeypatch):
 def test_every_mask_excludes_only_declared_currents_and_retains_bus_guard(mask):
     names = tuple(rinbo_power_tool.LEG_CURRENT_CHANNEL_BY_NAME)
     disabled = tuple(name for index, name in enumerate(names) if mask & (1 << index))
-    enabled_channels = tuple(index + 1 for index in range(6) if not mask & (1 << index))
+    channels = (2, 4, 7, 3, 5, 6)
+    enabled_channels = tuple(channels[index] for index in range(6) if not mask & (1 << index))
     assert _healthy_leg_current_channels(disabled) == enabled_channels
     state = _state(power=True, v_7=24.0)
     for index in range(6):
         if mask & (1 << index):
-            setattr(state, f"i_{index + 1}", float("nan"))
+            setattr(state, f"i_{channels[index]}", float("nan"))
     assert _relay_feedback_violation(state, disabled) is None
     for channel in enabled_channels:
         setattr(state, f"i_{channel}", 3.01)
@@ -575,7 +577,7 @@ def test_every_mask_excludes_only_declared_currents_and_retains_bus_guard(mask):
 
 
 def test_reenabled_leg_immediately_rejoins_current_gate():
-    state = _state(power=True, v_7=24.0, i_1=80.0, i_3=80.0)
+    state = _state(power=True, v_7=24.0, i_2=80.0, i_7=80.0)
     assert _relay_feedback_violation(state, ("L1", "L3")) is None
     assert "current" in _relay_feedback_violation(state, ("L1",))
 

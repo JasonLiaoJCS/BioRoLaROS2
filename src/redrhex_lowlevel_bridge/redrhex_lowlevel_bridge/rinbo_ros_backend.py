@@ -10,6 +10,7 @@ controller can build IsaacLab-compatible observations.
 
 from __future__ import annotations
 
+from redrhex_lowlevel_bridge.power_channels import BUS_CURRENT_STATUS, LEG_CURRENT_CHANNELS
 import math
 import time
 from dataclasses import dataclass
@@ -185,7 +186,7 @@ class RinboRosBackend(LowLevelBridgeBase):
             self.RINBO_LEG_ORDER[self.RINBO_PHYSICAL_LEG_NAMES.index(name)] for name in self.disabled_legs
         }
         self.leg_current_channels_rinbo_order = list(
-            leg_current_channels_rinbo_order if leg_current_channels_rinbo_order is not None else [1, 2, 3, 4, 5, 6]
+            leg_current_channels_rinbo_order if leg_current_channels_rinbo_order is not None else LEG_CURRENT_CHANNELS
         )
         self.max_bus_voltage = float(max_bus_voltage)
         self.max_bus_current_a = float(max_bus_current_a)
@@ -267,8 +268,8 @@ class RinboRosBackend(LowLevelBridgeBase):
             raise ValueError("leg_current_channels_rinbo_order entries must be in [0, 7]")
         if len(set(self.leg_current_channels_rinbo_order)) != 6:
             raise ValueError("leg_current_channels_rinbo_order entries must be unique")
-        if self.power_bus_voltage_channel in self.leg_current_channels_rinbo_order:
-            raise ValueError("leg_current_channels_rinbo_order must not include the bus channel")
+        if self.stop_on_bus_current_limit:
+            raise ValueError("Total current channel is unverified (I7 is L3). Cannot enable bus current limit.")
         if self.main_position_counts_per_rev <= 0.0:
             raise ValueError("main_position_counts_per_rev must be positive")
         if self.main_pwm_per_rad_s <= 0.0 or not 0.0 < self.main_max_pwm <= 80.0:
@@ -401,7 +402,6 @@ class RinboRosBackend(LowLevelBridgeBase):
         self.latest_power_currents = [0.0] * 8
         self.last_power_state_time: float | None = None
         self.current_trip_count = 0
-        self.bus_current_trip_count = 0
         self.undervoltage_trip_count = 0
         self.overvoltage_trip_count = 0
         self.power_state_valid = False
@@ -912,7 +912,6 @@ class RinboRosBackend(LowLevelBridgeBase):
         publisher_count, publisher_names = self._command_publisher_count()
         bus_voltage = self.latest_power_voltages[self.power_bus_voltage_channel]
         max_current = self._max_leg_current()
-        bus_current = abs(self.latest_power_currents[self.power_bus_voltage_channel])
         return {
             "rinbo_command_topic": self.command_topic,
             "rinbo_state_topic": self.state_topic,
@@ -957,7 +956,7 @@ class RinboRosBackend(LowLevelBridgeBase):
             "rinbo_max_current_a": f"{max_current:.3f}",
             "rinbo_current_limit_a": f"{self.max_current_a:.3f}",
             "rinbo_current_trip_count": str(self.current_trip_count),
-            "rinbo_bus_current_a": f"{bus_current:.3f}",
+            "rinbo_bus_current_a": BUS_CURRENT_STATUS,
             "rinbo_bus_current_limit_a": f"{self.max_bus_current_a:.3f}",
             "rinbo_power_relay_on": str(self.power_relay_on),
             "rinbo_power_healthy_count": str(self.power_healthy_count),
@@ -1630,20 +1629,13 @@ class RinboRosBackend(LowLevelBridgeBase):
             for index, channel in enumerate(self.leg_current_channels_rinbo_order)
             if self.RINBO_PHYSICAL_LEG_NAMES[index] not in self.disabled_legs
         )
-        if self.stop_on_bus_current_limit:
-            relevant_values.append(self.latest_power_currents[self.power_bus_voltage_channel])
         self.power_state_valid = all(math.isfinite(value) for value in relevant_values)
         bus_voltage = self.latest_power_voltages[self.power_bus_voltage_channel]
-        bus_current = abs(self.latest_power_currents[self.power_bus_voltage_channel])
         max_current = self._max_leg_current()
         if max_current > self.max_current_a:
             self.current_trip_count += 1
         else:
             self.current_trip_count = 0
-        if bus_current > self.max_bus_current_a:
-            self.bus_current_trip_count += 1
-        else:
-            self.bus_current_trip_count = 0
         if bus_voltage < self.min_bus_voltage:
             self.undervoltage_trip_count += 1
         else:
@@ -1657,7 +1649,6 @@ class RinboRosBackend(LowLevelBridgeBase):
             and (not self.require_power_relay or self.power_relay_on)
             and self.min_bus_voltage <= bus_voltage <= self.max_bus_voltage
             and max_current <= self.max_current_a
-            and (not self.stop_on_bus_current_limit or bus_current <= self.max_bus_current_a)
         )
         if instant_power_safe:
             sample_gap_too_long = (
@@ -1716,10 +1707,6 @@ class RinboRosBackend(LowLevelBridgeBase):
             self.undervoltage_trip_count >= self.voltage_trip_samples
             or self.overvoltage_trip_count >= self.voltage_trip_samples
             or self.current_trip_count >= self.current_trip_samples
-            or (
-                self.stop_on_bus_current_limit
-                and self.bus_current_trip_count >= self.current_trip_samples
-            )
         )
 
     def _power_ok_for_enable(self, ignore_latch: bool = False) -> tuple[bool, str]:
@@ -1764,14 +1751,6 @@ class RinboRosBackend(LowLevelBridgeBase):
                 f"current high for {self.current_trip_count} samples: "
                 f"{max_current:.2f}A > {self.max_current_a:.2f}A",
             )
-        if self.stop_on_bus_current_limit:
-            bus_current = abs(self.latest_power_currents[self.power_bus_voltage_channel])
-            if bus_current > self.max_bus_current_a:
-                return (
-                    False,
-                    f"bus current high for {self.bus_current_trip_count} samples: "
-                    f"{bus_current:.2f}A > {self.max_bus_current_a:.2f}A",
-                )
         return True, ""
 
     def _estimate_policy_velocities(self, policy_positions: list[float], state_time: float) -> list[float]:

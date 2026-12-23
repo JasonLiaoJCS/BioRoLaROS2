@@ -5,6 +5,7 @@ import time
 from collections import deque
 
 from .experiment import transfer
+from .main_encoder import COUNTS_PER_TURN
 
 PHASE = {'STARTUP': '起步對位', 'RUNNING': '行走中', 'STOPPING': '正在減速停步'}
 STOP = {'StopMotion': '操作者要求正常停步', 'Stop': '操作者要求停止並關電',
@@ -60,6 +61,30 @@ def stop_reason(raw):
     return '控制器回報：'+reason.splitlines()[0][:200] if reason else '控制器沒有提供停止原因。'
 
 
+def frame_summary(line, selected):
+    """Only the current controller frame, never interpolated or carried forward."""
+    samples = {}
+    for block in line.split(' | ')[1:]:
+        leg, _, fields = block.partition(' ')
+        if not re.fullmatch('[LR][123]', leg) or (selected and leg != selected):
+            continue
+        values = dict(re.findall(r'\b(masked|signed_error|pwm_output)=(\S+)', fields))
+        if values.get('masked') != '0':
+            continue
+        try:
+            error, pwm = (abs(float(values[k])) for k in ('signed_error', 'pwm_output'))
+        except (KeyError, ValueError):
+            continue
+        if math.isfinite(error) and math.isfinite(pwm):
+            samples[leg] = (error, pwm)
+    if not samples:
+        return None
+    error_leg = max(samples, key=lambda leg: samples[leg][0])
+    pwm_leg = max(samples, key=lambda leg: samples[leg][1])
+    return dict(error_leg=error_leg, degrees=samples[error_leg][0]*(360/COUNTS_PER_TURN),
+                pwm_leg=pwm_leg, pwm=samples[pwm_leg][1])
+
+
 class TripodMonitor:
     def __init__(self):
         self.begin(None)
@@ -75,11 +100,15 @@ class TripodMonitor:
         self.reason = self.requested = ''
         self.reverse_count = 0
         self.reverse_last = None
+        self.tracking = None
+        self.warning = None
+        self.pwm_limit = None
 
     def observe(self, line):
         if not self.active or line.startswith('RSLIP_ACTION_STATUS='):
             return
-        if 'TRIPOD_REVERSE_WARNING ' in line and 'cycle' not in self.selection:
+        warning = 'CYCLE_REVERSE_WARNING ' if 'cycle' in self.selection else 'TRIPOD_REVERSE_WARNING '
+        if warning in line:
             fields = dict(re.findall(r'\b(leg|back|ms|ratio|source_seq)=(\S+)', line))
             try:
                 leg = fields['leg']
@@ -97,10 +126,26 @@ class TripodMonitor:
             return
         if 'TRIPOD SAFETY STOP:' in line:
             self.reason = self.reason or stop_reason(line)
+        if 'TRIPOD_POSITION_WARNING ' in line:
+            fields = dict(re.findall(r'\b(leg|abs_error)=(\S+)', line))
+            try:
+                leg, error = fields['leg'], float(fields['abs_error'])
+            except (KeyError, ValueError):
+                return
+            if re.fullmatch('[LR][123]', leg) and math.isfinite(error) and error >= 0:
+                self.warning = dict(leg=leg, counts=error)
+            return
         if 'Safety limits |' in line:
-            target = re.search(r'\btarget_ratio=([\d.eE+-]+)', line)
-            if target:
-                self.target = float(target[1])
+            for name, text in re.findall(r'\b(target_ratio|max_pwm)=(\S+)', line):
+                try:
+                    number = float(text)
+                except ValueError:
+                    continue
+                if math.isfinite(number) and number > 0:
+                    if name == 'target_ratio':
+                        self.target = number
+                    else:
+                        self.pwm_limit = number
         if 'TRIPOD_TRACE ' not in line and 'TRIPOD_FAULT_FRAME ' not in line:
             return
         fields = dict(re.findall(r'\b(phase|ratio|frame_s)=(\S+)', line.partition(' | ')[0]))
@@ -111,6 +156,7 @@ class TripodMonitor:
         except (KeyError, ValueError):
             return
         self.phase = PHASE.get(fields.get('phase'), '步態回報')
+        self.tracking = frame_summary(line, self.selection.get('leg'))
         self.ratio, self.last = ratio, time.monotonic()
         bucket = int(stamp)
         if self.bucket == bucket and self.history:
@@ -156,6 +202,7 @@ class TripodMonitor:
 
     def snapshot(self):
         return dict(reverse_last=self.reverse_last, reverse_count=self.reverse_count,
+                    tracking=self.tracking, warning=self.warning, pwm_limit=self.pwm_limit,
                     operation_id=self.rid, active=self.active, phase=self.phase, ratio=self.ratio,
                     selection=self.selection, target=(1/self.selection['speed'] if 'cycle' in self.selection else self.target), history=list(self.history), reason=self.reason or self.requested,
                     stale=self.active and self.last is not None and time.monotonic()-self.last > 1.)
@@ -182,7 +229,10 @@ def render(data, fallback_target=None, notice=''):
     from .cycle_file import table_label
     title=(table_label(selection['cycle']) if 'cycle' in selection else
            '單腳 T ratio　'+selection['leg'] if 'leg' in selection else 'Tripod　三腳步態')
-    lines = [title, '', phase, '']
+    lines = [title+'  │  '+phase]
+    if data.get('reason'):
+        prefix = '停止要求' if data.get('active') and data['reason'] in STOP.values() else '停止原因'
+        lines.append(prefix+'　'+data['reason'])
     if data.get('command_lock'):
         lines += ['! '+data['command_lock'], '']
     if file_playback:
@@ -193,26 +243,40 @@ def render(data, fallback_target=None, notice=''):
             lines.append(f'{label}播放指令　{1/current:.3g}× 原速')
     else:
         lines.append(f'{label} T ratio　{fmt(current)}　　　目標　{fmt(target)}')
+    track = data.get('tracking')
+    if track:
+        cap = data.get('pwm_limit')
+        limit = f' / {cap:g}' if cap else ''
+        lines.append(f"{label}最大偏差　{track['error_leg']} {track['degrees']:.2f}°　"
+                     f"最大 PWM　{track['pwm_leg']} {track['pwm']:.0f}{limit}")
+    warning = data.get('warning')
+    if warning:
+        lines.append(f"⚠ 本場最近位置警告　{warning['leg']} 偏差 {warning['counts']:,.0f} 格")
     if data.get('active') and not notice and not data.get('stale'):
         lines.extend(data.get('directions', ()))
     alert = data.get('reverse_last')
-    if alert and not file_playback:
+    if alert:
         from .wiring import POSITIONS
         leg = alert['leg']
-        lines += [f"⚠ 反向回讀 {data['reverse_count']} 次　最近 {POSITIONS[leg]} {leg}　T ratio {alert['ratio']:.2f}",
+        speed = (f"播放 {1/alert['ratio']:.3g}×" if file_playback else f"T ratio {alert['ratio']:.2f}")
+        lines += [f"⚠ 反向回讀 {data['reverse_count']} 次　最近 {POSITIONS[leg]} {leg}　{speed}",
                   f"指令向前，回讀在 {alert['ms']:.1f} ms 內倒退 {alert['back']:,.0f} 格。此警告不會停機。"]
     if data.get('recording'):
         recording=data['recording']
         lines.append('實驗資料　'+recording['state'])
         if recording['state'] == '已確認關檔' or recording.get('closed'):
             lines.append(transfer(recording['path'], directory=True))
+        elif data.get('active'):
+            stamp = re.search(r'/(\d{8})_(\d{2})(\d{2})(\d{2})_',recording['path'])
+            if stamp:
+                lines[-1] += f'　開始 {stamp[2]}:{stamp[3]}:{stamp[4]}'
+            else:
+                lines.append(recording['path'])
         else:
             lines.append(recording['path'])
-            lines.append('關檔後，這裡會顯示本場的筆電下載指令。')
+            lines.append('等待關檔或取回資料，稍後可輸入 recent 查詢。')
     if data.get('history') and not file_playback:
         lines.append('最近變化　'+' → '.join(fmt(v) for v in data['history']))
-    if data.get('reason'):
-        lines += ['', '停止原因　'+data['reason']]
     stop = data.get('stop') or {}
     if stop:
         status = stop['status']
@@ -224,7 +288,7 @@ def render(data, fallback_target=None, notice=''):
             lines.append('停止要求　尚未確認完成。'+stop_reason(stop.get('reason','')))
     if notice:
         lines += ['', notice]
-    lines += ['', '[s] 正常停步　 [e] 急停　 [x] 停止並關電', '[b] 返回整機選單（步態照常）']
+    lines += ['', '[s] 停步保留動力　[e] 急停　[x] 停止並關電', '[b] 返回選單，不送停止指令']
     return '\n'.join(lines)
 
 
@@ -260,6 +324,7 @@ def watch(runtime, target, draw, *, fd=None, interval=.3, directions=None):
     mode = termios.tcgetattr(fd)
     mode[3] &= ~(termios.ICANON | termios.ECHO | termios.ISIG)
     note = ''
+    note_until = 0.
     previous = None
     try:
         termios.tcsetattr(fd, termios.TCSANOW, mode)
@@ -268,7 +333,11 @@ def watch(runtime, target, draw, *, fd=None, interval=.3, directions=None):
             view, received, error = latest
             if time.monotonic()-received > 1:
                 error = '面板回報延遲，等待更新。'
-            screen = render(view, target, '\n'.join(filter(None, (error, note))))
+            if time.monotonic() >= note_until:
+                note = ''
+            screen = render(view, target, error)
+            if note:
+                screen += '\n'+note
             if screen != previous:
                 draw(screen)
                 previous = screen
@@ -288,8 +357,10 @@ def watch(runtime, target, draw, *, fd=None, interval=.3, directions=None):
             try:
                 runtime.run_action(keys[key], wait=False, cancellable=False)
                 note = TRIPOD_KEY_LABEL[key]+'要求已送達。'
+                note_until = time.monotonic()+1.
             except (RuntimeError, OSError, ValueError) as exc:
                 note = '停止要求未確認：'+str(exc)
+                note_until = math.inf
     finally:
         closed.set()
         termios.tcsetattr(fd, termios.TCSANOW, original)

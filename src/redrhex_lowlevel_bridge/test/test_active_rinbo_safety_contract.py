@@ -62,7 +62,7 @@ def _safe_params() -> dict[str, object]:
         "rinbo.command_timeout_s": 0.10,
         "rinbo.recovery_healthy_samples": 5,
         "rinbo.power_bus_voltage_channel": 7,
-        "rinbo.leg_current_channels_rinbo_order": [1, 2, 3, 4, 5, 6],
+        "rinbo.leg_current_channels_rinbo_order": [2, 4, 7, 3, 5, 6],
         "rinbo.min_bus_voltage": 18.0,
         "rinbo.max_bus_voltage": 30.0,
         "rinbo.max_current_a": 3.0,

@@ -206,6 +206,7 @@ if(BUILD_TESTING)
   target_include_directories(test_power_operation_protocol PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
   # Reuse production link libraries; this test main never initializes Core.
   add_executable(power_operation_mock_bridge EXCLUDE_FROM_ALL test/power_operation_mock_bridge.cpp)
+  target_include_directories(power_operation_mock_bridge BEFORE PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/transport)
   get_target_property(POWER_TEST_LIBS rinbo_ros_bridge LINK_LIBRARIES)
   target_link_libraries(power_operation_mock_bridge ${POWER_TEST_LIBS})
   ament_target_dependencies(power_operation_mock_bridge rclcpp rinbo_msgs std_msgs)

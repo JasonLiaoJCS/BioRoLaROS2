@@ -23,3 +23,18 @@ def test_directions_and_stale(tmp_path):
     assert '曾讀回不同或失敗　R2' in view
     dashboard.seen-=2
     assert '等待最新' in dashboard.directions()[0]
+
+
+def test_transient_input_and_power_trace(tmp_path):
+    dashboard=Dashboard(None,tmp_path)
+    f=dict(protocol=3,read_status=0,age_ms=1,updates=10,driver_seq=17,power_seq=16,
+           adc_status=0,power_requested=[1,1,1],power_register=[1,1,1],
+           motors=[dict(id=i,requested_dir=1,fast_dir=1,dir_age_ms=1) for i in range(6)],
+           channels=[dict(id=i,adc_i=100+i,adc_v=200+i) for i in range(8)])
+    f['motors'][5].update(input_misses=2,live_changes=1,before_input=35,after_input=60)
+    dashboard.sample(json.dumps(f))
+    assert 'R3 2 筆' in dashboard.report('legs') and 'R3 35→60' in dashboard.report('legs')
+    assert '207 / 107' in dashboard.report('power')
+    assert dashboard.last['power_seq']==16 and dashboard.last['driver_seq']==17
+    dashboard.sample(json.dumps(dict(f,adc_status=-1)))
+    assert '過期' in dashboard.report('power')

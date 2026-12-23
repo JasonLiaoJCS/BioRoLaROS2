@@ -1,6 +1,8 @@
 #include "motion_effort.hpp"
 #include "control_velocity.hpp"
 #include "wiring_trial.hpp"
+#include "r3_sweep.hpp"
+#include "rinbo_msgs/msg/controller_debug_stamped.hpp"
 #include "robot_config.hpp"
 #include "disabled_legs.hpp"
 #include "latest_state_qos.hpp"
@@ -57,6 +59,7 @@ public:
         motor_input_ = std::make_unique<rinbo_fsm::RosInputGuard>(*this, "/motor/state");
         power_input_ = std::make_unique<rinbo_fsm::RosInputGuard>(*this, "/power/state");
         command_ = create_publisher<rinbo_msgs::msg::MotorCmdStamped>("/motor/command", 10);
+        if (sweep()) debug_ = create_publisher<Debug>("/rinbo/controller_debug", 10);
         status_ = create_publisher<std_msgs::msg::String>("/rinbo/manual/status", 1);
         handshake_ = std::make_unique<rinbo_fsm::MotorArbiterHandshake>(*this);
         motor_sub_ = create_subscription<rinbo_msgs::msg::MotorStateStamped>(
@@ -71,10 +74,14 @@ public:
                 if (input.pending_startup) return;
                 if (input.violation) { stop(*input.violation, true); return; }
                 if (trial_ && trial_->servo()) {
-                    const std::array<double,6> currents{m->i_1,m->i_2,m->i_3,m->i_4,m->i_5,m->i_6};
+                    const std::array<double,8> currents{m->i_0,m->i_1,m->i_2,m->i_3,m->i_4,m->i_5,m->i_6,m->i_7};
+                    const auto& channels = rinbo_fsm::kLegCurrentChannels;
                     if (!m->digital || !m->signal || !m->power || !std::isfinite(m->v_7) ||
-                        m->v_7 < 18 || m->v_7 > 30 || std::any_of(currents.begin(), currents.end(),
-                        [](double a){ return !std::isfinite(a) || std::abs(a) > 3; })) {
+                        m->v_7 < 18 || m->v_7 > 30 || std::any_of(channels.begin(), channels.end(),
+                        [&currents](int channel) {
+                            const double a = currents[channel];
+                            return !std::isfinite(a) || std::abs(a) > 3;
+                        })) {
                         stop("ABAD probe requires relay feedback, 18..30 V and <=3 A", true); return;
                     }
                 }
@@ -111,6 +118,11 @@ public:
         publish_disabled();
     }
 private:
+    using Debug = rinbo_msgs::msg::ControllerDebugStamped;
+    rclcpp::Publisher<Debug>::SharedPtr debug_;
+    rinbo_manual::R3Monitor monitor_;
+    bool sweep() const { return trial_ && trial_->kind == rinbo_manual::WiringTrial::R3Sweep; }
+
     uint32_t publish(rinbo_msgs::msg::MotorCmdStamped cmd, const std::string& frame = "") {
         if (stopping_ || !handshake_->ready_for_output())
             cmd = rinbo_msgs::msg::MotorCmdStamped{};
@@ -120,6 +132,13 @@ private:
         // Graph queries can block. Recheck age at the actual output boundary,
         // rather than extending feedback freshness by time spent validating it.
         const auto at_output = Clock::now();
+        if (active && sweep() && (seconds(at_output, last_feedback_) > 0.030 ||
+                seconds(at_output, last_tick_) > 0.030 || cmd.servo_control_mode ||
+                cmd.l1.enable || cmd.l2.enable || cmd.l3.enable || cmd.r1.enable || cmd.r2.enable ||
+                !cmd.r3.enable || cmd.r3.voltage > 80 || !std::isfinite(cmd.r3.voltage))) {
+            stop("R3 診斷輸出或時間檢查失敗", true);
+            return seq_;
+        }
         if (active && (seconds(at_output, last_feedback_) > state_timeout_ ||
                        seconds(at_output, last_tick_) > 0.1 ||
                        !power_->ready_for_output(now().seconds()))) {
@@ -187,6 +206,12 @@ private:
             }
         }
         const double dt = seconds(received, last_feedback_);
+        if (sweep() && wire_started_) {
+            if (const auto reason = monitor_.observe(wire_start_[5]-wire_now_[5], dt)) {
+                stop(reason, true);
+                return;
+            }
+        }
         for (size_t i = 0; i < 6; ++i) {
             if (disabled_.contains(i) || plan_.legs[i].mode == rinbo_manual::Mode::Off) continue;
             if (!std::isfinite(raw[i])) { stop(std::string("invalid encoder: ") + rinbo_manual::names[i], true); return; }
@@ -243,6 +268,7 @@ private:
         last_tick_ = t;
         if (stopping_) { publish_disabled(); return; }
         if (interrupted) { stop("Ctrl+C / termination requested", false); return; }
+        if (sweep() && dt > 0.030) { stop("R3 控制週期超過 30 ms", true); return; }
         if (dt <= 0 || dt > 0.1) { stop("control loop delayed >100ms", true); return; }
         const double ros_now = now().seconds();
         if (ros_now < previous_ros_) { stop("ROS clock moved backward", true); return; }
@@ -311,15 +337,20 @@ private:
                 if (plan_.legs[i].mode != rinbo_manual::Mode::Off && std::abs(velocity_[i]) > 5.0) {
                     stop("selected motors must be stationary before starting", true); return;
                 }
-            if (trial_) wire_start_[trial_->leg] = position_[trial_->leg];
+            if (trial_ && !sweep()) wire_start_[trial_->leg] = position_[trial_->leg];
             trajectory_ = std::make_unique<rinbo_manual::Trajectory>(plan_, position_);
             motion_min_ = motion_max_ = position_;
             motion_start_ = t;
-            RCLCPP_INFO(get_logger(), "RUN: align %.2fs, total %.2fs including speed ramps and settling", trajectory_->alignment_seconds(), trajectory_->total_seconds());
+            if (sweep()) RCLCPP_INFO(get_logger(), "R3 單軸 90 度，3 次減速再加速，16 秒運行、1 秒到位");
+            else RCLCPP_INFO(get_logger(), "RUN: align %.2fs, total %.2fs including speed ramps and settling", trajectory_->alignment_seconds(), trajectory_->total_seconds());
         }
         const double elapsed = seconds(t, motion_start_);
-        const auto target = trajectory_->sample(elapsed);
-        if ((!alignment_checked_ && elapsed >= trajectory_->alignment_seconds()) || target.done) {
+        const auto target = sweep() ? rinbo_manual::r3_sweep(elapsed, wire_start_[5]) : trajectory_->sample(elapsed);
+        if (sweep() && std::abs(target.position[5]-position_[5]) > 2) {
+            stop("R3 目標與回讀差距超過 2 度", true);
+            return;
+        }
+        if ((!sweep() && !alignment_checked_ && elapsed >= trajectory_->alignment_seconds()) || target.done) {
             for (size_t i = 0; i < 6; ++i) {
                 if (plan_.legs[i].mode == rinbo_manual::Mode::Off) continue;
                 if (std::abs(target.position[i]-position_[i]) > 2.0 || std::abs(velocity_[i]) > 5.0) {
@@ -357,6 +388,25 @@ private:
         rinbo_manual::set_outputs(cmd, plan_, disabled_.mask(), pwm, cap_, true);
         publish(cmd);
         if (stopping_) return;
+        if (sweep()) {
+            // Same stamp and sequence as the command for an exact recorder join.
+            // Positions and velocities use raw R3 encoder counts and counts/s.
+            Debug d{};
+            d.header.seq = seq_;
+            d.header.stamp.sec = static_cast<int32_t>(last_stamp_/1000000000LL);
+            d.header.stamp.nanosec = static_cast<uint32_t>(last_stamp_%1000000000LL);
+            d.controller_state = "R3_SWEEP";
+            d.tau = elapsed;
+            constexpr auto scale = rinbo_manual::counts_per_degree;
+            d.target_position[5] = target.position[5]*scale;
+            d.actual_position[5] = position_[5]*scale;
+            d.position_error[5] = (target.position[5]-position_[5])*scale;
+            d.target_velocity[5] = target.velocity[5]*scale;
+            d.actual_velocity[5] = control_velocity_[5]*scale;
+            d.raw_pwm[5] = requested_pwm[5];
+            d.limited_pwm[5] = pwm[5];
+            debug_->publish(d);
+        }
         last_pwm_ = pwm;
         for (size_t i = 0; i < 6; ++i) peak_pwm_[i] = std::max(peak_pwm_[i], std::abs(pwm[i]));
         // 20 Hz file trace captures stop/start cycles hidden by the 2 Hz UI.

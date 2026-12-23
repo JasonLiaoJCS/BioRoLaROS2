@@ -85,6 +85,18 @@ struct CalibrationOfflineTestAccess {
         p[1] = -27131;
         f.handle_dc_spinning(cmd, p, v, halls, time(10.181));
     }
+    // All six legs share one forward travel. Only R2 can be moved separately.
+    static rinbo_msgs::msg::MotorCmdStamped r2(CalibrationFSM& f, double t, double travel,
+                                               double r2_travel, bool r2_hall_clear, float r2_speed=0) {
+        std::array<float,6> p{},v{};
+        std::array<bool,6> halls{};
+        for (int i=0;i<6;++i) p[i]=(i<3?-1:1)*travel;
+        p[4]=r2_travel; v[4]=r2_speed;
+        halls.fill(true); halls[4]=r2_hall_clear;
+        rinbo_msgs::msg::MotorCmdStamped cmd;
+        f.handle_dc_spinning(cmd,p,v,halls,time(t));
+        return cmd;
+    }
     static bool stopped(const CalibrationFSM& f){return f.safety_stopped_;}
     static std::string reason(const CalibrationFSM& f){return f.safety_stop_reason_;}
     static LegState leg(const CalibrationFSM& f,int i){return f.leg_states_[i];}
@@ -187,6 +199,44 @@ TEST_F(CaliMultiLegTest, WrongDirectionCannotBeHiddenByFindingHall) {
         EXPECT_TRUE(Access::stopped(f));
         EXPECT_FALSE(Access::done(f));
         EXPECT_NE(Access::reason(f).find("opposite encoder travel: L1"),std::string::npos);
+    }
+}
+
+TEST_F(CaliMultiLegTest, R2FallingBackFromItsFurthestPointStopsWellAboveTheStart) {
+    // 2026-12-22 16:07: 25449 counts ahead, then back to 9393 while driven forward.
+    rinbo_config::MotionSession session(rinbo_config::Stage::Calibration, path);
+    CalibrationFSM f(session);
+    Access::skip_home(f);
+    Access::r2(f, 10, 0, 0, true);
+    Access::r2(f, 14.8, 25400, 25449, true);
+    Access::r2(f, 14.81, 25450, 25449-437, true);   // recorded ordinary braking
+    EXPECT_FALSE(Access::stopped(f));
+    Access::r2(f, 14.82, 25500, 25449-1024, true);
+    EXPECT_FALSE(Access::stopped(f));
+    Access::r2(f, 14.83, 25550, 25449-1025, true);
+    EXPECT_TRUE(Access::stopped(f));
+    EXPECT_NE(Access::reason(f).find("leg fell back while driven forward: R2"), std::string::npos);
+    EXPECT_FALSE(Access::done(f));
+    EXPECT_FALSE(std::filesystem::exists(path.string() + ".calibration.json"));
+}
+
+TEST_F(CaliMultiLegTest, RestingFarBeyondHallEdgeIsNeverStoredAsZero) {
+    // The same run rested 1629 counts past the edge and was reported as calibrated.
+    for (double rest : {190.0, 500.0, 501.0, 1629.0}) {
+        rinbo_config::MotionSession session(rinbo_config::Stage::Calibration, path);
+        CalibrationFSM f(session);
+        Access::skip_home(f);
+        Access::r2(f, 10, 0, 0, true);
+        Access::r2(f, 14.8, 25000, 27484, false);
+        Access::r2(f, 14.9, 25100, 27484+rest, false, 8000);
+        Access::r2(f, 15.0, 25200, 27484+rest, false);
+        const auto cmd = Access::r2(f, 15.35, 25300, 27484+rest, false);
+        EXPECT_EQ(cmd.r2.reset_position, rest <= 500);
+        EXPECT_EQ(Access::stopped(f), rest > 500);
+        if (rest > 500) {
+            EXPECT_NE(Access::reason(f).find("Hall stop drift: R2"), std::string::npos);
+        }
+        EXPECT_FALSE(std::filesystem::exists(path.string() + ".calibration.json"));
     }
 }
 

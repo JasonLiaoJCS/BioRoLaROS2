@@ -243,6 +243,7 @@ class Feedback:
                 'command_lock': self.command_lock, 'sensor_valid': valid, 'motor_fresh': m is not None, 'power_fresh': p is not None,
                 'sensors_on': bool(p and p.digital and p.signal),
                 'relay_on': bool(p.power) if p else None,
+                'voltage_ch0': p.v_0 if p and math.isfinite(getattr(p, 'v_0', math.nan)) else None,
                 'voltage': p.v_7 if p and math.isfinite(p.v_7) else None,
                 'legs': legs, 'problem': self.problem if m is None or p is None else ''}
 

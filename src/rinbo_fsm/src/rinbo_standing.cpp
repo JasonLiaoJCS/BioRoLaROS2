@@ -347,6 +347,7 @@ private:
             for (int i = 0; i < 6; i++) {
                 prev_positions_[i] = positions[i];
                 start_positions_[i] = positions[i];
+                progress_[i] = {};
                 rotate_start_times_[i] = now_time;
             }
             first_msg_ = false;
@@ -395,6 +396,13 @@ private:
                     " start=" + std::to_string(start_positions_[i]) +
                     " actual=" + std::to_string(positions[i]) +
                     " expected=" + (i < 3 ? "decreasing counts" : "increasing counts"));
+                break;
+            }
+            // Holding has its own position bound; this covers the forward move.
+            const double advanced = rinbo_fsm::forward_travel(i, start_positions_[i], positions[i]);
+            if (leg_states_[i] != LegState::DONE && progress_[i].retreated(advanced)) {
+                trigger_safety_stop(rinbo_fsm::retreat_reason(
+                    leg_name(i), progress_[i].furthest, advanced));
                 break;
             }
             switch (leg_states_[i]) {
@@ -730,6 +738,7 @@ private:
     std::array<float, 6> hall_positions_;
     std::array<float, 6> target_positions_;
     std::array<float, 6> start_positions_;
+    std::array<rinbo_fsm::ForwardProgress, 6> progress_{};
     std::array<float, 6> prev_positions_;
     std::array<rclcpp::Time, 6> rotate_start_times_;
     std::array<double, 6> stable_since_s_{{-1,-1,-1,-1,-1,-1}};

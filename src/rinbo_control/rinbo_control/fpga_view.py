@@ -15,11 +15,15 @@ from .sbrio_discovery import PUBLIC_KEY
 from .ssh_auth import automatic_auth, password_path
 
 LEGS = ('L1','L2','L3','R1','R2','R3')
+CURRENT_LEGS = ('—', '—', 'L1*', 'R1', 'L2', 'R2', 'R3', 'L3*')
+CURRENT_NOTE = '＊ L1、L3 實體腳位待目視。I1 用途、整機總電流未確認。'
 MOTOR = ('pos','servo_encoder','servo_target','tc','hall','enable','direction','input','state','reset',
          'requested_dir','fast_dir','dir_age_ms','enc_delta','dir_changes','dir_misses','dir_errors')
-CHANNEL = ('voltage','current','voltage_factor','voltage_offset','current_factor','current_offset','factor','offset')
+MOTOR += ('requested_input','fast_input','input_misses','live_changes','last_switch_seq','before_input','after_input')
+CHANNEL = ('voltage','current','voltage_factor','voltage_offset','current_factor','current_offset','factor','offset','adc_i','adc_v')
 RAILS = ('digital','signal','power')
-STATUS = ('protocol','pid','instance','updates','age_ms','read_status','manual','cm','stop')
+STATUS = ('protocol','pid','instance','updates','age_ms','read_status','manual','cm','stop',
+          'driver_seq','power_seq','adc_status')
 READER = """import socket, json, time, os, stat
 checked=None
 while True:
@@ -82,7 +86,9 @@ def flatten(frame):
 
 
 def fresh(f):
-    return f.get('protocol')==3 and f.get('read_status',-1)>=0 and f.get('updates',0)>0 and 0<=f.get('age_ms',2000)<2000
+    return (f.get('protocol')==3 and f.get('read_status',-1)>=0 and
+            (f.get('adc_status') is None or f['adc_status']>=0) and
+            f.get('updates',0)>0 and 0<=f.get('age_ms',2000)<2000)
 
 
 class Dashboard:
@@ -150,11 +156,19 @@ class Dashboard:
                         self.closed.wait(.2)
                         continue
                     proc=stream(self.resolve(),directory)
+                    greeting=True
                     while not self.closed.is_set():
                         if not select.select([proc.stdout],[],[],.3)[0]: continue
                         line=proc.stdout.readline(65537)
                         if not line: raise ValueError('SSH 串流已中斷')
-                        self.sample(line.decode(errors='replace').rstrip())
+                        text=line.decode(errors='replace').rstrip()
+                        # SSH merges the NI login banner with stdout. Never hide
+                        # malformed packets once the stream has started.
+                        if greeting and text in ('','NI Linux Real-Time (run mode)',
+                                                 'Log in with your NI-Auth credentials.'):
+                            continue
+                        greeting=False
+                        self.sample(text)
                 except (RuntimeError,OSError,ValueError,KeyError) as exc:
                     self.sample(json.dumps(dict(read_error=str(exc))))
                 finally:
@@ -231,6 +245,15 @@ class Dashboard:
                         (row.get(leg+'_dir_misses'),row.get(leg+'_dir_errors')))]
             if affected:
                 lines.append('本次通訊曾讀回不同或失敗　'+' '.join(affected))
+            mismatches = [f"{leg} {row[leg+'_input_misses']} 筆" for leg in LEGS
+                          if (row.get(leg+'_input_misses') or 0)>0]
+            if mismatches:
+                lines.append('輸出大小與暫存器不同　'+'  '.join(mismatches))
+            edges = [f"{leg} {row[leg+'_before_input']}→{row[leg+'_after_input']}"
+                     for leg in LEGS if (row.get(leg+'_live_changes') or 0)>0]
+            if edges:
+                lines.append('各腳最近一次非零換向前後的命令值')
+                lines.extend('   '.join(edges[i:i+3]) for i in range(0,len(edges),3))
             if opposite:
                 lines.append('回讀與出力相反　'+' '.join(opposite)+'（煞車也可能出現）')
             return lines
@@ -260,11 +283,14 @@ class Dashboard:
                     lines.append('位置單位為 encoder 原始刻度。')
                     lines.extend(self.directions())
                 else:
-                    lines += ['', '通道       電壓 (V)       電流 (A)']
+                    lines += ['', '通道       電壓 (V)       電流 (A)   主腳    原始電壓 / 電流']
                     for i in range(8):
                         vals = [row.get(f'{i}_{key}') for key in ('voltage','current')]
                         numbers = [f'{v:.3f}' if isinstance(v,(int,float)) else '—' for v in vals]
-                        lines.append(f'{i:>4} {numbers[0]:>14} {numbers[1]:>14}'+('   整機供電' if i==7 else ''))
+                        raw = [row.get(f'{i}_adc_{k}') for k in ('v','i')]
+                        pair = ' / '.join(str(n) if n is not None else '—' for n in raw)
+                        lines.append(f'CH{i}  {numbers[0]:>13} {numbers[1]:>14}   {CURRENT_LEGS[i]:<4}    {pair}')
+                    lines += [CURRENT_NOTE, 'V7 是參考電壓，I7 對應 L3。升壓後的馬達供電需另測。']
                 if self.files:
                     lines.append(f'FPGA 錄製中　{self.rows} 筆')
                 return '\n'.join(lines)
@@ -275,6 +301,8 @@ class Dashboard:
             lines+=['Encoder 單位為原始刻度','通道　V　A　V比例　V偏移　A比例　A偏移　共用比例　共用偏移']
             for i in range(8):
                 lines.append(str(i)+'　'+'　'.join(str(row.get(f'{i}_{k}','—')) for k in CHANNEL))
+            lines.append('電流　'+'　'.join(f'I{i} {leg}' for i,leg in enumerate(CURRENT_LEGS) if leg != '—'))
+            lines.append(CURRENT_NOTE)
             lines.extend(g+'　'+'　'.join(f'{n}={row.get(g+"_"+n,"—")}' for n in RAILS) for g in ('power_requested','power_register'))
             lines.append('　'.join(f'{k}={row.get(k,"—")}' for k in STATUS))
             if self.files: lines.append(f'FPGA 錄製中　{self.rows} 筆　{self.paths[0].parent}')

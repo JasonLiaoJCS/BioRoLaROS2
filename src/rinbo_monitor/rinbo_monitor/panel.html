@@ -65,11 +65,12 @@ function render(data){
  add('伺服回讀 counts',fmt(motor?.['s'+n]?.position_encoder),s.motor.stale);
  const mf=fresh(s.motor),of=fresh(s.forwarded);const target=of?.['s'+n]?.position_encoder,actualServo=mf?.['s'+n]?.position_encoder;
  add('伺服誤差（目標−回讀）',of?.servo_control_mode&&target!==undefined&&actualServo!==undefined?fmt(target-actualServo):'—',s.motor.stale||s.forwarded.stale);
- add('電流 ch'+(i+1)+' A',fmt(power?.['i_'+(i+1)],3),s.power.stale);
+ const channel={l1:2,l2:4,l3:7,r1:3,r2:5,r3:6}[n];
+ add('電流 I'+channel+' A'+(['l1','l3'].includes(n)?'（待目視）':''),fmt(power?.['i_'+channel],3),s.power.stale);
  add('tick_count',fmt(motor?.[n]?.tick_count),s.motor.stale);
  card.append(actual);$('legs').append(card);
  });
- const powerBox=document.createElement('div');powerBox.className='source'+(s.power.stale?' bad':'');powerBox.textContent='Relay '+(s.power.stale?'未知':bit(power?.power))+' · Bus ch7 '+fmt(power?.v_7,2)+' V · '+fmt(power?.i_7,2)+' A';$('sources').append(powerBox);
+ const powerBox=document.createElement('div');powerBox.className='source'+(s.power.stale?' bad':'');powerBox.textContent='Relay '+(s.power.stale?'未知':bit(power?.power))+' · V7 '+fmt(power?.v_7,2)+' V · I1 用途與總電流未確認';$('sources').append(powerBox);
  const ev=$('events'),nearBottom=ev.scrollHeight-ev.scrollTop-ev.clientHeight<45;ev.replaceChildren();for(const e of data.events){const d=document.createElement('div');d.className=e.kind;d.textContent='+'+fmt(e.t,3)+'s '+e.text;ev.append(d);}if(nearBottom)ev.scrollTop=ev.scrollHeight;
  plots(data);
 }

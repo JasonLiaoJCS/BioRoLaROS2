@@ -8,6 +8,7 @@ amount.
 
 from __future__ import annotations
 
+from redrhex_lowlevel_bridge.power_channels import LEG_CURRENT_CHANNELS
 import argparse
 import json
 import math
@@ -39,7 +40,7 @@ MOTION_COMMAND_TOPIC = "/motor/command"
 MOTION_STATE_TOPIC = "/motor/state"
 MOTION_POWER_STATE_TOPIC = "/power/state"
 MOTION_BUS_VOLTAGE_CHANNEL = 7
-MOTION_LEG_CURRENT_CHANNELS = [1, 2, 3, 4, 5, 6]
+MOTION_LEG_CURRENT_CHANNELS = list(LEG_CURRENT_CHANNELS)
 
 
 def validate_resolved_motion_topics(resolve_topic_name) -> None:
@@ -527,7 +528,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--leg-current-channels",
         type=int,
         nargs=6,
-        default=[1, 2, 3, 4, 5, 6],
+        default=list(LEG_CURRENT_CHANNELS),
         metavar=("L1", "L2", "L3", "R1", "R2", "R3"),
     )
     parser.add_argument("--allow-zero-servo-readback", action="store_true")
@@ -544,8 +545,6 @@ def main(argv=None) -> None:
         parser.error("--leg-current-channels entries must be in [0, 7]")
     if len(set(args.leg_current_channels)) != 6:
         parser.error("--leg-current-channels entries must be unique")
-    if args.power_bus_voltage_channel in args.leg_current_channels:
-        parser.error("bus voltage channel must not be listed as a leg-current channel")
     if not 0.0 < args.min_voltage_v < args.max_voltage_v:
         parser.error("voltage limits must satisfy 0 < min < max")
     if not math.isfinite(args.max_current_a) or args.max_current_a <= 0.0:
@@ -575,7 +574,7 @@ def main(argv=None) -> None:
         ):
             raise SystemExit(
                 "Servo motion/hold power mapping is fixed at bus voltage channel 7 "
-                "and leg current channels [1,2,3,4,5,6]."
+                "and leg current channels [2,4,7,3,5,6]."
             )
         if not args.confirm_motion:
             raise SystemExit(

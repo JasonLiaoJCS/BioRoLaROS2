@@ -121,3 +121,53 @@ def test_reverse_warning_is_advisory_and_local_to_each_run():
     monitor.begin('second', {'cycle':'mixed606', 'speed':1.0})
     monitor.observe(warning)
     assert not monitor.snapshot()['reverse_last']
+    cycle = warning.replace('TRIPOD_', 'CYCLE_').replace('5.541968', '2')
+    monitor.observe(cycle)
+    monitor.observe(cycle)
+    d = monitor.snapshot()
+    assert d['active'] and d['reverse_count'] == 1 and not d['reason']
+    assert '播放 0.5×' in render(d) and 'T ratio' not in render(d)
+    monitor.begin('third')
+    monitor.observe(cycle)
+    assert not monitor.snapshot()['reverse_last']
+
+
+def test_tracking_peaks_are_per_frame_and_mode():
+    m = TripodMonitor()
+    m.begin('first')
+    m.observe('Safety limits | max_pwm=3300 start_ratio=8 target_ratio=1')
+    line = ('TRIPOD_TRACE frame_s=10 phase=RUNNING ratio=5.55'
+            ' | L2 masked=0 signed_error=-2749.2165 pwm_output=12'
+            ' | R3 masked=0 signed_error=0 pwm_output=-1720'
+            ' | L3 masked=1 signed_error=5000 pwm_output=3300')
+    m.observe(line)
+    m.observe('TRIPOD_POSITION_WARNING leg=L2 signed_error=-9300 abs_error=9300 warning_threshold=9000')
+    screen = render(m.snapshot())
+    assert 'L2 18.00°' in screen and 'R3 1720 / 3300' in screen and '9,300 格' in screen
+    assert '停止原因' not in screen and '步態照常' not in screen
+    m.observe('TRIPOD_TRACE frame_s=11 phase=RUNNING ratio=5 | L2 masked=0 signed_error=nan pwm_output=inf')
+    assert not m.snapshot()['tracking']
+    m.begin('second', {'leg':'R3'})
+    m.observe(line)
+    assert m.snapshot()['tracking']['error_leg']=='R3'
+    assert not m.snapshot()['warning'] and not m.snapshot()['pwm_limit']
+    m.finish('failed','TRIPOD SAFETY STOP: controlled shutdown timeout')
+    screen=render(m.snapshot())
+    assert '最後回報最大偏差' in screen and screen.index('停止原因') < screen.index('最大偏差')
+
+
+def test_idle_stop_does_not_relabel_previous_run(tmp_path):
+    ctl = Controller(tmp_path, Fake)
+    try:
+        req = request('Tripod')
+        ctl.submit(req)
+        assert done(ctl, req)['status']=='running'
+        ctl.finish(req['request_id'],'failed',20,'TRIPOD SAFETY STOP: controlled shutdown timeout')
+        stop = request('Stop')
+        ctl.submit(stop)
+        done(ctl, stop)
+        view = ctl.submit(request('TripodStatus'))['data']
+        assert 'stop' not in view and '減速停步超過時限' in view['reason']
+    finally:
+        ctl.shutdown.set()
+        ctl.worker.join(2)

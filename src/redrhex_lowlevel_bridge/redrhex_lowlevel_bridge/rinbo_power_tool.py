@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from redrhex_lowlevel_bridge.power_channels import BUS_CURRENT_STATUS, LEG_CURRENT_CHANNELS, LEG_CURRENT_CHANNEL_BY_NAME, PENDING_VISUAL
 import argparse
 from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
@@ -33,15 +34,6 @@ POWER_STATES = {
 }
 
 POWER_BUS_CHANNEL = 7
-LEG_CURRENT_CHANNELS = tuple(range(1, 7))
-LEG_CURRENT_CHANNEL_BY_NAME = {
-    "L1": 1,
-    "L2": 2,
-    "L3": 3,
-    "R1": 4,
-    "R2": 5,
-    "R3": 6,
-}
 ORIN_LEGS_EXECUTABLE = "/home/jetson/rinbo_ros_ws/build/rinbo_fsm/rinbo_legs"
 ORIN_LEGS_CONFIG_PATH = "/home/jetson/redrhex_site/rinbo_fsm_disabled_leg.yaml"
 ORIN_LEGS_LOCK_PATH = ORIN_LEGS_CONFIG_PATH + ".lock"
@@ -411,7 +403,10 @@ class RinboPowerTool(Node):
         )
         summary["channels"] = channels
         summary["bus_voltage_v"] = channels[POWER_BUS_CHANNEL]["voltage_v"]
-        summary["bus_current_a"] = channels[POWER_BUS_CHANNEL]["current_a"]
+        summary["bus_current_a"] = None
+        summary["bus_current_status"] = BUS_CURRENT_STATUS
+        summary["leg_current_channels"] = dict(LEG_CURRENT_CHANNEL_BY_NAME)
+        summary["pending_visual"] = list(PENDING_VISUAL)
         configuration = self.args.leg_configuration
         summary["leg_configuration"] = configuration.summary() if configuration is not None else None
         summary["disabled_legs"] = list(configuration.disabled_legs) if configuration is not None else None

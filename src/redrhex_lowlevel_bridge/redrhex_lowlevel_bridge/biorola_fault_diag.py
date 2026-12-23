@@ -7,6 +7,7 @@ chain.
 
 from __future__ import annotations
 
+from redrhex_lowlevel_bridge.power_channels import BUS_CURRENT_STATUS, current_label
 import argparse
 import json
 import time
@@ -58,16 +59,8 @@ SERVO_BUS_GROUPS = (
         "fpga_command_registers": ("L3PositionBus3", "R3PositionBus3"),
     },
 )
-POWER_CHANNEL_LABELS = {
-    0: "#1",
-    1: "L1",
-    2: "L2",
-    3: "L3",
-    4: "R1",
-    5: "R2",
-    6: "R3",
-    7: "Bus",
-}
+POWER_CHANNEL_LABELS = {i: f"I{i} {current_label(i)}" for i in range(8)}
+
 
 
 def power_tuple_matches(summary: dict, expected: tuple[bool, bool, bool]) -> bool:
@@ -556,6 +549,8 @@ class BioRoLaFaultDiag(Node):
                 }
                 for group in SERVO_BUS_GROUPS
             ],
+            "bus_current_status": BUS_CURRENT_STATUS,
+            "bus_voltage_channel": 7,
             "power_channels": [
                 {"index": index, "label": label}
                 for index, label in sorted(POWER_CHANNEL_LABELS.items())
