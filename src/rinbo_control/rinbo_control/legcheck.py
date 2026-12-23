@@ -10,10 +10,9 @@ import time
 from pathlib import Path
 
 from .main_encoder import COUNTS_PER_TURN
+from .plans import LEGS, POSITIONS
 from .recording_history import recordings
-from .wiring import POSITIONS
 
-LEGS = ('L1', 'L2', 'L3', 'R1', 'R2', 'R3')
 ACTIONS = {'Calibration': '校正', 'Standing': '站立', 'WireTest': '逐軸試動', 'Manual': '逐腳動作'}
 FOLDER = re.compile(r'\d{8}_\d{6}_(\w+)-[a-f0-9]{32}_\d+(?:_\d+)?')
 LIMIT = 1024          # counts, about 6.7 degrees; same limit as the controllers' stop
@@ -27,11 +26,9 @@ def action_of(folder):
 
 
 def latest(root, state):
-    """Newest recording this check applies to, whether or not its trace has arrived."""
-    for run in recordings(Path(root), Path(state)):
-        if action_of(run.folder) in ACTIONS and (run.folder/'driver-run.json').is_file():
-            return run
-    return None
+    """Newest dual recording, whether or not its trace has arrived."""
+    return next((run for run in recordings(Path(root), Path(state))
+                 if (run.folder/'driver-run.json').is_file()), None)
 
 
 def scan(path):
@@ -86,7 +83,10 @@ def held(folder):
 
 
 def render(run, legs, seconds, holds):
-    lines = [f'【各腳健檢】{run.start:%Y/%m/%d %H:%M:%S}　{ACTIONS[action_of(run.folder)]}　錄製 {seconds:.0f} 秒',
+    # Gaits and free-form recordings accelerate and brake all the time. The same
+    # travel is reported there, but it never condemns a zero point.
+    still = action_of(run.folder) in ACTIONS
+    lines = [f'【各腳健檢】{run.start:%Y/%m/%d %H:%M:%S}　{ACTIONS.get(action_of(run.folder), run.name)}　錄製 {seconds:.0f} 秒',
              '看的是：命令方向沒變時，腳有沒有自己往反方向跑。', '']
     bad = []
     for leg in LEGS:
@@ -96,7 +96,7 @@ def render(run, legs, seconds, holds):
             text = '沒有出力，無法判斷'
         elif item['lost'] >= LIMIT:
             bad.append(leg)
-            text = f'! 倒轉 {angle:.0f}°　發生在錄製第 {item["at"]:.1f} 秒'
+            text = f'! {"倒轉" if still else "回退"} {angle:.0f}°　發生在錄製第 {item["at"]:.1f} 秒'
         elif item['lost'] >= NOTE:
             text = f'小幅回退 {angle:.1f}°，多半是煞車，留意是否變大'
         else:
@@ -105,7 +105,10 @@ def render(run, legs, seconds, holds):
             text += f'　換向保護暫停 {holds[leg]} 次'
         lines.append(f'{POSITIONS[leg]} {leg}　{text}')
     lines.append('')
-    if bad:
+    if bad and not still:
+        lines += [f'結論：{"、".join(bad)} 在這場動作中回退較大。步態會頻繁加減速，不等於故障，請和其他場次比較。',
+                  '要確認方向和零點：3 d、4 d 各錄一場校正與站立，再輸入 legcheck。']
+    elif bad:
         lines += [f'結論：{"、".join(bad)} 曾在命令沒變時倒轉。這場的零點不要採用。',
                   '下一步：輸入 3 重新校正並選 d 錄製，再看是不是同一隻腳。先不要走 Tripod。']
     elif not any(item['driven'] for item in legs.values()):
@@ -119,12 +122,18 @@ def render(run, legs, seconds, holds):
 def report(root, state):
     run = latest(root, state)
     if run is None:
-        return '還沒有可以檢查的錄製。下次校正或站立時選 d（雙端），結束後再輸入 legcheck。'
+        return '還沒有可以檢查的錄製。下次動作選 d（雙端），結束後再輸入 legcheck。'
+    return report_for(run)
+
+
+def report_for(run):
+    if not (run.folder/'driver-run.json').is_file():
+        return '這場只錄了 Orin，沒有底層資料，無法健檢。下次動作選 d（雙端）。'
     trace = run.folder/'sbrio'
     if not (trace/'report.txt').is_file() or not (trace/'driver.csv').is_file():
         recent = time.time()-run.folder.stat().st_mtime < 180
         return (f'{run.start:%H:%M:%S} 那場的底層資料'+
-                ('還在取回，過幾秒再輸入 legcheck。' if recent else '沒有取回。按 i 再輸入 sd 可以補取。'))
+                ('還在取回，過幾秒再試。' if recent else '沒有取回。輸入 r 選這場，再按 f 補取。'))
     if (trace/'driver.csv').stat().st_size > MAX_BYTES:
         return '這場錄製太長，面板內不分析。請另錄一場短的校正或站立。'
     legs, seconds = scan(trace/'driver.csv')

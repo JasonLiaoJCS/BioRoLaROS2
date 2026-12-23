@@ -254,7 +254,7 @@ class MotionRecorder:
             delays=(2,10,30)
             retry=attempt<len(delays)
             self.trace_result(rid,directory,'sbRIO 關檔未確認，'+
-                              ('背景重試中' if retry else '請按 i → sd 查詢')+'　'+str(exc),closed)
+                              ('背景重試中' if retry else '請按 r 選這場，再按 f 補取')+'　'+str(exc),closed)
             if retry:
                 timer=threading.Timer(delays[attempt],self.close_driver,
                                       args=(rid,directory,info,closed,attempt+1))
@@ -276,7 +276,7 @@ class MotionRecorder:
         try:
             result=driver.fetch(info['ip'],info['run'],directory).splitlines()[0]
         except Exception as exc:
-            result='底層取回失敗，按 i → sd　'+str(exc)
+            result='底層取回失敗，按 r 選這場，再按 f 補取　'+str(exc)
         self.trace_result(rid,directory,warning+result,closed)
 
     def trace_result(self,rid,directory,result,closed):
@@ -294,12 +294,18 @@ class RecorderMenu:
         self.browser=driver.Browser()
 
     def launch(self,action,name=None):
-        if self.job and not self.job.done(): raise ValueError('錄製要求處理中；請查看 data。')
-        self.job=self.pool.submit(lambda: report(call(action,name=name)))
+        self.background(lambda: report(call(action,name=name)))
 
     def driver(self,ip,choice,folder):
-        if self.job and not self.job.done(): raise ValueError('錄製要求處理中')
-        self.job=self.pool.submit(self.browser.run,ip,choice,folder)
+        self.background(self.browser.run,ip,choice,folder)
+
+    def background(self,task,*args):
+        if self.job and not self.job.done(): raise ValueError('上一個錄製或下載要求還在處理，完成後再試。')
+        self.job=self.pool.submit(task,*args)
+
+    @property
+    def busy(self):
+        return bool(self.job and not self.job.done())
 
     def message(self):
         if not self.job: return ''

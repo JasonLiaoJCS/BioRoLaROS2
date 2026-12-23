@@ -11,10 +11,10 @@ import threading
 import time
 import uuid
 
+from .plans import LEGS, POSITIONS
 from .sbrio_discovery import PUBLIC_KEY
 from .ssh_auth import automatic_auth, password_path
 
-LEGS = ('L1','L2','L3','R1','R2','R3')
 CURRENT_LEGS = ('—', '—', 'L1*', 'R1', 'L2', 'R2', 'R3', 'L3*')
 CURRENT_NOTE = '＊ L1、L3 實體腳位待目視。I1 用途、整機總電流未確認。'
 MOTOR = ('pos','servo_encoder','servo_target','tc','hall','enable','direction','input','state','reset',
@@ -267,14 +267,13 @@ class Dashboard:
                     for rail in ('digital','signal')):
                 state += '　感測供電未確認，原始值僅供診斷'
             if page != 'raw':
-                from .wiring import POSITIONS
                 lines = ['六腳位置' if page == 'legs' else '電源讀值',
                          'FPGA　'+state+'　'+('最後收到 '+self.utc if self.utc else '尚無有效樣本')]
                 if self.error:
                     if 'No such file' in self.error or 'Connection refused' in self.error:
-                        lines.append('FPGA driver 目前未提供讀值。可返回整機頁檢查通訊。')
+                        lines.append('FPGA driver 目前未提供讀值。按 5 查看通訊。')
                     else:
-                        lines.append('回讀暫停，按 3 查看原始原因。')
+                        lines.append('回讀暫停，按 4 查看原始原因。')
                 if page == 'legs':
                     lines += ['', '腳位        主腳位置    側擺位置    側擺目標']
                     for leg in LEGS:
@@ -313,27 +312,3 @@ class Dashboard:
         if self.thread: self.thread.join(4)
         self.end()
 
-
-def watch(view,runtime,draw,ask):
-    import os,sys
-    from .terminal import stop_keys
-    view.start()
-    note=''
-    page='legs'
-    keys={'e':'EmergencyStop','x':'Stop','s':'StopMotion'}
-    with stop_keys:
-        while True:
-            draw(view.report(page)+'\n\n[1] 六腳位置　[2] 電壓電流　[3] 完整暫存器\n'
-                 '[r] 錄 FPGA　[t] 關檔與下載　[b] 返回\n[e] 急停　[x] 關電　[s] 停步\n'+note)
-            if sys.stdin.isatty():
-                fd=sys.stdin.fileno()
-                if not select.select([fd],[],[],.3)[0]: continue
-                key=os.read(fd,1).decode(errors='ignore').lower()
-            else: key=ask('選項，Enter 返回')
-            if key in ('b',''): return
-            if key in ('1','2','3'):
-                page={'1':'legs','2':'power','3':'raw'}[key]
-                note=''
-            elif key=='r': note=view.begin()
-            elif key=='t': note=view.end()
-            elif key in keys: runtime.run_action(keys[key],wait=False,cancellable=False)

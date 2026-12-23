@@ -4,7 +4,7 @@ import copy
 import socket
 import subprocess
 
-from rinbo_control.console import menu
+from rinbo_control.panel_menu import menu
 from rinbo_control.demo import DemoPanelRuntime
 from rinbo_control.panel_view import next_hint, resolve_command
 
@@ -25,8 +25,9 @@ def test_navigation_and_blank_input_never_issue_actions_or_save_preferences(tmp_
     monkeypatch.setattr(builtins, 'input', lambda _: next(choices))
     menu(runtime, settings, tmp_path/'settings.json', demo=True)
     output = capsys.readouterr().out
-    for page in ('首頁', '整機操作', '更多功能', '接線快測', '逐腳調機', 'RL / Policy', '操作紀錄'):
+    for page in ('首頁', '整機操作', '更多功能', '接線快測', '逐腳調機', 'RL / Policy'):
         assert f'Rinbo  /  {page}' in output
+    assert '【本終端最近訊息】' in output
     assert settings == original and not (tmp_path/'settings.json').exists()
 
 

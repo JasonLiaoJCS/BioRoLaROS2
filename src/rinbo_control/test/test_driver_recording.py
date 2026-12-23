@@ -64,7 +64,7 @@ def test_selection_keeps_identity(tmp_path,monkeypatch):
     with pytest.raises(ValueError):
         b.run('ip','sd1',tmp_path)
     assert not calls
-    assert b.run('ip','sdt1',tmp_path)==NAME
+    assert b.run('ip','sdt1',tmp_path)=='找不到同場的 Orin 錄製，單獨存放。\n'+NAME
     assert calls==[('ip',NAME)]
 
 

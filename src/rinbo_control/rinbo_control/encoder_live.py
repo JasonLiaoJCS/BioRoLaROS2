@@ -13,10 +13,8 @@ import time
 
 from .main_encoder import COUNTS_PER_TURN
 from .encoder_calibration import FIELDS
-from .plans import LEGS
+from .plans import LEGS, POSITIONS
 
-POSITIONS = dict(zip(LEGS, ('左前', '左中', '左後', '右前', '右中', '右後')))
-STOPS = {'e': 'EmergencyStop', 'x': 'Stop', 's': 'StopMotion'}
 MAIN_MOVED_DEG = 0.5   # highlight threshold, display only
 ABAD_MOVED = 3         # counts, display only
 
@@ -100,7 +98,7 @@ class SampleSource:
         pass
 
 
-def render(sample, start, note='', color=True):
+def render(sample, start, color=True):
     """Text table of all 12 channels; start holds the reference for Δ."""
     hi = (lambda s: f'\033[1;33m{s}\033[0m') if color else (lambda s: f'*{s}')
     lines = ['即時編碼器　12 路（只讀，不會讓馬達動）', f'主腳 360° = {COUNTS_PER_TURN:,.2f} 格　ABAD 顯示伺服刻度']
@@ -139,49 +137,13 @@ def render(sample, start, note='', color=True):
             delta = f'{da:+6.0f}'
             cells += f'  {abad:>10.0f}  ' + (hi(delta) if abs(da) >= ABAD_MOVED else delta)
         lines.append(f'{POSITIONS[leg]} {leg}  {cells}')
-    lines += ['', 'Δ 是從開啟此畫面（或按 z）以來的變化；變化明顯的會標亮。',
-              '[z] Δ 歸零　[b]／Enter 返回　[e] 急停　[x] 關電　[s] 停步']
-    if note:
-        lines.append(note)
+    lines += ['', 'Δ 是從開啟此畫面（或按 z）以來的變化；變化明顯的會標亮。']
     return '\n'.join(lines)
 
 
-def watch(runtime, draw, ask, source=None, period=.2):
-    """Refresh until b/Enter. Returns the last table as plain text for last_result."""
-    from .terminal import stop_keys
+def source(runtime):
     from .demo import DemoRuntime
-    source = source or (SampleSource(runtime) if isinstance(runtime, DemoRuntime) else ProcessSource())
-    start, note, sample, window = {}, '', None, None
-    try:
-        with stop_keys:
-            while True:
-                sample = source.poll() or sample
-                if (sample or {}).get('window') != window:
-                    window = sample.get('window')
-                    if start:
-                        start, note = {}, '感測期間改變，Δ 重新起算。'
-                raw = (sample or {}).get('raw') or {}
-                for key, value in raw.items():
-                    if start.get(key) is None and value is not None:
-                        start[key] = value
-                draw(render(sample, start, note))
-                if sys.stdin.isatty():
-                    fd = sys.stdin.fileno()
-                    if not select.select([fd], [], [], period)[0]:
-                        continue
-                    key = os.read(fd, 1).decode(errors='ignore').lower()
-                else:
-                    key = ask('選項，Enter 返回').strip().lower()
-                if key in ('b', '', '\n', '\r', 'q'):
-                    break
-                if key == 'z':
-                    start, note = {k: v for k, v in raw.items()}, 'Δ 已歸零。'
-                elif key in STOPS:
-                    runtime.run_action(STOPS[key], wait=False, cancellable=False)
-                    note = {'e': '已送出急停。', 'x': '已送出停止並關電。', 's': '已送出停止動作。'}[key]
-    finally:
-        source.close()
-    return render(sample, start, color=False)
+    return SampleSource(runtime) if isinstance(runtime, DemoRuntime) else ProcessSource()
 
 
 if __name__ == '__main__':

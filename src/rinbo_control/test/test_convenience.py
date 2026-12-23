@@ -6,7 +6,7 @@ import subprocess
 
 import pytest
 
-from rinbo_control.console import menu
+from rinbo_control.panel_menu import menu
 from rinbo_control.demo import DemoRuntime
 from rinbo_control.library import load_library, save_library
 from rinbo_control.plans import adjust_plan, default_plan, load_settings, quick_plan
@@ -150,15 +150,15 @@ def test_confirmed_delete_removes_only_chosen_favorite(tmp_path, monkeypatch):
 
 
 def test_failed_undo_keeps_history_for_retry(tmp_path, monkeypatch):
-    import rinbo_control.console as console
-    save = console.atomic_json
+    import rinbo_control.panel_menu as panel_menu
+    save = panel_menu.atomic_json
     writes = 0
     def flaky(*args):
         nonlocal writes
         writes += 1
         if writes == 2: raise OSError('disk full')
         save(*args)
-    monkeypatch.setattr(console, 'atomic_json', flaky)
+    monkeypatch.setattr(panel_menu, 'atomic_json', flaky)
     replies(monkeypatch, ['11', '1', '12', '12', '0'])
     menu(DemoRuntime(tmp_path), {}, tmp_path/'settings.json', demo=True)
     assert writes == 3

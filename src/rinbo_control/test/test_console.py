@@ -3,7 +3,9 @@ from pathlib import Path
 import socket
 import subprocess
 import pytest
-from rinbo_control.console import edit_plan, menu, numeric
+from rinbo_control.panel_menu import menu
+from rinbo_control.plan_editor import edit_plan
+from rinbo_control.screen import numeric
 from rinbo_control.demo import DemoRuntime
 from rinbo_control.plans import default_plan
 
@@ -183,14 +185,14 @@ def test_help_and_starter_preset_never_actuate_and_respect_disabled_legs(tmp_pat
 
 
 def test_network_retries_bad_field_without_losing_previous_values(monkeypatch):
-    from rinbo_control.console import edit_network
+    from rinbo_control.plan_editor import edit_network
     answers(monkeypatch, ['bad', '192.168.30.253', '127.0.0.1', '', '0', '５００５１', '50052'])
     assert edit_network('192.168.30.254', '192.168.30.8', 50051, demo=True) == (
         '192.168.30.253', '192.168.30.8', 50052)
 
 
 def test_limit_retry_keeps_other_fields_and_does_not_reduce_requested_velocity(monkeypatch):
-    from rinbo_control.console import edit_limits
+    from rinbo_control.plan_editor import edit_limits
     from rinbo_control.plans import quick_plan
     old = quick_plan('L2 v -25', default_plan())
     answers(monkeypatch, ['35', '20', '10', '30'])
@@ -211,7 +213,7 @@ def test_failed_preference_save_retains_original_action_and_reports_failure(tmp_
     old['duration_s'] = 6
     def fail(*args):
         raise OSError('disk full')
-    monkeypatch.setattr('rinbo_control.console.atomic_json', fail)
+    monkeypatch.setattr('rinbo_control.panel_menu.atomic_json', fail)
     executed = []
     def execute(path, site_hash, calibrate):
         executed.append(json.loads(Path(path).read_text()))
@@ -227,7 +229,7 @@ def test_failed_preference_save_retains_original_action_and_reports_failure(tmp_
 def test_failed_network_save_retains_original_target(tmp_path, monkeypatch):
     runtime = DemoRuntime(tmp_path)
     def fail(*args): raise OSError('disk full')
-    monkeypatch.setattr('rinbo_control.console.atomic_json', fail)
+    monkeypatch.setattr('rinbo_control.panel_menu.atomic_json', fail)
     calls = []
     runtime.ensure_connected = lambda *args: calls.append(args)
     answers(monkeypatch, ['6', '192.168.30.253', '', '', '3', '', '0'])
@@ -237,7 +239,7 @@ def test_failed_network_save_retains_original_target(tmp_path, monkeypatch):
 
 def test_view_refresh_and_connection_do_not_rewrite_preferences(tmp_path, monkeypatch):
     def fail(*args): raise AssertionError('read-only action tried saving preferences')
-    monkeypatch.setattr('rinbo_control.console.atomic_json', fail)
+    monkeypatch.setattr('rinbo_control.panel_menu.atomic_json', fail)
     answers(monkeypatch, ['1', '5', '', 'h', '0'])
     menu(DemoRuntime(tmp_path), {}, tmp_path/'settings.json', demo=True)
 

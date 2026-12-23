@@ -3,7 +3,8 @@ import json
 
 import pytest
 
-from rinbo_control.console import menu, quick_power
+from rinbo_control.panel_menu import menu
+from rinbo_control.plan_editor import quick_power
 from rinbo_control.demo import DemoRuntime
 from rinbo_control.plans import default_plan, preset_plan
 from rinbo_control.runtime import Cancelled

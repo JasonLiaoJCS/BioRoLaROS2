@@ -5,8 +5,8 @@ from datetime import datetime
 
 import pytest
 
-from rinbo_control import console, legcheck
-from rinbo_control.console import menu
+from rinbo_control import legcheck, panel_menu
+from rinbo_control.panel_menu import menu
 from rinbo_control.demo import DemoPanelRuntime
 from rinbo_control.panel_view import command_catalog, native_dashboard
 from rinbo_control.plans import friendly_error
@@ -41,7 +41,7 @@ class Panel(DemoPanelRuntime):
 def drive(runtime, tmp_path, monkeypatch, commands):
     commands = iter(commands)
     monkeypatch.setattr(builtins, 'input', lambda _: next(commands))
-    monkeypatch.setattr(console.time, 'sleep', lambda _: None)
+    monkeypatch.setattr(panel_menu.time, 'sleep', lambda _: None)
     menu(runtime, {}, tmp_path/'settings.json', demo=True)
 
 
@@ -95,7 +95,7 @@ def test_ready_does_not_move_on_stale_sensors(tmp_path, monkeypatch, capsys):
     status = r.panel_status
     monkeypatch.setattr(r, 'panel_status', lambda: (value := status()) and dict(value, sensor_valid=False))
     clock = iter(range(10**6))
-    monkeypatch.setattr(console.time, 'monotonic', lambda: next(clock))
+    monkeypatch.setattr(panel_menu.time, 'monotonic', lambda: next(clock))
     drive(r, tmp_path, monkeypatch, ['ready', 'n', '', 'b'])
     assert r.sent == ['PowerOn'] and '等不到穩定的感測回讀' in capsys.readouterr().out
 
@@ -194,10 +194,11 @@ def test_leg_check_ignores_commanded_reversal_zeroing_and_partial_rows(tmp_path)
     assert legs['R1']['lost'] == 0
 
 
-def test_leg_check_explains_missing_data_and_skips_gaits(tmp_path):
+def test_leg_check_explains_missing_data_and_includes_gaits(tmp_path):
     assert '還沒有可以檢查的錄製' in legcheck.report(tmp_path, tmp_path)
-    trace(tmp_path/NAME.format('Tripod'), moving('r1', 1, [0, 1]))
-    assert '還沒有可以檢查的錄製' in legcheck.report(tmp_path, tmp_path)
+    earlier = tmp_path/NAME.format('Tripod').replace('_160721_', '_150000_')
+    trace(earlier, moving('r1', 1, [0, 1]))
+    assert 'Tripod' in legcheck.report(tmp_path, tmp_path)
     folder = tmp_path/NAME.format('Standing')
     trace(folder, moving('r1', 1, [0, 1]))
     (folder/'sbrio/report.txt').unlink()

@@ -16,13 +16,13 @@ from test_task_panel import drive
 from test_panel_api import request
 
 
-@pytest.mark.parametrize("key,speed", [('1',.1),('2',.25),('3',1)])
+@pytest.mark.parametrize("key,speed", [('run',.1),('run 0.25',.25),('run 1',1)])
 @pytest.mark.parametrize("file_key,table", [('1','mixed606'),('2',cf.RSLIP)])
 def test_pick_preview_and_speed(tmp_path, monkeypatch, capsys, key, speed, file_key, table):
     runtime = DemoPanelRuntime(tmp_path)
     action = Mock()
     monkeypatch.setattr(runtime, 'run_action', action)
-    drive(runtime, tmp_path, monkeypatch, ['g','y',file_key,'v','up',file_key,key,'b'])
+    drive(runtime, tmp_path, monkeypatch, ['g','y',file_key,'v',key,'b'])
     action.assert_called_once_with('Tripod', data=dict(cycle=table,speed=speed), wait=False)
     text=capsys.readouterr().out
     assert cf.IMPORTED[table] in text and '473 筆' in text

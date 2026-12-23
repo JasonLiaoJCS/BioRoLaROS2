@@ -94,7 +94,7 @@ def test_rl_stop_preemption_never_calls_power_tool(tmp_path):
 
 def test_terminal_rl_menu_completes_demo_without_connectors(tmp_path,monkeypatch):
     import builtins,socket,subprocess
-    from rinbo_control.console import menu
+    from rinbo_control.panel_menu import menu
     from rinbo_control.demo import DemoPanelRuntime
     def forbidden(*a,**k):pytest.fail('demo used external process/socket')
     monkeypatch.setattr(socket,'socket',forbidden)

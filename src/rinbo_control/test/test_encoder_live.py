@@ -1,8 +1,8 @@
 import builtins
 
-from rinbo_control import encoder_live
+from rinbo_control import encoder_live, live_view
 from rinbo_control.demo import DemoPanelRuntime
-from rinbo_control.console import menu
+from rinbo_control.panel_menu import menu
 
 
 class Fake:
@@ -40,9 +40,9 @@ def test_watch_zero_stop_keys_and_exit_never_move(monkeypatch):
     replies = iter(['z', 'e', 'b'])
     frames = []
     source = Fake([sample(), sample(l2=2000)])
-    final = encoder_live.watch(Runtime(), frames.append, lambda _: next(replies), source=source)
+    final = live_view.watch(Runtime(), frames.append, lambda _: next(replies), None, encoders=source)
     assert actions == ['EmergencyStop'] and source.closed
-    assert 'Δ 已歸零' in frames[1] and '已送出急停' in frames[2]
+    assert 'Δ 已歸零' in frames[1] and '急停要求已送達' in frames[2]
     assert 'L2' in final
 
 

@@ -6,6 +6,8 @@ from datetime import datetime
 import math
 import shutil
 
+from .commands import ALIASES, TABLE, WORDS, rows as command_rows
+
 LABELS = {'WireTest':'逐軸試動', 'WireSense':'感測電源', 'Communications': '建立通訊', 'PowerOn': '開啟動力', 'Calibration': '校正',
           'Standing': '站立', 'Tripod': 'Tripod', 'StopMotion': '正常停止動作',
           'Stop': '停止並關電', 'EmergencyStop': '急停', 'ResetEmergency': '急停復歸',
@@ -21,35 +23,13 @@ STATUS = {'queued': '正在送出，尚未完成', 'accepted': '已接收，尚�
 PENDING = {'accepted', 'started', 'running', 'native_done'}
 MOTION = {'Calibration', 'Standing', 'Tripod', 'RLStart'}
 
-# Exact matches only: never guess or expand a partial hardware command.
-COMMANDS = {
-    'connect': '1', '通訊': '1', 'on': '16', '動力': '16',
-    'cali': '17', 'calibration': '17', '校正': '17',
-    'stand': '18', 'standing': '18', '站立': '18', 'tripod': '19',
-    'stopmotion': '20', '停動作': '20', 'off': '4', 'stop': '4', '關電': '4',
-    'estop': '21', '急停': '21', 'reset-estop': '22',
-    'check-policy': '23', 'policy-status': '24', 'status': '5',
-    'result': '25', 'history': '26', 'help': 'h', '?': 'h',
-    'home': 'main', '整機': 'main', 'manual': 'm', '逐腳': 'm',
-    'policy': 'p', 'rl': 'p', '紀錄': 'logs', 'back': 'main',
-    'detach': 'b', 'takeover': '28', 'forward': '29', 'stop-rl': '30',
-}
-# Public numbers describe the whole-robot sequence. Values below remain private
-# dispatch IDs so the original native action implementations do not change.
+# Public numbers describe the whole-robot sequence. The values are private dispatch
+# IDs, so the original native action implementations do not change. Words match
+# exactly: a partial hardware command is never guessed or expanded.
 STEPS = {'1':'1', '2':'16', '3':'17', '4':'18', '5':'19', '6':'28', '7':'29'}
-COMMANDS.update({
-    's':'20', 'x':'4', 'e':'21', 'reset':'22',
-    'd':'5', 'log':'25', 'hist':'26',
-    'check':'23', 'ps':'24', 'measure':'27',
-    'm0':'r', 'm1':'2', 'm2':'3', 'm3':'9', 'm4':'10', 'm5':'11',
-    'm6':'12', 'm7':'13', 'm8':'14', 'm9':'7',
-    'c1':'6', 'c2':'8', 'c3':'15',
-    'g':'gait', '流程':'gait', 'check-link':'gait', '更多':'more',
-    'settings':'a', '設定':'a', 'models':'models', '模型':'models',
-})
-PAGES = {'main':'首頁', 'gait':'整機操作', 'single':'單腳 T ratio 測試', 'trajectory':'檔案軌跡', 'data':'資料與診斷', 'more':'更多功能', 'wire':'接線快測', 'wire_more':'接線設定與量測', 'manual':'逐腳調機', 'policy':'RL / Policy',
-         'trajectory_ref':'純 R-SLIP', 'trajectory_mixed':'mixed606',
-         'settings':'設定', 'logs':'操作紀錄', 'manual_more':'逐腳進階', 'policy_more':'RL 工具'}
+PAGES = {'main':'首頁', 'gait':'整機操作', 'single':'單腳 T ratio 測試', 'trajectory':'檔案軌跡',
+         'data':'讀值與錄製', 'more':'更多功能', 'wire':'接線快測', 'wire_more':'接線設定與量測',
+         'manual':'逐腳調機', 'policy':'RL / Policy', 'policy_more':'RL 工具', 'settings':'設定'}
 
 
 def resolve_command(value):
@@ -58,13 +38,9 @@ def resolve_command(value):
         return STEPS[value]
     if value.isdecimal() and value != '0':
         raise ValueError('請用 1～7；逐腳用 m，設定用 a，關電用 x。all 可看全部功能。')
-    return COMMANDS.get(value, value)
+    return ALIASES.get(value, value)
 
 
-# Shared-panel words handled in console.py before resolve_command.
-PANEL_WORDS = ('ready', 'legcheck', 'up', 'single', 'live', 'ratio', 'align', 'link', 'fpga', 'preview', 'track',
-               'track-cad', 'wire', 'wire-all', 'tools', 'tool-log', 'tool-stop', 'data', 'recent',
-               'all', 'plan', 'last', 'fav', 'help-manual', 'encoder-view', 'fpga-start', 'fpga-stop')
 WIRE_WORDS = ('ok', 'bad', 'saw', 'enc', 'senc', 'ccw')
 
 
@@ -73,7 +49,7 @@ def suggest_command(text, extra=(), wire=False):
     words = text.strip().lower().split()
     if not words or len(words[0]) < 3 or not words[0].isascii():
         return None
-    known = {w for w in (*COMMANDS, *PANEL_WORDS, *extra, *(WIRE_WORDS if wire else ()))
+    known = {w for w in (*WORDS, *extra, *(WIRE_WORDS if wire else ()))
              if len(w) >= 3 and w.isascii()}
     match = difflib.get_close_matches(words[0], sorted(known), n=1, cutoff=.6)
     if not match or match[0] == words[0]:
@@ -153,6 +129,7 @@ def short_help():
         '  h3  換一個 Policy',
         '  h4  逐腳測試',
         '  h5  停止、離開、出錯時怎麼辦',
+        '  h6  逐腳動作與快捷輸入',
         '  all 全部功能與指令',
         '每次只輸入一項，再按 Enter。',
         '完整說明書：docs/ROBOT_TERMINAL_QUICKSTART.md',
@@ -166,6 +143,7 @@ HELP_TOPICS = {
         '在校正與站立前，輸入 ratio 2 可設定目標倍率。',
         '站立就緒後：5 啟動 Tripod 與監看；s 正常停止，b 返回，live 再看。',
         'Tripod 停妥後：3 重新校正 → 4 站立。',
+        '每次動作前選 d、y 或 n 決定錄不錄；直接按 Enter 是取消。',
         '結束使用：q 停止、關電並離開。']),
     'h2': ('RL 接管與前進〔固定架空〕', [
         '先完成 1 → 2 → 3 → 4，等站立就緒。',
@@ -187,70 +165,57 @@ HELP_TOPICS = {
         'dir L2 教順時針；「jog L2 cw 90」從現在的位置順轉。',
         '多腳計畫用 m1 選腳和動作 → m2 看完整計畫、執行。',
         'm3 有小角度／低速範例；m4 可存成收藏。',
-        'plan 查看完整計畫；mmore 展開調整工具。',
+        'plan 查看完整計畫；m5 到 m9 是調整工具。',
         'L2 +5：把計畫改成 L2 相對轉 5 度，尚未執行。',
         'm2 才執行；完成後會關電。',
-        'help-manual 可查看四種動作與全部快捷輸入。']),
+        'h6 可查看四種動作與全部快捷輸入。']),
     'h5': ('停止／離開／故障', [
         's 正常停動作，保留動力；x 停止並關電。',
         'e 急停鎖定；排除原因後 reset 復歸。',
         'q 或 0：停止、關電、離開。',
         'b：只離開面板；動作和動力可能繼續。',
-        '執行等待中 Q／空白／Esc／Ctrl+C：停止並關電。',
-        '失敗先 log 看原因；d 看回讀，last 看完整本次訊息。']),
+        '等待中和監看畫面不用按 Enter：s、x、e 意思相同，空白和 Esc 是關電。',
+        '失敗先 log 看原因，再用 d 看通訊與 Hall。']),
+    'h6': ('逐腳動作與快捷輸入', [
+        '馬上動：jog L2 +5、jog L2 cw 90、abad L2 +20。最小範圍，不校正。',
+        '執行一次、不改計畫：go L2 v 10。可能先校正。',
+        '只改計畫，不會動：L2 +5 小轉；L2 a 90 移到角度；L2 v 10 每秒 10 度；L2 p 180 10 先對齊相位再轉。',
+        '也只改計畫：time 5 秒數；pwm 30 出力上限；speed 20 速度上限；acc 20 加速度。',
+        '改好後 plan 看內容，m2 才執行，完成後關電。',
+        '小轉是從現在轉幾度；移到角度是以校正零點為準，可能大幅移動。',
+        '相位旋轉：兩腳都填 0 是同步，0 和 180 相差半圈，速度要相同。',
+        '範圍：小轉 ±30°，速度最多 90 度／秒，保持 1～60 秒。',
+        'm8 現場模式開啟後，m2 不再詢問；關電、失敗、改設定或重開會回到一般模式。',
+        'm6 可退回最近 20 份計畫；只改設定，不會讓腳倒退。']),
 }
 
 
 def topic_help(topic):
+    topic = 'h6' if topic == 'help-manual' else topic
     title, steps = HELP_TOPICS[topic]
     return '\n'.join(['【'+title+'】', '']+[f'{i}. {step}' for i,step in enumerate(steps,1)])
 
 
 def command_catalog(query=''):
-    rows = [
-        '資料  i 或 data 診斷與下載｜fpga 六腳 encoder 與電源｜fpga-start／fpga-stop 存檔',
-        '實驗  rec-start／rec-status／rec-stop／rec-export',
-        '下載  recent 最近錄製，依時間選一場取得 scp 指令',
-        '步態  u 選腳或 single L2｜y 檔案軌跡或 track 0.1｜tr 設定倍率｜preview 預覽',
-        'CAD 另選基準　measure 量角｜align 儲存對照｜track-cad 0.1 依實測零位追檔',
-        '整機  1 通訊｜2 動力｜3 校正｜4 站立｜5 Tripod',
-        '      ready 或 準備：一次確認，1 到 4 依序做完，失敗就停',
-        '      3 d／4 d 雙端錄製，3 y／4 y 只錄 Orin，3 n／4 n 不錄，不再詢問',
-        '健檢  legcheck 或 健檢：最近一場雙端錄製，各腳有沒有倒轉',
-        'Tripod  live 步態監看與停步原因｜ratio 2 設定目標 T ratio',
-        'RL    6 接管｜7 前進｜stop-rl 正常停 RL',
-        '      models 模型庫／Sim2Real 報告｜check 診斷｜ps 狀態',
-        '      measure Encoder 量測',
-        '快測  j L2 主腳 +5°｜k L2 側擺 +20 刻度｜w 選腳｜ok 目視相符',
-        '接線  jog L2 +5｜jog L2 cw 90｜abad L2 +20｜abad L2 to 2565',
-        '      dir L2 教順時針｜encoder SL2 核對編碼器｜counts｜wire-status',
-        '      wire-all 或 全部接線：逐一引導主腳與側擺，每次 Enter 才試動',
-        '逐腳  m1 編輯｜m2 執行｜m3 範例｜m4 收藏',
-        '      m5 快調｜m6 復原｜m7 出力｜m9 速度／加速度',
-        '      m8 現場模式｜m0 入門預設｜plan 完整計畫',
-        '設定  c1 網路｜c2 屏蔽｜c3 原生到位／追蹤限制',
-        '查詢  d 回讀｜log 最近原因｜hist 歷史｜last 本次訊息',
-        '停止  s 停動作｜x 停止並關電｜e 急停｜reset 復歸',
-        '離開  q／0 關電離開｜b 只離開面板',
-        '入口  w 接線快測｜g 整機操作｜more 更多功能｜do 設定後執行',
-        '頁面  main 主頁｜m 逐腳｜p RL｜a 設定｜logs 紀錄',
-        '      mmore 逐腳進階｜pmore RL 工具',
-        '工具  tools 工具箱｜record 錄製監看｜sensors 感測器與診斷',
-        '      config-tools 設定基準｜model-tools 模型回放｜tool-log 工具輸出｜tool-stop 結束工具',
-        '說明  h 主題教學｜help-manual 逐腳詳解',
-        '執行  go L2 v 10 直接執行｜fav 選收藏後執行｜do 設定後執行',
-        '快捷  L2 +5／L2 v 10／L2 a 90／L2 p 180 10',
-        '      time 5／pwm 30／speed 20／acc 20：只改計畫',
-        '原有文字指令 connect／on／cali／stand 等繼續可用。',
-    ]
-    if not query:
-        return '\n'.join(['【全部功能】輸入 /關鍵字 可找指令，例如 /校正。', *rows])
-    matches = [row for row in rows if query.casefold() in row.casefold()]
-    from .operator_tools import catalog
-    tool_matches = catalog(query)
-    if tool_matches:
-        matches.append(tool_matches)
-    return '\n'.join(['【指令搜尋】'+query, *(matches or ['找不到相符指令。輸入 all 看全部功能。'])])
+    if query:
+        from .operator_tools import catalog
+        matches = [f'{group}　{keys} {text}' for group, keys, text in command_rows(query)]
+        tools = catalog(query)
+        return '\n'.join(['【指令搜尋】'+query, *(matches+[tools] if tools else matches)]
+                         if matches or tools else ['【指令搜尋】'+query, '找不到相符指令。輸入 all 看全部功能。'])
+    width = panel_width()
+    lines = ['【全部功能】輸入 /關鍵字 可找指令，例如 /校正。']
+    for group, items in TABLE:
+        lines.append('◇ '+group)
+        row = ' '
+        for keys, text, _ in items:
+            entry = f' {keys} {text}'
+            if cell_width(row) > 1 and cell_width(row+' ｜'+entry) > width:
+                lines.append(row)
+                row = ' '
+            row += (' ｜' if cell_width(row) > 1 else '')+entry
+        lines.append(row)
+    return '\n'.join(lines)
 
 
 def brief(row):
@@ -380,7 +345,8 @@ def color_panel(text, *, enabled=False):
         return f'\033[1;{color}m{match[0]}\033[0m'
     lines = []
     for line in text.splitlines():
-        if line.startswith('Rinbo') or line in ('想做什麼？', '要測哪隻腳？', '立即試動', '準備機器人', '站立就緒後', '執行動作', '編輯計畫'):
+        if line.startswith('Rinbo') or line in ('想做什麼？', '要測哪隻腳？', '立即試動', '準備機器人', '站立就緒後', '執行動作', '編輯計畫',
+                                                '看讀值', '錄製', '場次資料', '會轉動的量測'):
             line = '\033[1m'+line+'\033[0m'
         elif line.startswith('!'):
             line = '\033[1;31m'+line+'\033[0m'
@@ -393,8 +359,13 @@ def color_panel(text, *, enabled=False):
     return '\n'.join(lines)
 
 
+def t_ratio(site):
+    params = ((site or {}).get('parameters') or {}).get('rinbo_tripod_rslip', {})
+    return str(params.get('target_ratio', '—'))
+
+
 def native_dashboard(site, snapshot, last_result, *, demo=False, plan=None, workshop=False,
-                     page='main', detail=False, width=None, wire_leg=None, wire_pending=None):
+                     page='main', detail=False, width=None, wire_leg=None, wire_pending=None, track=None):
     from .wiring import POSITIONS
     width = width or panel_width()
     def columns(left, right=''):
@@ -420,7 +391,7 @@ def native_dashboard(site, snapshot, last_result, *, demo=False, plan=None, work
         title += '  /  '+POSITIONS[wire_leg]+' '+wire_leg
     # Beside a not-ready link, name the key that connects. On wire pages a bare
     # 1 selects leg L1, so those pages point to the named command instead.
-    connect_key = 'connect' if page.startswith(('wire','trajectory')) else '1'
+    connect_key = 'connect' if page.startswith(('wire','trajectory','single')) else '1'
     if width < 52:
         heading = title+(' 〔演練〕' if demo else '')
         count = f'腳 {6-len(mask)}/6' if mask is not None else legs
@@ -459,13 +430,14 @@ def native_dashboard(site, snapshot, last_result, *, demo=False, plan=None, work
         def task(key, description):
             return columns(key, description) if width >= 55 else '  '+key
         lines.extend(['想做什麼？',
-            task('[w] 檢查接線', '主腳、側擺及編碼器'),
             task('[g] 操作整機', '連線、上電、站立及行走'),
-            task('[m] 逐腳動作', '執行自訂動作或收藏計畫'),
+            task('[w] 動一隻腳', '馬上小轉或側擺，檢查接線'),
+            task('[m] 多腳計畫', '先編好動作，再校正並執行'),
             task('[p] 模型控制', 'RL 接管與前進'),
-            task('[i] 看讀值、錄資料', '即時編碼器、電源與錄製下載'),
-            task('[z] 下載最近錄製', '產生壓縮檔與筆電指令'),
-            task('[more] 更多功能', '設定、紀錄、工具與說明'),
+            task('[i] 讀值與錄製', '即時編碼器、電源與場次資料'),
+            task('[z] 打包最近錄製', '產生壓縮檔與筆電下載指令'),
+            task('[a] 設定', '網路、屏蔽、限制與 T ratio'),
+            task('[more] 更多功能', '結果、工具、說明與完整指令'),
             '', '直接試動　[j L2] 主腳 +5°　[k L2] 側擺 +20 刻度'])
     elif page == 'gait':
         lines.extend(['準備機器人',
@@ -476,9 +448,9 @@ def native_dashboard(site, snapshot, last_result, *, demo=False, plan=None, work
             columns('[5] Tripod 三腳步態', '[6] RL 接管'),
             columns('[u] 單腳 T ratio 測試', '[7] RL 前進（固定架空）'),
             columns('[y] 依檔案走軌跡', '[live] 看倍率與停止原因'),
-            columns('[z] 下載最近錄製', '[legcheck] 看各腳有沒有倒轉'),
-            columns('[3 d] 校正並雙端錄製', '[4 d] 站立並雙端錄製'),
-            '[tr] 設目標 T ratio　目前 '+str(((site or {}).get('parameters') or {}).get('rinbo_tripod_rslip', {}).get('target_ratio','—'))])
+            columns('[r] 場次清單', '[legcheck] 看各腳有沒有倒轉'),
+            '[tr] 設目標 T ratio　目前 '+t_ratio(site),
+            '3、4、5 後加 d 直接雙端錄製，例如 3 d'])
     elif page == 'single':
         lines += ['架空機身。站立就緒後，選要出力的主腳。',
                   '其他五個主馬達停用。接著可選是否錄資料。', '']
@@ -489,44 +461,36 @@ def native_dashboard(site, snapshot, last_result, *, demo=False, plan=None, work
             lines.append(columns(foot('L'),foot('R')))
         lines += ['', '[tr] 設目標倍率　[z] 下載最近錄製　[g] 回整機']
     elif page == 'trajectory':
-        from .cycle_file import RSLIP, table_label
-        lines += ['選擇軌跡檔案　選檔不會啟動', '',
-                  '[1] '+table_label('mixed606'), '    RL 訓練軌跡，12/12 實驗使用',
-                  '[2] '+table_label(RSLIP), '    純 R-SLIP，A、B 組相差半個週期',
-                  '', '選檔後可預覽起始角度、選擇速度。',
-                  '原有捷徑 [v] 預覽 mixed606　[run] 0.1×']
-    elif page in ('trajectory_ref','trajectory_mixed'):
-        from .cycle_file import RSLIP, table_label
-        pure=page=='trajectory_ref'
-        lines += [table_label(RSLIP if pure else 'mixed606'),
-                  '[v] 預覽起始角度　[y] 重選檔案',
-                  '以 Standing 為零，先對位再加速。', '',
-                  '選擇播放速度',
-                  '[1] 慢速　0.1×　每圈 4.733 秒',
-                  '[2] 慢速　0.25× 每圈 1.893 秒',
-                  '[3] 原速　1×　　每圈 0.473 秒', '']
-        if pure:
-            lines += ['RSLIPref 每場獨立錄製',
-                      '選 y 錄 Orin 或 d 錄雙端，略過即取消。']
+        from .cycle_file import PERIOD, RSLIP, table_label
+        for key, table, note in (('1','mixed606','RL 訓練軌跡，12/12 實驗使用'),
+                                 ('2',RSLIP,'純 R-SLIP，A、B 組相差半個週期')):
+            lines += [f'[{key}] {table_label(table)}'+('　← 已選' if table == track else ''), '    '+note]
+        lines.append('')
+        if track:
+            lines += ['以 Standing 為零，先對位再加速。',
+                      '[v] 預覽起始角度', *(columns(f'[run {speed:g}]', f'{note}　每圈 {PERIOD/speed:.3f} 秒')
+                       for speed, note in ((.1,'慢速'),(.25,'慢速'),(1,'原速'))),
+                      '速度可自訂，例如 run 0.5。']
+            if track == RSLIP:
+                lines.append('這個檔案每場都要錄製，選 y 或 d。')
         else:
-            lines += ['自訂速度可輸入 track 0.2']
+            lines.append('先選 1 或 2。選檔不會啟動馬達。')
     elif page == 'data':
-        lines.extend(['[r] 最近錄製　按時間選一場下載', '', '看機器人現在的狀態',
-                      columns('[counts] 即時 12 路編碼器','[v] 六腳位置與八路電源'),
-                      columns('[l] 通訊狀態'),
-                      '[hall-turn] 架空六腳量一圈（會轉動，需雙端錄製）',
-                      '  進入讀值畫面按 r，可另存 FPGA 原始資料。',
-                      '', '收一場實驗的資料',
-                      columns('[n] 開始錄製','[c] 查看錄製進度'),
-                      columns('[t] 結束錄製','[z] 匯出給筆電'),
-                      '  測試前選 y 錄 Orin，選 d 兩端都錄，結束自動關檔。',
-                      '', '[sd] 查 sbRIO 的 SD 卡　斷線後取回底層資料',
-                      '  [r] 選場次後複製 scp，可下載已取回的雙端資料。',
-                      '[g] 回整機操作'])
+        lines.extend(['看讀值',
+                      columns('[counts] 即時 12 路編碼器','[v] 位置、電壓與暫存器'),
+                      columns('[d] 通訊、供電與 Hall'),
+                      '錄製',
+                      columns('[n] 開始錄製','[t] 結束錄製'),
+                      columns('[c] 查看進度','動作前選 d 或 y 會自動錄'),
+                      '場次資料',
+                      '  [r] 場次清單：下載、健檢各腳、補取 sbRIO 資料',
+                      columns('[z] 打包最近一場','[sd] SD 卡上的全部場次'),
+                      '會轉動的量測',
+                      columns('[hall-turn] 架空六腳量一圈','[r3] R3 單軸診斷')])
     elif page == 'more':
-        lines.extend([columns('[a] 設定', '[logs] 操作紀錄'),
-                      columns('[tools] 工具箱', '[h] 使用說明'),
-                      columns('[all] 完整指令表', '輸入 /關鍵字 搜尋')])
+        lines.extend([columns('[log] 結果與紀錄', '[tools] 工具箱'),
+                      columns('[h] 使用說明', '[all] 完整指令表'),
+                      columns('[a] 設定', '輸入 /關鍵字 搜尋')])
     elif page.startswith('wire'):
         if not wire_leg:
             lines.append('要測哪隻腳？')
@@ -554,22 +518,16 @@ def native_dashboard(site, snapshot, last_result, *, demo=False, plan=None, work
         if not wire_leg and link == '未就緒':
             lines.append('[connect] 建立通訊後可試動')
     elif page=='manual':
-        lines.extend(['執行動作', columns('[do] 設定後執行','[m2] 執行目前計畫'),
-                      columns('[w] 單腳快測','[fav] 執行收藏'),
+        lines.extend(['執行動作', columns('[m2] 執行目前計畫','[do] 設定後執行'),
+                      columns('[fav] 執行收藏','[w] 只動一隻腳'),
                       '編輯計畫', columns('[m1] 編輯動作','[m3] 常用範例'),
-                      columns('[m4] 管理收藏','[mmore] 進階調整'),
-                      '[plan] 完整計畫　　例：go L2 v 10'])
+                      columns('[m4] 管理收藏','[m6] 復原上一份'),
+                      columns('[m5] 反轉、倍速、複製','[m0] 入門預設'),
+                      columns('[m9] 出力、速度、加速度','[m7] 只調出力'),
+                      columns('[m8] 現場模式','[plan] 完整計畫'),
+                      'go L2 v 10 執行一次；L2 v 10 只改計畫　[h6] 教學'])
         if plan:
             lines.append('目前計畫　'+' '.join(plan['legs'])+f'　{plan["duration_s"]:g} 秒')
-        lines.append('[d] 即時腳位與感測回讀')
-    elif page=='manual_more':
-        lines.extend([
-            columns('[m5] 反轉、半速、倍速、複製','[m6] 復原計畫'),
-            columns('[m7] 出力上限','[m9] 速度與加速度'),
-            columns('[m0] 入門預設','[m8] 現場模式'),
-            columns('[plan] 完整計畫','[help-manual] 快捷教學'),
-            '  現場模式開啟後，m2 可直接上電與動作。',
-        ])
     elif page=='policy':
         from .policy_models import selection_label
         lines.extend([
@@ -586,19 +544,19 @@ def native_dashboard(site, snapshot, last_result, *, demo=False, plan=None, work
             columns('[h3] 換模型教學','[p] 返回 RL'),
             '  新檔案放 ~/redrhex_models/incoming/',
             '  模型庫內選 4 可產生 Sim2Real 報告。',
+            '  [model-tools] 模型分析與回放，較少用到',
         ])
     elif page=='settings':
-        lines.extend([
-            columns('[c1] 網路位址'),
-            columns('[c2] 腳位屏蔽與解除'),
-            columns('[c3] 原生到位與追蹤限制'),
-        ])
-    elif page=='logs':
-        lines.extend([
-            columns('[log] 最近結果與原因','[hist] 歷史操作'),
-            columns('[d] 詳細回讀','[ps] Policy 狀態'),
-            columns('[last] 本次完整訊息'),
-        ])
+        from .plans import motion_pwm_cap
+        lines.extend(['  [c1] sbRIO 候選位址（平常會自動找到）',
+                      '  [c2] 腳位屏蔽　'+(('已屏蔽 '+'、'.join(mask)) if mask else '六腳可用' if mask is not None else '未知'),
+                      '  [c3] 到位與追蹤限制',
+                      '  [c4] 和基準參數比對（只讀）',
+                      '  [tr] 目標 T ratio　'+t_ratio(site)])
+        if plan:
+            cap = motion_pwm_cap(site) if (site or {}).get('parameters') else plan['max_pwm']
+            lines.append(f'  [m9] 逐腳計畫上限　出力 {min(plan["max_pwm"], cap):g}　速度 {plan["max_speed_deg_s"]:g}　加速度 {plan["acceleration_deg_s2"]:g}')
+        lines.append('  [models] 選用 RL 模型')
     lines.append('')
     if failed:
         from .plans import friendly_error
@@ -622,7 +580,7 @@ def native_dashboard(site, snapshot, last_result, *, demo=False, plan=None, work
     elif not alert and page in ('main', 'gait'):
         lines.append(next_hint(state))
     if page != 'main':
-        lines.append('[up] 上一層   [main] 首頁   [more] 更多功能')
+        lines.append('[up] 上一層   [main] 首頁   [log] 結果與原因')
     lines.append(panel_footer(width=width))
     return fit_lines('\n'.join(lines), width)
 

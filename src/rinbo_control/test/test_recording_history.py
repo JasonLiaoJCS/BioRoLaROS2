@@ -5,7 +5,7 @@ from datetime import datetime
 import pytest
 
 from rinbo_control import recording_history as history
-from rinbo_control.console import menu
+from rinbo_control.panel_menu import menu
 from rinbo_control.demo import DemoPanelRuntime
 
 

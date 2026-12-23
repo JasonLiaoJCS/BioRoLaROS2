@@ -6,7 +6,7 @@ import subprocess
 from rinbo_control.local_panel import PanelRuntime
 from rinbo_control.panel_view import native_dashboard, operation_detail, report_text
 from rinbo_control.demo import DemoPanelRuntime
-from rinbo_control.console import menu
+from rinbo_control.panel_menu import menu
 
 
 def op(action='Calibration',status='started',rid='a'*32,epoch='current'):
@@ -18,7 +18,7 @@ def test_ssh_home_does_not_present_old_calibration_as_current():
     text=native_dashboard(dict(disabled_legs=['R2'],revision=44),state,'')
     assert '屏蔽 R2' in text and '已完成' not in text
     assert '[6] RL 接管' in native_dashboard(None,{},'',page='gait') and '[e] 急停' in text
-    assert '[c3] 原生到位與追蹤限制' in native_dashboard(None,{},'',page='settings')
+    assert '[c3] 到位與追蹤限制' in native_dashboard(None,{},'',page='settings')
 
 
 def test_standing_waits_until_holding_not_just_running(tmp_path,monkeypatch):

@@ -7,7 +7,7 @@ from .main_encoder import COUNTS_PER_TURN
 class Field:
     label: str
     unit: str
-    default: float  # Explicit standard_20260909_r15 restore; never a live-value gate.
+    default: float  # Same in standard_20260909_r15 and 20261204_six_legs; never a live-value gate.
     minimum: float
     maximum: float
     help: str
@@ -79,7 +79,7 @@ def edit_motion_limits(runtime, ask, say, numeric):
                 value = float(values[key])
                 angle = f' ≈ {value * 360 / COUNTS_PER_TURN:.2f}°' if f.unit == 'counts' else ''
                 say(f'{index} {f.label}：{value:g} {f.unit}{angle}')
-            say('p 套用調機預設　r 恢復本頁標準值（20260909 r15）　0 返回；或選一項自行填值')
+            say('p 套用調機預設　r 恢復本頁標準值（與 20261204 六腳基準相同）　0 返回；或選一項自行填值')
             selected = ask('選項').lower()
             if selected in ('0', 'q', ''):
                 break

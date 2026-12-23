@@ -2,7 +2,7 @@
 import builtins
 import copy
 import pytest
-from rinbo_control.console import menu
+from rinbo_control.panel_menu import menu
 from rinbo_control.demo import DemoPanelRuntime
 from rinbo_control.panel_view import native_dashboard, native_message, resolve_command
 
@@ -54,15 +54,15 @@ def test_all_original_entries_have_unambiguous_new_routes():
 
 
 def test_pages_show_every_tool_without_overloading_home():
-    pages={page:native_dashboard(None,{},'',page=page) for page in ['main','manual','manual_more','policy','policy_more','settings','logs']}
+    pages={page:native_dashboard(None,{},'',page=page) for page in ['main','manual','policy','policy_more','settings','more']}
     assert len(pages['main'].splitlines())<=20
     assert 'm1' not in pages['main'] and 'c3' not in pages['main']
     for command in ['m0','m1','m2','m3','m4','m5','m6','m7','m8','m9']:
-        assert command in pages['manual']+pages['manual_more']
-    assert 'mmore' in pages['manual'] and 'pmore' in pages['policy']
-    for command in ['c1','c2','c3']:assert command in pages['settings']
+        assert command in pages['manual']
+    assert 'pmore' in pages['policy']
+    for command in ['c1','c2','c3','c4','tr','models']:assert command in pages['settings']
     for command in ['check','ps','measure']:assert command in pages['policy']+pages['policy_more']
-    for command in ['log','hist','d']:assert command in pages['logs']
+    for command in ['log','tools','all']:assert command in pages['more']
     for text in pages.values():
         assert '[s] 停動作，保留動力' in text and '[x] 停止並關電' in text and '[e] 急停' in text
 

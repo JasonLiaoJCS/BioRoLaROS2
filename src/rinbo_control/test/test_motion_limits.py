@@ -106,7 +106,7 @@ def test_sim_profile_keeps_comments_other_guards_and_model_metadata(tmp_path):
 
 def test_motion_limits_are_reachable_from_actual_main_menu(tmp_path, monkeypatch, capsys):
     import builtins
-    from rinbo_control.console import menu
+    from rinbo_control.panel_menu import menu
     from rinbo_control.plans import load_settings
     runtime=DemoRuntime(tmp_path)
     inputs=iter(['15','2','p','','0','0','0'])

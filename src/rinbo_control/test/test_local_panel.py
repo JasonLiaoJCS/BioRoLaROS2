@@ -9,7 +9,7 @@ from types import SimpleNamespace as NS
 
 import pytest
 
-from rinbo_control.console import menu
+from rinbo_control.panel_menu import menu
 from rinbo_control.demo import DemoRuntime
 from rinbo_control.local_panel import PanelError, PanelRuntime, exchange
 from rinbo_control.panel_native import Native, NativeFailure

@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from rinbo_control.console import menu
+from rinbo_control.panel_menu import menu
 from rinbo_control.demo import DemoPanelRuntime
 from rinbo_control.library import save_library
 from rinbo_control.panel_view import cell_width, native_dashboard
@@ -65,9 +65,9 @@ def test_task_shortcuts_and_preview_do_not_start_motion(tmp_path,monkeypatch,cap
     def no_motion(*args, **kwargs):
         pytest.fail('navigation started a motion')
     monkeypatch.setattr(runtime, 'run_action', no_motion)
-    drive(runtime, tmp_path, monkeypatch, ['i','c','回','g','u','2','回','y','v','回','b'])
+    drive(runtime, tmp_path, monkeypatch, ['i','c','回','g','u','2','回','y','1','v','回','b'])
     text = capsys.readouterr().out
-    for expected in ('[z] 匯出給筆電', '[L2] 左中', '請選腳名', '473 筆', '整機操作'):
+    for expected in ('[z] 打包最近一場', '[L2] 左中', '請選腳名', '473 筆', '整機操作'):
         assert expected in text
 
 

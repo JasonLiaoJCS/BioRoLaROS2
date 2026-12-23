@@ -5,7 +5,8 @@ import socket
 import subprocess
 import unicodedata
 
-from rinbo_control.console import menu, clear_panel
+from rinbo_control.panel_menu import menu
+from rinbo_control.screen import clear_panel
 from rinbo_control.demo import DemoPanelRuntime
 from rinbo_control.panel_view import native_dashboard, command_catalog, resolve_command
 from rinbo_control.plans import default_plan
@@ -24,7 +25,7 @@ def test_all_new_views_are_read_only(tmp_path,monkeypatch,capsys):
     monkeypatch.setattr(builtins,'input',lambda _:next(choices))
     menu(runtime,{},tmp_path/'settings.json',demo=True)
     text=capsys.readouterr().out
-    for word in ['逐腳進階','RL 工具','全部功能','完整逐腳計畫','第一次使用','換 Policy']:
+    for word in ['逐腳調機','RL 工具','全部功能','完整逐腳計畫','第一次使用','換 Policy']:
         assert word in text
     assert '可用腳 6/6' in text and '【指令搜尋】校正' in text
     assert 'x 停止並關電' in command_catalog('關電')

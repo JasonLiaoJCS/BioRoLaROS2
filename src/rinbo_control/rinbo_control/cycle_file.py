@@ -7,7 +7,7 @@ import math
 from pathlib import Path
 
 from .operator_tools import workspace
-from .plans import atomic_json
+from .plans import LEGS, atomic_json
 from .main_encoder import COUNTS_PER_RAD
 
 PERIOD=0.473295198575171
@@ -29,7 +29,6 @@ TABLES={
     RSLIP: ('rslip_one_cycle_1kHz.csv', '54994141d8550ae21d9229e58c57abbcc84c8019ad0fb2a5d31500444ba5cb3e'),
 }
 MODEL=('LF','LM','LR','RF','RM','RR')
-LEGS=('L1','L2','L3','R1','R2','R3')
 
 
 def samples(table='mixed606'):

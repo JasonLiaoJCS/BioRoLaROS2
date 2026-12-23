@@ -8,7 +8,7 @@ import sys
 import pytest
 
 from rinbo_control import operator_tools as kit
-from rinbo_control.console import menu
+from rinbo_control.panel_menu import menu
 from rinbo_control.demo import DemoPanelRuntime
 
 

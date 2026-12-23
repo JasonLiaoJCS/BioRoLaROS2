@@ -6,7 +6,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from rinbo_control.console import manage_legs, menu
+from rinbo_control.panel_menu import menu
+from rinbo_control.plan_editor import manage_legs
 from rinbo_control.demo import DemoRuntime
 from rinbo_control.plans import LEGS, default_plan, load_settings, updated_mask
 from rinbo_control.runtime import Runtime

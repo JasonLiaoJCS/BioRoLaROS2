@@ -2,13 +2,16 @@
 from contextlib import closing, nullcontext
 from dataclasses import dataclass
 from datetime import datetime
+import json
 from pathlib import Path
 import re
 import shutil
 import sqlite3
 
 from .experiment import transfer
-from .panel_view import compact_line, panel_width
+from .plans import LEGS
+from .panel_view import LABELS, compact_line, panel_width
+from .terminal import STOP_WORDS
 
 RUN = re.compile(r'(\d{8})_(\d{6})_([\w.-]+)')
 FPGA = re.compile(r'fpga-(\d{8})-(\d{6})-[a-f0-9]+')
@@ -75,21 +78,26 @@ def recording_name(name, db):
     if not match:
         return name
     action, rid = match.groups()
-    if action == 'Tripod' and db is not None:
-        # Single-leg and file playback also use the Tripod executable.
+    pure = re.fullmatch(r'RSLIPref_x([\dp]+)', action)
+    if pure:
+        return f'純 R-SLIP {pure[1].replace("p", ".")}×'
+    if db is not None:
+        # Several tests share one executable. Only the matching request tells them apart.
         try:
-            row = db.execute("""SELECT json_extract(request,'$.data.leg'),
-                json_extract(request,'$.data.cycle'),json_extract(request,'$.data.speed')
-                FROM requests WHERE id=?""", (rid,)).fetchone()
-            if row:
-                leg, cycle, speed = row
-                if leg in ('L1','L2','L3','R1','R2','R3'):
-                    return '單腳 '+leg
-                if cycle in ('mixed606','mixed606-cad') and isinstance(speed,(int,float)):
-                    return f'{cycle} {speed:g}×'
-        except sqlite3.Error:
+            row = db.execute("SELECT json_extract(request,'$.data') FROM requests WHERE id=?", (rid,)).fetchone()
+            data = json.loads(row[0]) if row and row[0] else {}
+            leg, cycle, speed, kind = (data.get(key) for key in ('leg', 'cycle', 'speed', 'kind'))
+            if action == 'Calibration' and data.get('measure') == 'hall-turn':
+                return '六腳量一圈'
+            if action == 'WireTest' and leg in LEGS:
+                return 'R3 診斷' if kind == 'r3_sweep' else f'試動 {leg} '+('主腳' if kind == 'main' else '側擺')
+            if action == 'Tripod' and leg in LEGS:
+                return '單腳 '+leg
+            if action == 'Tripod' and cycle in ('mixed606','mixed606-cad') and isinstance(speed,(int,float)):
+                return f'{cycle} {speed:g}×'
+        except (sqlite3.Error, ValueError, AttributeError, TypeError):
             pass  # The directory remains downloadable without panel history.
-    return action
+    return '逐腳動作' if action == 'Manual' else LABELS.get(action, action)
 
 
 def panel_history(state):
@@ -122,16 +130,19 @@ def recordings(root, state):
     return sorted(runs, key=lambda run: (run.start, run.folder.name), reverse=True)
 
 
-def browse(root, state, ask, draw, *, standalone=False):
-    """Freeze the list until explicit refresh. Numbers here never dispatch motion."""
+def browse(root, state, ask, draw, *, standalone=False, check=None, fetch=None, progress=lambda: ''):
+    """One list for download, leg check and missing sbRIO data. Numbers never dispatch motion.
+
+    The list is frozen until an explicit refresh, so a number always means what is shown.
+    """
     runs = recordings(root, state)
     page_size = max(3, min(10, shutil.get_terminal_size().lines-11))
     offset = 0
     selected = None
-    error = ''
+    error = result = ''
     while True:
         visible = runs[offset:offset+page_size]
-        lines = [f'最近錄製　共 {len(runs)} 場　｜　Orin 本機時間', '']
+        lines = [f'場次清單　共 {len(runs)} 場　｜　Orin 本機時間', '']
         if selected:
             times, partial = selected.times()
             lines.extend([selected.name, '開始 → 最後完整資料', times, ''])
@@ -153,12 +164,12 @@ def browse(root, state, ask, draw, *, standalone=False):
                     if (selected.folder/'sbrio'/'direction_events.csv').is_file():
                         lines.append('換向診斷　sbrio/direction_events.csv（含正常換向）')
                 elif (selected.folder/'driver-run.json').is_file():
-                    lines.append('sbRIO 資料尚未取回，稍後重查或回資料頁輸入 sd。')
-                    lines.append('配對資料夾　'+selected.folder.name)
+                    lines.append('sbRIO 資料尚未取回，按 f 補取。')
                 if partial:
                     lines.append('有檔案尾列未寫完，下載會保留原檔。')
                 lines.extend([transfer(selected.folder, directory=True), ''])
-            lines.append('[Enter] 回清單　[r] 更新清單')
+            lines += [result, ''] if result else []
+            lines.append('[h] 健檢各腳　[f] 補取 sbRIO 資料　[r] 更新　[Enter] 回清單')
         else:
             if visible:
                 lines.append('     開始時間            → 最後資料   測試')
@@ -176,27 +187,34 @@ def browse(root, state, ask, draw, *, standalone=False):
                 nav.append('[p] 上一頁')
             if offset+page_size < len(runs):
                 nav.append('[n] 下一頁')
-            nav.extend(['[r] 更新', '[Enter] 離開' if standalone else '[Enter] 回資料'])
+            nav.extend(['[r] 更新', '[Enter] 離開' if standalone else '[Enter] 返回'])
             lines.append('　'.join(nav))
         if not standalone:
-            lines.append('[s] 停動作　[x] 停止並關電　[e] 急停')
+            lines.append('[s] 停動作，保留動力　[x] 停止並關電　[e] 急停')
+        if progress():
+            lines += ['', progress()]
         if error:
             lines.append(error)
         draw('\n'.join(lines))
-        key = ask('輸入選項' if selected or not visible else '輸入本頁編號取得 scp').lower()
+        key = ask('輸入選項' if selected or not visible else '輸入本頁編號選場次').lower()
         error = ''
-        if not standalone and key in ('s','x','e','急停','estop','off','stop','停動作','關電','stopmotion','b','q','0'):
-            return key
-        if standalone and key in ('b','q','0'):
-            return None
-        if key in ('', 'up', '回', '返回', 'back'):
+        if key in ('q','0') or (key in STOP_WORDS and not standalone):
+            return None if standalone else key
+        if key in ('', 'b', 'up', '回', '返回', 'back'):
             if not selected:
                 return None
-            selected = None
+            selected, result = None, ''
+        elif key == 'r' and selected:
+            result = ''  # the file checks above are read again on every draw
         elif key == 'r':
             runs = recordings(root, state)
-            selected = None
             offset = 0
+        elif selected and key in ('h', 'f'):
+            action = check if key == 'h' else fetch
+            try:
+                result = action(selected) if action else '這個畫面不支援。'
+            except (OSError, RuntimeError, ValueError) as exc:
+                result = '未完成：'+str(exc)
         elif not selected and key == 'n' and offset+page_size < len(runs):
             offset += page_size
         elif not selected and key == 'p' and offset:

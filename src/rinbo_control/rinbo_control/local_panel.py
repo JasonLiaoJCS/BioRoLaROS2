@@ -12,6 +12,7 @@ from .panel_protocol import SOCKET, URGENT, result, target, validate
 from .runtime import Runtime, Cancelled, DEFAULT_SBRIO_IP, DEFAULT_JETSON_IP
 from .calibration_progress import CalibrationProgress
 from .panel_view import STATUS, native_message, operation_detail, report_text
+from .terminal import PRIORITY, SENT, requested_stop
 
 
 class PanelError(RuntimeError):
@@ -235,9 +236,13 @@ class PanelRuntime(Runtime):
         last_notice = time.monotonic()
         try:
             while True:
-                if cancellable and action not in URGENT and self.cancel():
-                    self.run_action('Stop', cancellable=False)
-                    raise Cancelled('已要求停止並完成原生收尾')
+                stop = requested_stop(self.cancel)
+                if stop and action not in URGENT and cancellable:
+                    self.run_action(stop, cancellable=False)
+                    raise Cancelled('已完成'+SENT[stop])
+                if stop and action in URGENT and PRIORITY[stop] > PRIORITY[action]:
+                    # A gentle stop that takes too long can still be overtaken.
+                    return self.run_action(stop, cancellable=False)
                 logs = self.read('ReadLogs')
                 if logs.get('unanswered') and action in URGENT:
                     raise PanelError(dict(logs, reason=self.stop_without_owner()))
@@ -258,7 +263,7 @@ class PanelRuntime(Runtime):
                 if time.monotonic() >= deadline:
                     raise PanelError(result(req, 'state_unknown', 31, '等待操作結果逾時；請輸入 status 查看或 off 停止並關電，不會重送動作。'))
                 if time.monotonic()-last_notice >= 5:
-                    self.progress('原生操作仍在處理；Q 可停止並收尾。')
+                    self.progress('原生操作仍在處理。s 停動作，x 或空白關電，e 急停。')
                     last_notice = time.monotonic()
                 time.sleep(.2)
         except Exception:
@@ -300,12 +305,13 @@ class PanelRuntime(Runtime):
         if status.get('exit_code') or not data.get('motor_authority') or data.get('state')!='ready':
             raise RuntimeError('先輸入 takeover，等到「接管就緒」再輸入 forward。')
         session=data['session']
-        self.progress(f'架空前進命令 vx={vx:.2f}，持續 {duration:g} 秒（命令值，不是實測速度）。Q／空白／Esc／Ctrl+C 停止並關電。')
+        self.progress(f'架空前進命令 vx={vx:.2f}，持續 {duration:g} 秒（命令值，不是實測速度）。s 停動作，x 或空白關電，e 急停。')
         start=time.monotonic();next_report=start
         try:
             while time.monotonic()-start < duration:
-                if self.cancel():
-                    self.run_action('Stop',cancellable=False)
+                stop=requested_stop(self.cancel)
+                if stop:
+                    self.run_action(stop,cancellable=False)
                     return
                 sent=time.monotonic()
                 reply=self.transport(self.request('RLCommand',dict(session=session,vx=vx,sent_s=sent)))

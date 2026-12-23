@@ -8,10 +8,11 @@ import time
 
 from .encoder_calibration import FIELDS
 from .main_encoder import COUNTS_PER_TURN
-from .plans import LEGS, numbered_legs
+from .plans import LEGS, POSITIONS, numbered_legs
+from .terminal import STOP_WORDS
 
 COMMANDS = {'wire', '接線', '試', 'jog', 'abad', '方向', 'direction', 'encoder', '讀線',
-            'wire-status', '接線結果', '讀值', 'counts', 'dir'}
+            'wire-status', '接線結果', 'dir'}
 HELP = ('jog L2（主腳 +5°）｜jog L2 -5｜jog L2 cw 90（順轉）｜jog L2 ccw 90（逆轉）\n'
         'abad L2 +20（相對刻度）｜abad L2 to 2565（絕對刻度，到位後返回）\n'
         'counts（查看全部 12 路）｜dir L2（手轉教順時針）｜encoder SL2（手動核對通道）｜wire-status')
@@ -61,9 +62,6 @@ def changes(before, after):
 def significant(field, count):
     # Same unrelated-channel tolerance as the native trial, in native units.
     return abs(count) > (2 if field.startswith('s') else 2 * COUNTS_PER_TURN / 360)
-
-
-POSITIONS = dict(zip(LEGS, ('左前', '左中', '左後', '右前', '右中', '右後')))
 
 
 def shortcut(choice, leg):
@@ -135,12 +133,6 @@ def operate(text, runtime, ask, say, stop_keys, directions, results):
     """Return the report and the key of a trial eligible for visual confirmation."""
     words = text.lower().split()
     site = runtime.site()
-    if words in (['讀值'], ['counts']):
-        with stop_keys:
-            runtime.wiring_action('WireSense')
-        raw = runtime.encoder_sample()['raw']
-        return ('各腳編碼器　單位為刻度\n'+
-                '\n'.join(f'{POSITIONS[leg]} {leg}　主腳 {raw[leg.lower()]:g}　側擺 {raw["s"+leg.lower()]:g}' for leg in LEGS), None)
     if words[0] in ('接線結果', 'wire-status'):
         return status_text(results, site['hash']), None
     if len(words) < 2:
@@ -214,7 +206,7 @@ def operate(text, runtime, ask, say, stop_keys, directions, results):
     unit = '刻度' if servo else '°'
     label = leg + (' ABAD' if servo else ' 主腳')
     say(f'{label}　'+('指定目標' if kind == 'target' else '相對移動')+f' {value:+d}{unit}。'
-        +'動作中 Q、空白或 Esc 停止並關電。')
+        +'動作中 s 停動作，x 或空白關電，e 急停。')
     results[key] = '試動待核對'
     with stop_keys:
         outcome = runtime.wiring_action('WireTest', data)
@@ -227,9 +219,6 @@ def operate(text, runtime, ask, say, stop_keys, directions, results):
 
 
 GUIDED = ('wire-all', '全部接線')
-STOPS = {'e': 'EmergencyStop', 'x': 'Stop', 's': 'StopMotion'}
-
-
 class _Abort(Exception):
     pass
 
@@ -246,10 +235,10 @@ def guided(runtime, ask, say, stop_keys, directions, results, record=lambda befo
     def reply(prompt):
         # Same stop keys as the panel prompt; q/stop only ends the sequence.
         answer = ask(prompt).strip().lower()
-        if answer in STOPS:
-            runtime.run_action(STOPS[answer], wait=False, cancellable=False)
+        if answer in STOP_WORDS:
+            runtime.run_action(STOP_WORDS[answer], wait=False, cancellable=False)
             raise _Abort('已送出停止要求，引導檢查已中止。')
-        if answer in ('q', 'stop', '結束'):
+        if answer in ('q', '結束'):
             raise _Abort('已中止引導檢查。')
         return answer
 

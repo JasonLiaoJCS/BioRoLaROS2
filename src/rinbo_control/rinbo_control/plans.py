@@ -9,6 +9,7 @@ from pathlib import Path
 import tempfile
 
 LEGS = ('L1', 'L2', 'L3', 'R1', 'R2', 'R3')
+POSITIONS = dict(zip(LEGS, ('左前', '左中', '左後', '右前', '右中', '右後')))
 MODES = {'relative': '小轉一下', 'position': '移到角度', 'velocity': '速度旋轉', 'cycle': '相位旋轉'}
 
 
@@ -95,7 +96,7 @@ def adjust_plan(current, operation, disabled=(), *, source=None, targets=()):
     plan = copy.deepcopy(validate_plan(current))
     if operation == 'reverse':
         if any(spec['mode'] == 'position' for spec in plan['legs'].values()):
-            raise ValueError('「移到角度」沒有正反轉設定；請選 2 修改目標角度。原動作保留。')
+            raise ValueError('「移到角度」沒有正反轉設定；請用 m1 修改目標角度。原動作保留。')
         for spec in plan['legs'].values():
             key = 'move_deg' if spec['mode'] == 'relative' else 'speed_deg_s'
             spec[key] = -spec[key]

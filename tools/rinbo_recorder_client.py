@@ -64,7 +64,7 @@ def snapshot_export(response):
         if response.get('files_closed') and (run_dir/'driver-run.json').is_file():
             paired=run_dir/'sbrio'
             if paired.is_symlink() or not (paired/'report.txt').is_file():
-                raise RuntimeError('底層資料尚未取回，請稍後重試或按 i → sd')
+                raise RuntimeError('底層資料尚未取回，請稍後重試，或輸入 r 選這場再按 f 補取')
             for item in (run_dir/'driver-run.json',*paired.iterdir()):
                 if item.is_symlink() or not item.is_file():
                     raise RuntimeError('invalid_driver_file')

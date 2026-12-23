@@ -3,9 +3,7 @@ from datetime import datetime
 import math
 
 from .main_encoder import COUNTS_PER_TURN
-from .plans import LEGS, describe, motion_pwm_cap
-
-POSITIONS = ('左前', '左中', '左後', '右前', '右中', '右後')
+from .plans import LEGS, POSITIONS, describe, motion_pwm_cap
 
 
 def settings_summary(site, plan):
@@ -57,7 +55,7 @@ def leg_map(site, selected=()):
     def cell(index):
         leg = LEGS[index]
         state = '屏蔽' if leg in site['disabled_legs'] else '可用'
-        return f'{index+1} {leg} {POSITIONS[index]} [{state}] '+('*' if leg in selected else ' ')
+        return f'{index+1} {leg} {POSITIONS[leg]} [{state}] '+('*' if leg in selected else ' ')
     for left in range(3):
         lines.append('  '+cell(left)+'      '+cell(left+3))
     return '\n'.join(lines)
@@ -69,7 +67,7 @@ def leg_feedback(snapshot):
     if snapshot.get('sensors_on') is False:
         lines.insert(1, '感測器未確認上電：以下僅為控制器回報，不代表有效的實體位置。')
     values = snapshot.get('legs', {}) if snapshot.get('motor_fresh') else {}
-    for leg, position in zip(LEGS, POSITIONS):
+    for leg, position in POSITIONS.items():
         value = values.get(leg, {})
         angle = value.get('angle_deg')
         shown = f'{angle:+.1f}' if angle is not None and math.isfinite(angle) else '未知'
@@ -77,7 +75,39 @@ def leg_feedback(snapshot):
         hall = {None:'未知', True:'未觸發（1）', False:'已觸發（0）'}[value.get('hall')]
         lines.append(f'  {leg} {position}       {shown:>8}      {hall}')
     lines.append('Hall=0 表示觸發零點；還需停穩與位置歸零回讀，才算校正完成。')
-    lines.append('目前回讀沒有直接提供速度；設定速度可在主畫面的「本次動作」查看。')
+    return '\n'.join(lines)
+
+
+def status_text(status, site=None, session=None, port=50051):
+    """Link, power and Hall in one page. Reading only."""
+    fresh = lambda key: '新鮮' if status.get(key) else '尚無新回讀'
+    count = status.get('bridge_count')
+    bridge = '處理中，暫緩讀取' if status.get('status_read_deferred') else {0:'未啟動', 1:'已啟動'}.get(
+        count, '未知' if count is None else '重複！')
+    relay = {True:'已開啟', False:'已關閉'}.get(status.get('relay_on'), '未知')
+    sensors = '已開啟' if status.get('sensors_on') else '未完整開啟' if status.get('power_fresh') else '未知'
+    lines = ['通訊與 Hall']
+    found = status.get('discovery')
+    if found is not None:
+        ssh = {True:'可連線', False:'未連通'}.get(found.get('ssh_port_open'), '待確認')
+        identity = str(found.get('ip'))+' 已驗證' if found.get('state') in ('ready','identified') else '待確認'
+        lines += [f'sbRIO 身分　{identity}　SSH 22　{ssh}',
+                  f'Core {found.get("port", port)}　{found.get("message", "暫無資料")}']
+    lines += [f'Bridge　{bridge}　馬達回讀 {fresh("motor_fresh")}　電源回讀 {fresh("power_fresh")}',
+              f'動力　{relay}　感測器供電　{sensors}']
+    if isinstance(status.get('voltage'), (int, float)):
+        lines[-1] += f'　CH7 {status["voltage"]:.1f} V'
+    if session:
+        lines.append('FPGA session　'+session)
+    if status.get('writers'):
+        lines.append('正在控制馬達的程式　'+', '.join(status['writers']))
+    if status.get('problem'):
+        lines.append('回讀問題　'+status['problem'])
+    lines.append(leg_feedback(status))
+    if status.get('controller_version'):
+        lines.append('控制服務　'+status['controller_version'])
+    if site:
+        lines.append(f'現場設定　revision {site.get("revision", "未知")}　hash {str(site.get("hash", "未知"))[:16]}')
     return '\n'.join(lines)
 
 

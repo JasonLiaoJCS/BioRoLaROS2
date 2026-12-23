@@ -6,6 +6,7 @@ from collections import deque
 
 from .experiment import transfer
 from .main_encoder import COUNTS_PER_TURN
+from .terminal import SENT, stop_action
 
 PHASE = {'STARTUP': '起步對位', 'RUNNING': '行走中', 'STOPPING': '正在減速停步'}
 STOP = {'StopMotion': '操作者要求正常停步', 'Stop': '操作者要求停止並關電',
@@ -288,7 +289,7 @@ def render(data, fallback_target=None, notice=''):
             lines.append('停止要求　尚未確認完成。'+stop_reason(stop.get('reason','')))
     if notice:
         lines += ['', notice]
-    lines += ['', '[s] 停步保留動力　[e] 急停　[x] 停止並關電', '[b] 返回選單，不送停止指令']
+    lines += ['', '[s] 停動作，保留動力　[x]／空白 關電　[e] 急停', '[b] 返回選單，不送停止指令']
     return '\n'.join(lines)
 
 
@@ -301,8 +302,6 @@ def watch(runtime, target, draw, *, fd=None, interval=.3, directions=None):
     import threading
 
     fd = sys.stdin.fileno() if fd is None else fd
-    keys = {'s': 'StopMotion', 'e': 'EmergencyStop', 'x': 'Stop',
-            ' ': 'Stop', '\x1b': 'Stop', '\x03': 'Stop', 'q': 'Stop'}
     closed = threading.Event()
     latest = ({}, time.monotonic(), '')
     def refresh():
@@ -347,16 +346,16 @@ def watch(runtime, target, draw, *, fd=None, interval=.3, directions=None):
                 chars = os.read(fd, 64).decode('ascii', 'ignore').lower()
                 if not chars:
                     return
-                key = next((k for k in ('e', 'x', ' ', '\x1b', '\x03', 'q', 's') if k in chars), None)
-                if key is None:
+                action = stop_action(chars)
+                if action is None:
                     if 'b' in chars or 'g' in chars:
                         return
                     continue
             except KeyboardInterrupt:
-                key = 'x'
+                action = 'Stop'
             try:
-                runtime.run_action(keys[key], wait=False, cancellable=False)
-                note = TRIPOD_KEY_LABEL[key]+'要求已送達。'
+                runtime.run_action(action, wait=False, cancellable=False)
+                note = SENT[action]+'要求已送達。'
                 note_until = time.monotonic()+1.
             except (RuntimeError, OSError, ValueError) as exc:
                 note = '停止要求未確認：'+str(exc)
@@ -365,5 +364,3 @@ def watch(runtime, target, draw, *, fd=None, interval=.3, directions=None):
         closed.set()
         termios.tcsetattr(fd, termios.TCSANOW, original)
 
-
-TRIPOD_KEY_LABEL = {'e':'急停', 's':'正常停步', **dict.fromkeys(('x','q',' ','\x1b','\x03'), '停止並關電')}

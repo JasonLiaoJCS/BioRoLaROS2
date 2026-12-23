@@ -219,7 +219,7 @@ def fetch(ip,name,directory):
             # Keep the fetched binary blocks even if local indexing failed.
             proc = subprocess.CompletedProcess([],1,'',str(exc))
         (temp/'report.txt').write_text(name+'\n'+proc.stdout+proc.stderr)
-        complete = not proc.returncode and 'damaged 0 sequence gaps 0 clean close True' in proc.stdout
+        complete = not proc.returncode and COMPLETE in proc.stdout
         folder = dest/'sbrio'
         if folder.exists():
             folder = dest/('sbrio-'+Path(tmp).name)
@@ -240,6 +240,52 @@ def fetch(ip,name,directory):
     if 'transport index unavailable' in proc.stderr:
         result+='　傳送紀錄未配對'
     return result+'\n'+transfer(dest,directory=True)
+
+
+COMPLETE = 'damaged 0 sequence gaps 0 clean close True'
+
+
+def paired_folder(root,name):
+    """The Orin recording that was started together with this sbRIO trace, if it is still here."""
+    for meta in Path(root).glob('*/driver-run.json'):
+        try:
+            if json.loads(meta.read_text()).get('run')==name:
+                return meta.parent
+        except (OSError,ValueError,AttributeError):
+            continue
+    return None
+
+
+def fetch_to(ip,name,root,folder=None):
+    """Put the trace beside its Orin recording so every later check can find it."""
+    from .experiment import transfer
+    folder = folder or paired_folder(root,name)
+    if folder is None:
+        return '找不到同場的 Orin 錄製，單獨存放。\n'+fetch(ip,name,Path(root)/'driver-recovery'/name)
+    report = folder/'sbrio'/'report.txt'
+    if report.is_file() and COMPLETE in report.read_text(errors='replace'):
+        return '這場的底層資料先前已完整取回。\n'+transfer(folder,directory=True)
+    return '已接回原場次 '+folder.name+'\n'+fetch(ip,name,folder)
+
+
+def fetch_for_run(ip,folder):
+    """Fetch one known recording's trace. A trace still being written is left alone."""
+    folder = Path(folder)
+    try:
+        name = checked(json.loads((folder/'driver-run.json').read_text())['run'])
+    except (OSError,ValueError,KeyError,TypeError) as exc:
+        raise ValueError('這場只錄了 Orin，沒有對應的 sbRIO 資料。') from exc
+    item = next((row for row in catalog(ip) if row['run']==name),None)
+    if item is None:
+        raise ValueError('sbRIO 的 SD 卡上找不到這場 '+name+'。')
+    if item['state'] in ACTIVE:
+        raise ValueError('sbRIO 仍在錄這場。先結束錄製，或在資料頁按 sd 用 sdt 關檔取回。')
+    return fetch_to(ip,name,folder.parent,folder)
+
+
+def saved_ip():
+    from .sbrio_discovery import Discovery
+    return Discovery(Path.home()/'.local/state/rinbo_control').saved(network())
 
 
 class Browser:
@@ -267,15 +313,13 @@ class Browser:
                 item['state']='closed'
             elif choice.startswith('sdt'):
                 raise ValueError('已結束，請用 sd 加編號取回。')
-            return fetch(ip,name,Path(folder)/'driver-recovery'/name)
+            return fetch_to(ip,name,folder)
         return listing(self.rows,self.offset)
 
 
 def standalone():
     """Recover SD data even with the control service and Bridge stopped."""
-    from .sbrio_discovery import Discovery
-    state = Path.home()/'.local/state/rinbo_control'
-    ip = Discovery(state).saved(network())
+    ip = saved_ip()
     browser = Browser()
     choice = 'sd'
     while choice:
